@@ -4,6 +4,7 @@ import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inv
 import type { SaveSlot } from '@/domain/save'
 import { vesselSlots } from '@/domain/vessel/eligibility'
 import { Filters } from '@/features/inventory/filters'
+import { indexRelicNames } from '@/features/inventory/relic-names'
 import { RelicList } from '@/features/inventory/relic-list'
 import { RelicDetail } from '@/features/inventory/relic-detail'
 import { vesselAccess } from '@/features/manual-builder/access'
@@ -36,6 +37,7 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
     return vessel ? vesselSlots(vessel, build.mode) : []
   }, [slot, build.heroId, build.vesselId, build.mode])
   const target = targets[targetIndex]
+  const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
   const relics = useMemo(
     () =>
@@ -44,6 +46,7 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
         referencesKnown ? filter : { ...filter, referenced: undefined },
         {
           definitions: gameRules.effects,
+          names,
           referenced,
           target:
             target?.unlockState === 'unlocked'
@@ -63,6 +66,7 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
       slot.relics,
       slot.slotId,
       filter,
+      names,
       referencesKnown,
       referenced,
       target,

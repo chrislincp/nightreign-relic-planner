@@ -231,6 +231,7 @@ export function App() {
               <label className="slot-select">
                 存档槽
                 <select
+                  aria-label="存档槽"
                   value={slotId}
                   onChange={(event) => {
                     const next = event.target.value

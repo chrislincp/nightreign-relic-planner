@@ -15,8 +15,10 @@ import type {
   SolverResponse,
 } from '@/domain/solver/types'
 import { vesselSlots } from '@/domain/vessel/eligibility'
+import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/relaxations'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
 import { RelicList } from '@/features/inventory/relic-list'
+import { indexRelicNames } from '@/features/inventory/relic-names'
 import { heroUnlock, vesselAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { effectLabel, heroLabel, relicLabel, vesselLabel } from '@/i18n/labels'
@@ -58,6 +60,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [outcome, setOutcome] = useState<SolveResult>()
   const [progress, setProgress] = useState<SolveProgress>()
   const [notice, setNotice] = useState('')
+  const startButton = useRef<HTMLButtonElement>(null)
   const active = useRef<
     { worker: Worker; requestId: string; timer: ReturnType<typeof setTimeout> } | undefined
   >(undefined)
@@ -86,16 +89,17 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     allVessels && !visibleLocks.length
       ? all
       : all.filter((entry) => entry.vesselId === build.vesselId)
+  const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const selectable = useMemo(
     () =>
       advanced
         ? filterInventory(
             slot.relics.filter((relic) => !requiredIds.includes(relic.stableInstanceId)),
             { ...emptyFilter(), query: candidateQuery },
-            { definitions: gameRules.effects, referenced: new Set() },
+            { definitions: gameRules.effects, referenced: new Set(), names },
           )
         : [],
-    [advanced, candidateQuery, requiredIds, slot.relics],
+    [advanced, candidateQuery, names, requiredIds, slot.relics],
   )
   const effectOptions = useMemo(
     () => ({
@@ -125,12 +129,41 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     setNotice('')
   }
 
+  function relax(change: Relaxation) {
+    if (change.kind === 'review-locks') {
+      onManual()
+      return
+    }
+    if (change.kind === 'all-vessels') setAllVessels(true)
+    if (change.kind === 'allow-curses') setBanCurses(false)
+    if (change.kind === 'drop-required') {
+      setRequiredIds((ids) => ids.filter((id) => id !== change.instanceId))
+    }
+    if (change.kind === 'target') {
+      setTargets((items) =>
+        items.map((target, index) =>
+          index === change.index ? { ...target, ...change.patch } : target,
+        ),
+      )
+    }
+    clearResult()
+    setNotice('已调整这一项条件。请重新开始求解。')
+    startButton.current?.focus()
+  }
+
   function start(event: FormEvent) {
     event.preventDefault()
     if (!searched.length || heroState !== 'unlocked' || active.current) return
     clearResult()
     const constraints: SolveTarget[] = targets.map((target) => ({
-      selector: { polarity: target.polarity, effectId: Number(target.effect) },
+      selector:
+        target.scope === 'family'
+          ? {
+              polarity: target.polarity,
+              stackGroup: target.family,
+              tiers: target.tier === '' ? undefined : [Number(target.tier)],
+            }
+          : { polarity: target.polarity, effectId: Number(target.effect) },
       basis: target.basis,
       min: optionalInteger(target.min),
       max: optionalInteger(target.max),
@@ -156,6 +189,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       vessels: searched,
       dataVersion: gameRules.dataVersion,
       definitions: [...gameRules.effects.values()],
+      verifiedStackGroups: gameRules.verifiedStackGroups,
       contextConditions: scenario,
       requiredInstanceIds: requiredIds,
       targets: constraints,
@@ -281,6 +315,16 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     onApply(next)
   }
   const stats = progress?.statistics
+  const relaxations =
+    outcome?.status === 'no-solution'
+      ? suggestedRelaxations({
+          diagnostics: outcome.diagnostics,
+          targets,
+          banCurses,
+          requiredIds,
+          canSearchMoreVessels: !visibleLocks.length && all.length > searched.length,
+        })
+      : []
   return (
     <>
       <header className="page-header">
@@ -324,9 +368,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               >
                 添加目标词条
               </button>
-              <p className="muted">
-                最少 1 次可设为必选。当前同族成员证据不完整，请填写具体词条 ID。
-              </p>
+              <p className="muted">最少 1 次可设为必选。同族选择仅显示成员已核验的词条。</p>
               <details onToggle={(event) => setAdvanced(event.currentTarget.open)}>
                 <summary>高级设置</summary>
                 <div className="form-pair">
@@ -471,6 +513,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <div className="actions">
               <button
                 className="primary"
+                ref={startButton}
                 disabled={running || heroState !== 'unlocked' || !searched.length}
               >
                 开始求解
@@ -499,11 +542,41 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               {stats.plannedVessels} 个容器 · {stats.nodes} 个节点
             </p>
           )}
-          {outcome?.diagnostics.map((diagnostic, index) => (
-            <p className="notice" key={index}>
-              {diagnostic.message}
-            </p>
-          ))}
+          {outcome?.diagnostics.map((diagnostic, index) => {
+            const position = diagnostic.slotId?.match(/^(normal|deep)-(\d+)$/)
+            const target =
+              diagnostic.targetIndex === undefined ? undefined : targets[diagnostic.targetIndex]
+            const context = [
+              diagnostic.vesselId === undefined ? undefined : vesselLabel(diagnostic.vesselId),
+              position
+                ? `${position[1] === 'deep' ? '深夜槽' : '普通槽'} ${position[2]}`
+                : diagnostic.slotId,
+              target && `目标 ${diagnostic.targetIndex! + 1}`,
+            ].filter(Boolean)
+            return (
+              <div className="notice search-diagnostic" key={index}>
+                {!!context.length && <strong>{context.join(' · ')}</strong>}
+                <p>{diagnostic.message}</p>
+              </div>
+            )
+          })}
+          {outcome?.status === 'no-solution' && (
+            <section className="relaxations">
+              <h3>可调整的条件</h3>
+              <p className="muted">选择一项调整后，再开始一次新的搜索。</p>
+              {relaxations.length ? (
+                <ul>
+                  {relaxations.map((change) => (
+                    <li key={change.label}>
+                      <button onClick={() => relax(change)}>{change.label}</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">可缩小指定遗物范围，或检查槽位颜色、目标次数及排除项。</p>
+              )}
+            </section>
+          )}
           {outcome &&
             (outcome.status === 'timeout' || outcome.status === 'cancelled') &&
             !outcome.results.length && <p>搜索结束前尚未找到方案。</p>}

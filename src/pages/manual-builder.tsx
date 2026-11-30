@@ -8,6 +8,7 @@ import type { VesselSlot } from '@/domain/vessel/types'
 import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
+import { indexRelicNames } from '@/features/inventory/relic-names'
 import { heroUnlock, observedLoadouts, vesselAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { Summary } from '@/features/manual-builder/summary'
@@ -114,6 +115,7 @@ export function ManualBuilder({
         ))
     )
   }
+  const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const target = slots[targetIndex]
   const candidates =
     !target || locks.includes(targetIndex)
@@ -121,7 +123,7 @@ export function ManualBuilder({
       : filterInventory(
           slot.relics.filter((relic) => matches(relic, target, targetIndex)),
           { ...emptyFilter(), query },
-          { definitions: gameRules.effects, referenced: new Set() },
+          { definitions: gameRules.effects, referenced: new Set(), names },
         )
   const chosen = candidates.find((relic) => relic.stableInstanceId === candidateId)
   function setAssignment(index: number, relic?: Relic) {

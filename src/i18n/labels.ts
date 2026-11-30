@@ -1,5 +1,6 @@
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import type { EffectOccurrenceEvaluation, EffectSelector } from '@/domain/effect/types'
+import { getRelicLabel } from '@/domain/relic/names'
 import type { Relic } from '@/domain/relic/types'
 
 export const colors = {
@@ -31,9 +32,18 @@ export const heroes = [
 export const heroLabel = (id: number) => heroes[id - 1] ?? `角色 #${id}`
 export const vesselLabel = (id: number) =>
   gameRules.vessels.get(id)?.localizations?.['zh-CN'] ?? `容器 #${id}`
-export const effectLabel = (selector: EffectSelector) =>
-  'effectId' in selector ? getEffectLabel(selector.effectId) : selector.stackGroup
-export const relicLabel = (relic: Relic) => `${kinds[relic.kind]}遗物 #${relic.itemId}`
+export const effectLabel = (selector: EffectSelector) => {
+  if ('effectId' in selector) return getEffectLabel(selector.effectId)
+  const family = gameRules.verifiedStackGroups.find(
+    (group) => group.polarity === selector.polarity && group.stackGroup === selector.stackGroup,
+  )
+  const name = family?.localizations['zh-CN'] ?? family?.localizations.en ?? selector.stackGroup
+  return selector.tiers ? name + ' · 等级 ' + selector.tiers.join('、') : name
+}
+export const relicLabel = (relic: Relic) =>
+  gameRules.relicIdentities.has(relic.itemId)
+    ? getRelicLabel(relic)
+    : kinds[relic.kind] + '遗物 #' + relic.itemId
 export const effectStatuses: Record<EffectOccurrenceEvaluation['status'], string> = {
   effective: '已验证生效',
   'inapplicable-hero': '不适用于当前角色',
