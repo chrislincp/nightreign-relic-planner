@@ -1,20 +1,28 @@
 # 正式任务运行记录
 
-首次派单前已对照项目 TOML、会话工具声明与子线程 session_meta / turn_context。下表的模型及档位是客户端记录。Provider 后端独立回执均未验证。父线程本轮记录为 gpt-6.2-astra / high。
+主线程以具名 spawn_agent 调度，最多四个子任务同时执行。首次正式调用已将项目角色 TOML 与子线程 session_meta.agent_role、agent_path 和 turn_context.model、effort 交叉核对，父线程记录为 gpt-6.2-astra / high。下表模型和档位均为请求及匹配的客户端记录，Provider 实际执行模型及推理强度没有独立回执。返回路径用于关联交接，私有对话记录保留在本机。已结束任务由运行时自动释放槽位，通过 list_agents 核对；本会话未提供独立 close_agent 工具。
 
-|任务|具名角色|客户端记录（与请求一致）|spawn_agent 返回路径|状态|
+|任务|角色|模型 / 档位|工具与返回路径|交付或异常|
 |---|---|---|---|---|
-|P0-R1|explorer|gpt-6-luna / high|/root/sources|研究上游许可与固定版本|
-|P0-S1|save_engine|gpt-6.2-astra / xhigh|/root/format|解析与预设对照研究中|
-|P0-D1|devops|gpt-6.2-sol / high|/root/pipeline|CI 与部署隔离测试开发中|
-|P1-G1|game_data|gpt-6.2-sol / high|/root/rules|规则版本与数据证据研究中|
-
-|任务|具名角色|请求模型与档位|spawn_agent 返回路径|状态|
-|---|---|---|---|---|
-|P3-A1|solver|gpt-6.2-astra / high|/root/search_design|完成，提交 SOLVER.md|
-|P3-I1|solver_worker|gpt-6.2-sol / high|/root/search_worker|实现与基准测试|
-|P2-UX1|ui_designer|gpt-6.2-astra / high|/root/page_design|完成，交接 UI.md|
-|P1-P5-F1|frontend|gpt-6.2-sol / high|/root/interface|前端集成|
-|P5-Q1|qa|gpt-6.2-sol / high|/root/verification|独立 oracle 与浏览器测试|
-
-P0-R1、P0-S1、P0-D1 已返回终态。对应交付物为 THIRD_PARTY.md、SAVE_FORMAT.md 与 DEPLOYMENT.md。运行时对终态子任务自动释放槽位；本会话暴露 list_agents 及 interrupt_agent，无独立 close_agent 工具。
+|P0-R1|explorer|gpt-6-luna / high|spawn_agent /root/sources|完成，上游固定 SHA、分发范围初审；gh CLI 缺失，使用 Git 与 API|
+|P0-S1|save_engine|gpt-6.2-astra / xhigh|spawn_agent /root/format|完成，BND4、库存与预设读取，合成容器与私有明文区间比较|
+|P0-D1|devops|gpt-6.2-sol / high|spawn_agent /root/pipeline|完成，CI、Nginx、静态产物和隔离回滚|
+|P1-G1|game_data|gpt-6.2-sol / high|spawn_agent /root/rules|完成，版本化规则、实例和容器模型|
+|P3-A1|solver|gpt-6.2-astra / high|spawn_agent /root/search_design|完成，剪枝证明、同分排序与中断语义|
+|P3-I1|solver_worker|gpt-6.2-sol / high|spawn_agent /root/search_worker|完成，精确 Top-K、Worker 与浏览器基准|
+|P2-UX1|ui_designer|gpt-6.2-astra / high|spawn_agent /root/page_design|完成，六个页面的交互及可访问性规格|
+|P1-P5-F1|frontend|gpt-6.2-sol / high|spawn_agent /root/interface|完成，六个工作视图、草稿、验证副本与断网交互|
+|P5-Q1|qa|gpt-6.2-sol / high|spawn_agent /root/verification|完成，独立 oracle、浏览器回归和 CSP 回环测试|
+|P5-SR1|security_reviewer|gpt-6.2-astra / xhigh|spawn_agent /root/audit|完成，18a3291 发现归档与读取取消问题|
+|P5-D2（首次）|devops|gpt-6.2-sol / high|followup_task /root/pipeline|创建失败，达到并发上限，无新调用元数据|
+|P5-D2|devops|gpt-6.2-sol / high|followup_task /root/pipeline|槽位释放后完成；归档白名单、索引扫描和 12 项隔离测试|
+|P4-W1|save_engine|gpt-6.2-astra / xhigh|followup_task /root/format|完成，事务计划与独立核验门禁；修改下载待真实证据|
+|P5-M1|maintenance|gpt-6-luna / high|spawn_agent /root/manual|完成，用户指南、兼容清单及备份/恢复手册|
+|P5-SR2|security_reviewer|gpt-6.2-astra / xhigh|followup_task /root/audit|完成，复核两个初审问题，发现导出取消缺口|
+|P5-Q2|qa|gpt-6.2-sol / high|followup_task /root/verification|完成，解析和筛选性能及 WASM 比较基准|
+|P5-SR3|security_reviewer|gpt-6.2-astra / xhigh|followup_task /root/audit|完成，ad55bf2 通过非生产复核，建议延迟读取由 2f35a03 修复|
+|P1-G2|game_data|gpt-6.2-sol / high|followup_task /root/rules|完成，中英文名称、可验证同族和容器持有物品关联|
+|P2-F2|frontend|gpt-6.2-sol / high|followup_task /root/interface|名称和同族 UI、深夜与拖拽/取消回归|
+|P0-S2|save_engine|gpt-6.2-astra / xhigh|followup_task /root/format|完成，BND4 元数据边界、私有预期比对器及正负对照|
+|P5-Q3|qa|gpt-6.2-sol / high|followup_task /root/verification|完成，稳定版 Edge 及原生 Safari 兼容测试|
+|P0-R2|explorer|gpt-6-luna / high|followup_task /root/sources|完成，限制性许可、固定版本核查与 Steam 公告|

@@ -1,5 +1,17 @@
-# 开发进度
+# 里程碑记录
 
-Phase 0 已启动。首次查询远程 refs 为空。初始化提交 eb8db1b 仅包含需求、角色配置、忽略规则和项目说明。当前开发分支为 feature/local-planner。
+远程从空库初始化为 eb8db1b。开发集成 PR 为 [#1](https://github.com/chrislincp/nightreign-relic-planner/pull/1)，目标 develop。以下为相应检查时的证据。
 
-存档读取、写入、安全审查、实机及发布均待验收。任务执行证据见 docs/agent-execution-log.md。
+|阶段|已交付|待验收|
+|---|---|---|
+|0|固定五个上游 SHA、许可研究、格式分歧记录、真实 Git Flow 与 Actions|A/A0/B/C 对照与目标版本可写布局|
+|1|浏览器解析 Worker、版本化分类和容器规则、虚拟库存筛选|真实库存与游戏核对、未知词条和解锁证据|
+|2|普通/深夜槽位、实例约束、锁定、词条汇总、网页草稿|实机解锁与原生配置核对|
+|3|精确 Top-K、预算、取消、已知与未知叠加区分|真实库存与目标规则覆盖核验|
+|4|批量事务规划、防过期校验、允许区间及重读门禁、逐字节一致的原样导出|目标版本写入配置、名称与容量对照、新增/改名/覆盖/删除实机闭环|
+|5|独立穷举 oracle、浏览器 E2E、断网/隐私、解析/筛选与求解基准、只读安全复核|真实离线游戏加载、切换、保存、重进与恢复|
+|6|已测静态包、隔离 Nginx、SHA、MIME、原子切换、失败回滚、三版本保留|托管分支规则、服务器配置、生产授权及线上 HTTPS 验证|
+
+2f35a03 的 [PR CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399303939) 与 [分支 CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399292680) 均通过。浏览器、存档差分、安全与性能证据分别见 docs/QA_RESULTS.md、docs/SAVE_FORMAT.md、docs/SECURITY.md、docs/PERFORMANCE.md 和 docs/SOLVER_BENCHMARK.md。
+
+[隔离负例 CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399870683) 在有意失败的单元测试处阻断 Quality，部署 job 为 skipped。负例分支独立于开发 PR。另已验证稳定版 Edge 和原生 Safari 的兼容范围，见 docs/BROWSER_COMPATIBILITY.md。
