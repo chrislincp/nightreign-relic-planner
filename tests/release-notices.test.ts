@@ -83,6 +83,15 @@ describe('release notices', () => {
     expect(writeFileSync).not.toHaveBeenCalled()
   })
 
+  it('rejects direct dependency keys pointing to a different installed package', async () => {
+    const dependencies = { alpha, beta: alpha, gamma: alpha }
+    execFileSync.mockReturnValue(JSON.stringify([{ ...root, dependencies }]))
+    await expect(vi.importActual('../scripts/release-notices.mjs')).rejects.toThrow(
+      'Installed package metadata does not match the pnpm listing for beta',
+    )
+    expect(writeFileSync).not.toHaveBeenCalled()
+  })
+
   it.each([
     { pnpm: pnpmScript, command: process.execPath, args: [pnpmScript, ...listArgs] },
     { pnpm: pnpmExecutable, command: pnpmExecutable, args: listArgs },

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { chromium } from '@playwright/test'
-import { requireLocalBackupFiles } from './local-backup-files.mjs'
+import { withLocalBackupFiles } from './local-backup-files.mjs'
 
 let browser
 try {
@@ -21,7 +21,6 @@ try {
   } else {
     throw new Error()
   }
-  requireLocalBackupFiles(files)
   const root = fileURLToPath(new URL('../', import.meta.url))
   const result = await build({
     configFile: false,
@@ -53,15 +52,17 @@ try {
   const tab = await context.newPage()
   await tab.goto(url)
   await context.setOffline(true)
-  for (const [i, id] of ['m', 's0', 's1', 's2'].entries())
-    await tab.locator('#' + id).setInputFiles(files[i])
-  const report = await tab.evaluate((twoAdds) => {
-    const file = (id) => document.getElementById(id).files[0]
-    const compare = twoAdds
-      ? window.CheckLocalBackups.compareAddedFiles
-      : window.CheckLocalBackups.compareSelectedFiles
-    return compare(file('m'), ['s0', 's1', 's2'].map(file))
-  }, addTwice)
+  const report = await withLocalBackupFiles(files, async (localFiles) => {
+    for (const [i, id] of ['m', 's0', 's1', 's2'].entries())
+      await tab.locator('#' + id).setInputFiles(localFiles[i])
+    return tab.evaluate((twoAdds) => {
+      const file = (id) => document.getElementById(id).files[0]
+      const compare = twoAdds
+        ? window.CheckLocalBackups.compareAddedFiles
+        : window.CheckLocalBackups.compareSelectedFiles
+      return compare(file('m'), ['s0', 's1', 's2'].map(file))
+    }, addTwice)
+  })
   process.stdout.write(JSON.stringify(report, null, 2) + '\n')
   process.exitCode = report.result === 'match' ? 0 : 1
 } catch (error) {

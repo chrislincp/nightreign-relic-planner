@@ -6,7 +6,7 @@
 
 ### Windows 实机的连续新增
 
-App 1.03.3 / Regulation 1.03.5 的本次实际操作是从当前配装选择「保存至默认」，输入名称后新增预设。两次保存各新增一条。使用下列入口时，按顺序给出观察清单、首次新增前的基线、首次新增后的副本、再次新增后的副本。文件名可自选，保留每份副本的起点记录。额外的 A0 仅保存退出对照单独运行字节比较。
+App 1.03.3 / Regulation 1.03.5 的本次实际操作是从当前配装选择「保存至默认」，输入名称后新增预设。两次保存各新增一条。使用下列入口时，按顺序给出观察清单、首次新增前的基线、首次新增后的副本、再次新增后的副本。文件名可自选，保留每份副本的起点记录。A0 同时是仅保存退出的对照和首次新增的直接起点。
 
 ~~~powershell
 node scripts/verify-private-backups.mjs --add-twice "$env:LOCAL_SAVE_DIR/observed-adds.json" "$env:LOCAL_SAVE_DIR/A0.sl2" "$env:LOCAL_SAVE_DIR/B.sl2" "$env:LOCAL_SAVE_DIR/C.sl2"
@@ -27,6 +27,8 @@ node scripts/verify-private-backups.mjs --add-twice "$env:LOCAL_SAVE_DIR/observe
 ~~~
 
 本轮实际前序 A0 有两个配装区，逐步核对返回 unknown。另用原基线 A 做 A/B/C 端点对照时，应注明跨过 A0。每次保存都可能重排实例引用。`properties-only` 表示所核对属性可唯一匹配，物理引用另有变化。独立差分仍需检查预设区外变化。Windows 本地核对接受本机盘上的普通文件，远程浏览器设置、网络盘及重解析点会使核对提前结束。
+
+v2 的 `ab` 和 `bc` 分别核对相邻输入的库存、原有预设、当前装备和引用。`additions` 比较新增记录与各自当前装备，以及两次配装的有序属性。`final` 对照最后一份的游戏观察。`match` 返回 0，`unknown`、`mismatch` 或输入格式检查失败返回 1，运行环境或文件访问错误返回 2。遇到不可读槽位，工具提前返回阶段和固定原因。
 
 ### 已有单独改名样本时
 
@@ -71,7 +73,7 @@ node scripts/verify-private-backups.mjs --add-twice "$env:LOCAL_SAVE_DIR/observe
 
 `assignments` 按游戏中的顺序填写三个普通和三个深夜槽。空位用 null，其余位置必填 `kind` 和 `color`。颜色使用 red、blue、yellow 或 green。可选等级使用 delicate、polished 或 grand。可选的 `positiveEffects`、`negativeEffects` 是该遗物按槽序排列的完整非空词条 ID 列表；空数组表示观察到该类词条为零。忽略该字段表示本次没有足够证据核对具体 ID。请依据已验证的游戏数据映射将角色、容器和词条转成数字 ID，保留对应的游戏内观察。用被测解析器的读出值回填会掩盖识别错误。对照版本字段仅用于本地记录。
 
-## 执行与判读
+## v1 单独改名的执行与判读
 
 安装项目锁定的依赖和 Chromium 后可断开外网运行。下列命令在项目根目录执行，真实备份始终保持只读。
 

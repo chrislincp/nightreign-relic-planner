@@ -60,6 +60,7 @@ pnpm.cmd --version
 ~~~powershell
 $env:LOCAL_SAVE_DIR = 'D:\NightreignPrivateSamples'
 node scripts/compare-backups.mjs "$env:LOCAL_SAVE_DIR/A.sl2" "$env:LOCAL_SAVE_DIR/A0.sl2"
+node scripts/compare-backups.mjs "$env:LOCAL_SAVE_DIR/A0.sl2" "$env:LOCAL_SAVE_DIR/B.sl2"
 node scripts/compare-backups.mjs "$env:LOCAL_SAVE_DIR/A.sl2" "$env:LOCAL_SAVE_DIR/B.sl2"
 node scripts/compare-backups.mjs "$env:LOCAL_SAVE_DIR/B.sl2" "$env:LOCAL_SAVE_DIR/C.sl2"
 node scripts/verify-private-backups.mjs --add-twice "$env:LOCAL_SAVE_DIR/observed-adds.json" "$env:LOCAL_SAVE_DIR/A0.sl2" "$env:LOCAL_SAVE_DIR/B.sl2" "$env:LOCAL_SAVE_DIR/C.sl2"
@@ -73,7 +74,7 @@ Windows 游戏操作逐项清单和 expected.json 格式见 docs/OFFLINE_ACCEPTA
 
 现有应用包含本地存档解析、普通/深夜遗物仓库、手动配装、精确 Top-K 搜索、网页草稿、原生预设读取，以及原始备份和校验后字节一致副本下载。自动化覆盖和限制见 docs/QA_RESULTS.md、docs/PERFORMANCE.md、docs/SOLVER_BENCHMARK.md、docs/SECURITY.md。
 
-真实版本、真实库存、解锁状态、原生预设字段和词条规则尚未通过授权存档核对。verifiedProfiles 仍为空，所有修改游戏预设的导出保持禁用。A/A0/B/C 读取对照通过也只支持读取行为，不能单独授权写入。
+App 1.03.3 / Regulation 1.03.5 已有授权副本的库存总数、两次新增与六槽显示证据。解锁状态、活动表选择依据、全部词条规则和非目标字段的更新语义仍待确认。verifiedProfiles 为空，原生写入须另行验证。
 
 只有实际游戏证据、独立允许区间复核和安全审查齐全后，才能实现并讨论原生写入。修改后的副本还必须在离线游戏中验证加载、预设切换、保存退出、重新进入、再解析和恢复原备份。首次正式生产部署另外需要全部 P0 实机通过和用户明确授权。部署步骤见 DEPLOYMENT.md。
 

@@ -37,8 +37,12 @@ if (missing.length > 0) {
 const notices = new Map()
 
 function collect(dependencies = {}) {
-  for (const { path, dependencies: children } of Object.values(dependencies)) {
+  for (const [dependencyName, entry] of Object.entries(dependencies)) {
+    const { path, dependencies: children } = entry
     const { name, version, license } = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
+    if (name !== dependencyName || (entry.version && entry.version !== version)) {
+      throw new Error(`Installed package metadata does not match the pnpm listing for ${dependencyName}`)
+    }
     const identity = `${name}@${version}`
     if (notices.has(identity)) continue
 
