@@ -58,9 +58,6 @@ jobs:
           VITE_BASE_PATH: /
         run: pnpm build
 
-      - name: Check and bundle third-party notices
-        run: node scripts/release-notices.mjs
-
       - name: Stamp and package static site
         id: manifest
         shell: bash

@@ -12,7 +12,7 @@
 | 浏览器 | 需要支持 File API、Worker、Web Crypto、WebAssembly 与本地存储的现代浏览器。生产托管需 HTTPS；本机 `localhost` 可用于开发。Chrome、稳定版 Edge、Edge Dev 和 WebKit 已运行界面回归，原生 Safari 27.2 另通过本地合成模块兼容测试，覆盖范围见 BROWSER_COMPATIBILITY.md。|
 | 离线 | 页面和校验 WASM 加载完成后，核心导入、筛选、求解、原始备份、校验副本及重新导入流程设计为本地运行。当前不承诺离线首次打开网页。发布浏览器回归应在核心资源加载后断网验证。|
 | 存档写入 | 尚无通过真实 A/A0/B/C 对照批准的写入格式，任何预设变更导出均关闭。可下载原始备份或通过校验后下载逐字节相同的副本。 |
-| 生产发布 | GitHub Actions、Nginx 静态发布和隔离回滚已有实现及合成测试。真实 GitHub CI、仓库规则、生产 SSH、DNS、HTTPS 线上 SHA 和实际回滚仍需逐项核验。 |
+| 生产发布 | GitHub Actions、Nginx 静态发布和隔离回滚已有实现及合成测试。真实 GitHub CI 已通过，运行记录见 PROGRESS.md。仓库规则、生产 SSH、DNS、HTTPS 线上 SHA 和授权回滚仍待核验。 |
 
 ## 遇到问题时
 
