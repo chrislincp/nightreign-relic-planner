@@ -26,3 +26,6 @@
 |P0-S2|save_engine|gpt-6.2-astra / xhigh|followup_task /root/format|完成，BND4 元数据边界、私有预期比对器及正负对照|
 |P5-Q3|qa|gpt-6.2-sol / high|followup_task /root/verification|完成，稳定版 Edge 及原生 Safari 兼容测试|
 |P0-R2|explorer|gpt-6-luna / high|followup_task /root/sources|完成，限制性许可、固定版本核查与 Steam 公告|
+|P5-SR4|security_reviewer|gpt-6.2-astra / xhigh|followup_task /root/audit|完成并回收，d2f6abd 通过非生产复审，160 个已跟踪文件隐私检查及 23 项专项复验通过|
+
+P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，深夜六槽已确认状态使用独立开发测试入口，公开构建排除了该入口。所有具名角色均有真实正式任务的客户端运行记录。

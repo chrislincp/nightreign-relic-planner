@@ -15,3 +15,9 @@
 2f35a03 的 [PR CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399303939) 与 [分支 CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399292680) 均通过。浏览器、存档差分、安全与性能证据分别见 docs/QA_RESULTS.md、docs/SAVE_FORMAT.md、docs/SECURITY.md、docs/PERFORMANCE.md 和 docs/SOLVER_BENCHMARK.md。
 
 [隔离负例 CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46399870683) 在有意失败的单元测试处阻断 Quality，部署 job 为 skipped。负例分支独立于开发 PR。另已验证稳定版 Edge 和原生 Safari 的兼容范围，见 docs/BROWSER_COMPATIBILITY.md。
+
+## 当前候选
+
+d2f6abd 集成 Steam 目标版本校正、r2 规则、私有对照工具、六槽求解界面及名称搜索。主线程在同一代码版本执行格式、lint、typecheck、76 项单元/集成测试、构建、11 项 Chromium E2E、12 项部署隔离测试，均通过。Nginx 回环检查核对了该 SHA 的静态产物。独立安全复审同意进入非生产集成。[候选 PR CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46402060546)
+
+真实存档读取仍待核对，配置中当前不存在可写游戏版本。PR 集成和线上生产发布为两个独立门槛。分支保护仍待仓库管理员配置，首次生产发布另需实机证据及明确授权。

@@ -6,7 +6,7 @@
 
 - `feature/*`、`fix/*` 从 `develop` 派生并通过 PR 合回 `develop`。`release/*` 从 `develop` 派生，验收后 PR 至 `main` 并同步回 `develop`。`hotfix/*` 从 `main` 派生，合入后同步至 `develop`。
 - 提交使用 Conventional Commits。PR 说明记录变更、测试命令、验收证据和兼容性范围。
-- GitHub Settings → Rules → Rulesets 为 `main`、`develop` 启用规则，要求通过 PR 和 `CI / Quality` 检查，阻止删除及强制推送。先完成首次 CI，使检查名可供选择。审批人数按实际协作者配置。
+- GitHub Settings → Rules → Rulesets 为 `main`、`develop` 启用规则，启用 Require a pull request before merging；Require status checks to pass 中选择 GitHub Actions 回报的检查名 `Quality`（工作流 CI），阻止删除及强制推送。先完成首次 CI，使检查名可供选择。审批人数按实际协作者配置。
 - CI 验证 push 的提交和目标为 `develop`、`main` 的 PR 合并引用。同一非生产引用更新时取消过期检查。发布使用通过格式、类型、单元、构建、Nginx 和浏览器检查的同一压缩包，上传前重打包比对字节。浏览器测试只用合成数据。构建前扫描 Git 索引中的文件名和内容。`dist` 只接受 `index.html`、`.release`、`third-party-notices.txt`，以及 `assets/` 下文件名带哈希的 JS、CSS 和 WASM。
 - `production` Environment 只允许 `main`。本仓库 `main` 的 push 或手动运行 CI 才能进入发布判断。配置库级变量 `PRODUCTION_DEPLOY_ENABLED=false`，明确授权后改为 `true`。同一批授权覆盖的 `main` 合并由 CI 自动发布。
 - 发布失败可重跑失败任务，或从 `main` 手动运行完整 CI。若等待审批期间 `main` 已前进，旧 SHA 在 SSH 前被拒绝。
