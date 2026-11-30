@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+.artifacts/
+.private/
+**/private/
+*.sl2*
+*.SL2*
+*.bak
+*.pem
+*.key
+.env*
+*.log
+.DS_Store
+docs/agent-routing-verification.md

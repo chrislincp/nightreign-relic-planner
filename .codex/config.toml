@@ -1,0 +1,6 @@
+# 主 Agent 沿用会话选择。具名角色在 agents/*.toml 中独立设定模型与档位。
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "high"
