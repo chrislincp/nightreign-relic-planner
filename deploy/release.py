@@ -24,16 +24,14 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 PRODUCTION_ROOT = Path("/var/www/nightreign-relic-planner")
 PRODUCTION_URL = "https://nightreign.lincp94.com/"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
-FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\Z")
-ASSET_NAME = re.compile(r"[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8,}\.[a-zA-Z0-9]+\Z")
-PRIVATE_NAME = re.compile(
-    r"(?:^|[._-])(?:private|secrets?|fixtures?|id_rsa|id_ed25519)(?:$|[._-])"
-    r"|\.(?:sl2|co2|bak|env|pem|key|p12|log|map)(?:$|\.)",
-    re.IGNORECASE,
-)
+ROOT_FILES = frozenset({".release", "index.html", "third-party-notices.txt"})
+ASSET_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8}\.(?:js|css|wasm)\Z")
 PRIVATE_BYTES = re.compile(
-    rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|(?:AKIA|ASIA)[A-Z0-9]{16}"
+    rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"
+    rb"|(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])"
+    rb"|(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})(?![A-Za-z0-9_])"
 )
+STEAM_ID = re.compile(rb"(?<![A-Za-z0-9])7656[0-9]{13}(?![A-Za-z0-9])")
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_RELEASE_BYTES = 256 * 1024 * 1024
 MAX_FILES = 4096
@@ -55,19 +53,51 @@ def verify_sha(value):
 def safe_name(name):
     path = PurePosixPath(name)
     require(path.as_posix() == name and not path.is_absolute(), "noncanonical artifact path")
-    for part in path.parts:
-        if name == ".release":
-            continue
-        require(FILE_NAME.fullmatch(part) and not PRIVATE_NAME.search(part), "disallowed artifact name")
-    if path.parts and path.parts[0] == "assets" and len(path.parts) > 1:
-        require(len(path.parts) == 2 and ASSET_NAME.fullmatch(path.name), "assets require hashed flat names")
+    require(
+        name in ROOT_FILES or (path.parent == PurePosixPath("assets") and ASSET_NAME.fullmatch(path.name)),
+        "artifact path is outside the static allowlist",
+    )
     return path
+
+
+def contains_steam_id(data):
+    # Public individual accounts use this prefix, with the account number in the low 32 bits.
+    return any(int(match[0]) >> 32 == 0x01100001 for match in STEAM_ID.finditer(data))
+
+
+def looks_like_local_export(data):
+    if not data.removeprefix(b"\xef\xbb\xbf").lstrip().startswith((b"{", b"[")):
+        return False
+    try:
+        payload = json.loads(data)
+    except (ValueError, RecursionError):
+        return False
+
+    pending = [payload]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, dict):
+            fields = value.keys()
+            if (
+                {"sourceHash", "slots", "writeCapability"} <= fields
+                or {"sourceSaveFingerprint", "slotId", "orderedSlotAssignments"} <= fields
+                or {"slotId", "name", "relics", "presets"} <= fields
+                or {"stableInstanceId", "rawReference", "positiveEffects"} <= fields
+                or {"drafts", "filters"} <= fields
+            ):
+                return True
+            pending.extend(value.values())
+    return False
 
 
 def check_content(path):
     data = path.read_bytes()
     require(not data.startswith((b"BND3", b"BND4")), "save container in artifact")
     require(not PRIVATE_BYTES.search(data), "possible credential in artifact")
+    require(not contains_steam_id(data), "possible player identifier in artifact")
+    require(not looks_like_local_export(data), "possible local export in artifact")
     if path.suffix == ".wasm":
         require(data.startswith(b"\x00asm\x01\x00\x00\x00"), "invalid WASM module header")
 
@@ -78,10 +108,12 @@ def inspect_dist(dist, revision, require_wasm):
     files = []
     size = 0
     for path in sorted(dist.rglob("*")):
-        safe_name(path.relative_to(dist).as_posix())
         require(not path.is_symlink(), "symlink in dist")
-        if path.is_dir():
+        name = path.relative_to(dist).as_posix()
+        if name == "assets":
+            require(path.is_dir(), "assets must be a directory")
             continue
+        safe_name(name)
         require(path.is_file(), "special file in dist")
         size += path.stat().st_size
         require(path.stat().st_size <= MAX_FILE_BYTES and size <= MAX_RELEASE_BYTES, "artifact exceeds size limit")

@@ -102,9 +102,16 @@ def check(dist, revision):
             shutil.copytree(dist, site / "current")
             (site / "assets").symlink_to(site / "current" / "assets")
             smoke(dist, revision, url, require_wasm=False)
+            (site / "current" / "download.json").write_text('{"drafts":[],"filters":[]}')
+            try:
+                with urlopen(url + "download.json", timeout=5):
+                    raise ValueError("Nginx served an unlisted root file")
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
             with urlopen(url, timeout=5) as response:
                 policy = response.headers.get("Content-Security-Policy", "")
-                if "worker-src 'self'" not in policy or "frame-ancestors 'none'" not in policy:
+                if "worker-src 'self' blob:" not in policy or "frame-ancestors 'none'" not in policy:
                     raise ValueError("missing local Worker and frame CSP")
                 if response.headers.get("X-Content-Type-Options") != "nosniff":
                     raise ValueError("missing X-Content-Type-Options")

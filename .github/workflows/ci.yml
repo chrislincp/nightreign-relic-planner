@@ -25,6 +25,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Scan tracked paths and content before build
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/release-privacy.py
+
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
@@ -35,6 +38,8 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-integrity-wasm.mjs --check
+      - run: node scripts/update-data.mjs --check
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

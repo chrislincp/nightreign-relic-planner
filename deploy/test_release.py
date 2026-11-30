@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO
 import mimetypes
 from pathlib import Path
+import runpy
 import select
 import subprocess
 import tarfile
@@ -18,6 +19,9 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from release import deploy, inspect_dist, pack, smoke, unpack, write_json
+
+
+privacy = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "release-privacy.py"))
 
 
 def revision(number):
@@ -106,8 +110,8 @@ class ReleaseTests(unittest.TestCase):
             "duplicate": ["index.html", "index.html"],
             "save": ["NR0000.sl2"],
             "private-name": ["config/.env"],
-            "link": ["redirect"],
-            "hardlink": ["hardlink"],
+            "link": ["index.html"],
+            "hardlink": ["index.html"],
         }
         for name, paths in cases.items():
             with self.subTest(name=name):
@@ -130,7 +134,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_reject_sensitive_artifact_content_and_missing_wasm(self):
         sha, source, _ = self.bundle(1)
-        disguised = source / "disguise.bin"
+        disguised = source / "assets" / "disguise-Aa0123z_.js"
         disguised.write_bytes(b"BND4 synthetic")
         with self.assertRaisesRegex(ValueError, "save container"):
             inspect_dist(source, sha, require_wasm=True)
@@ -141,6 +145,52 @@ class ReleaseTests(unittest.TestCase):
         (source / "assets" / "module-00000000.wasm").unlink()
         with self.assertRaisesRegex(ValueError, "WASM asset"):
             inspect_dist(source, sha, require_wasm=True)
+
+    def test_reject_unlisted_files_and_keep_public_notice(self):
+        sha, source, _ = self.bundle(1)
+        notice = source / "third-party-notices.txt"
+        notice.write_text("Approved third-party notice\n")
+        checked = self.working / "checked.tar.gz"
+        pack(source, sha, checked, require_wasm=True)
+        with tarfile.open(checked) as bundle:
+            self.assertIn(notice.name, bundle.getnames())
+
+        export = b'{"drafts":[{"name":"Synthetic draft"}],"filters":[]}'
+        for name in ("download.json", "assets/download-Aa0123z_.json", "assets/unhashed.js"):
+            with self.subTest(name=name):
+                (source / name).write_bytes(export)
+                refused = self.working / "refused.tar.gz"
+                with self.assertRaisesRegex(ValueError, "outside the static allowlist"):
+                    pack(source, sha, refused, require_wasm=True)
+                self.assertFalse(refused.exists())
+                (source / name).unlink()
+
+        disguised = source / "assets" / "download-Aa0123z_.js"
+        disguised.write_bytes(export)
+        with self.assertRaisesRegex(ValueError, "possible local export"):
+            inspect_dist(source, sha, require_wasm=True)
+
+    def test_check_tracked_paths_and_content_without_reporting_raw_values(self):
+        risky_name = privacy["risky_name"]
+        content_issue = privacy["content_issue"]
+        for name in (b"backup.SL2.backup", b"raw/.env.local", b"reports/.private/output.txt"):
+            self.assertTrue(risky_name(name))
+        for name in (
+            b"tests/fixtures/planner-save.test.ts",
+            b"src/domain/save/format.fixture.ts",
+            b"data/nightreign-1.03.5.json",
+        ):
+            self.assertFalse(risky_name(name))
+
+        synthetic_player_id = b"76561197" + b"960266000"
+        synthetic_key = b"-----BEGIN OPENSSH PRIVATE KEY-----" + b"\n" + b"b" * 24
+        self.assertEqual(content_issue(b"BND4 synthetic"), "save container")
+        self.assertEqual(content_issue(b"account=" + synthetic_player_id), "player identifier")
+        self.assertEqual(content_issue(synthetic_key), "credential-shaped content")
+        self.assertEqual(content_issue(b'{"drafts":[],"filters":[]}'), "parsed save or planner export")
+        self.assertEqual(content_issue(b"unknown\x00payload"), "unreviewed binary")
+        self.assertIsNone(content_issue(b'documentation: "-----BEGIN OPENSSH PRIVATE KEY-----"'))
+        self.assertIsNone(content_issue(b'{"dataVersion":"v1","effects":[{"effectId":11000}]}'))
 
     def test_retains_three_successes_and_old_assets_and_rejects_stale_run(self):
         with serve(self.root) as url:
