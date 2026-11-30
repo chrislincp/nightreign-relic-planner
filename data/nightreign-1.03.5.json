@@ -1,0 +1,1378 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "nightreign-pc-steam-1.03.5-r1",
+  "gameVersion": {
+    "app": "1.03.2",
+    "regulation": "1.03.5"
+  },
+  "effects": [
+    {
+      "effectId": 11000,
+      "localizations": {
+        "zh-CN": "追踪者战技额外一次",
+        "en": "Wylder extra skill charge"
+      },
+      "polarity": "positive",
+      "applicableHeroes": [1],
+      "stackRule": "capped",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf",
+        "https://github.com/DankYeeter/Nightreign-Helper/blob/c38ff561550b7eae9b18cd4c61bb97a456b511f4/nrdata/extract.py#L350-L358",
+        "https://steamcommunity.com/app/2622380/discussions/0/597403287691469634/"
+      ],
+      "confidence": "verified",
+      "stackGroup": "wylder-skill-charge",
+      "cap": 1
+    },
+    {
+      "effectId": 7000000,
+      "localizations": {
+        "zh-CN": "生命力 +1",
+        "en": "Vigor +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "vigor",
+      "tier": 1
+    },
+    {
+      "effectId": 7000001,
+      "localizations": {
+        "zh-CN": "生命力 +2",
+        "en": "Vigor +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "vigor",
+      "tier": 2
+    },
+    {
+      "effectId": 7000002,
+      "localizations": {
+        "zh-CN": "生命力 +3",
+        "en": "Vigor +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects",
+        "https://www.youtube.com/watch?v=mJsUkNCtAec",
+        "https://www.reddit.com/r/Nightreign/comments/1xpbava/does_vigor_3_stack/"
+      ],
+      "confidence": "verified",
+      "stackGroup": "vigor",
+      "tier": 3
+    },
+    {
+      "effectId": 7000100,
+      "localizations": {
+        "zh-CN": "集中力 +1",
+        "en": "Mind +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "mind",
+      "tier": 1
+    },
+    {
+      "effectId": 7000101,
+      "localizations": {
+        "zh-CN": "集中力 +2",
+        "en": "Mind +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "mind",
+      "tier": 2
+    },
+    {
+      "effectId": 7000102,
+      "localizations": {
+        "zh-CN": "集中力 +3",
+        "en": "Mind +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "mind",
+      "tier": 3
+    },
+    {
+      "effectId": 7000200,
+      "localizations": {
+        "zh-CN": "耐力 +1",
+        "en": "Endurance +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "endurance",
+      "tier": 1
+    },
+    {
+      "effectId": 7000201,
+      "localizations": {
+        "zh-CN": "耐力 +2",
+        "en": "Endurance +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "endurance",
+      "tier": 2
+    },
+    {
+      "effectId": 7000202,
+      "localizations": {
+        "zh-CN": "耐力 +3",
+        "en": "Endurance +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "endurance",
+      "tier": 3
+    },
+    {
+      "effectId": 7000300,
+      "localizations": {
+        "zh-CN": "力气 +1",
+        "en": "Strength +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "strength",
+      "tier": 1
+    },
+    {
+      "effectId": 7000301,
+      "localizations": {
+        "zh-CN": "力气 +2",
+        "en": "Strength +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "strength",
+      "tier": 2
+    },
+    {
+      "effectId": 7000302,
+      "localizations": {
+        "zh-CN": "力气 +3",
+        "en": "Strength +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "strength",
+      "tier": 3
+    },
+    {
+      "effectId": 7000400,
+      "localizations": {
+        "zh-CN": "灵巧 +1",
+        "en": "Dexterity +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "dexterity",
+      "tier": 1
+    },
+    {
+      "effectId": 7000401,
+      "localizations": {
+        "zh-CN": "灵巧 +2",
+        "en": "Dexterity +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "dexterity",
+      "tier": 2
+    },
+    {
+      "effectId": 7000402,
+      "localizations": {
+        "zh-CN": "灵巧 +3",
+        "en": "Dexterity +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects",
+        "https://www.youtube.com/watch?v=mJsUkNCtAec"
+      ],
+      "confidence": "verified",
+      "stackGroup": "dexterity",
+      "tier": 3
+    },
+    {
+      "effectId": 7000500,
+      "localizations": {
+        "zh-CN": "智力 +1",
+        "en": "Intelligence +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "intelligence",
+      "tier": 1
+    },
+    {
+      "effectId": 7000501,
+      "localizations": {
+        "zh-CN": "智力 +2",
+        "en": "Intelligence +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "intelligence",
+      "tier": 2
+    },
+    {
+      "effectId": 7000502,
+      "localizations": {
+        "zh-CN": "智力 +3",
+        "en": "Intelligence +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "intelligence",
+      "tier": 3
+    },
+    {
+      "effectId": 7000600,
+      "localizations": {
+        "zh-CN": "信仰 +1",
+        "en": "Faith +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "faith",
+      "tier": 1
+    },
+    {
+      "effectId": 7000601,
+      "localizations": {
+        "zh-CN": "信仰 +2",
+        "en": "Faith +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "faith",
+      "tier": 2
+    },
+    {
+      "effectId": 7000602,
+      "localizations": {
+        "zh-CN": "信仰 +3",
+        "en": "Faith +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "faith",
+      "tier": 3
+    },
+    {
+      "effectId": 7000700,
+      "localizations": {
+        "zh-CN": "感应 +1",
+        "en": "Arcane +1"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "arcane",
+      "tier": 1
+    },
+    {
+      "effectId": 7000701,
+      "localizations": {
+        "zh-CN": "感应 +2",
+        "en": "Arcane +2"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "arcane",
+      "tier": 2
+    },
+    {
+      "effectId": 7000702,
+      "localizations": {
+        "zh-CN": "感应 +3",
+        "en": "Arcane +3"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "additive",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "arcane",
+      "tier": 3
+    },
+    {
+      "effectId": 7033200,
+      "localizations": {
+        "zh-CN": "追踪者战技额外一次",
+        "en": "Wylder extra skill charge"
+      },
+      "polarity": "positive",
+      "applicableHeroes": [1],
+      "stackRule": "capped",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf",
+        "https://github.com/DankYeeter/Nightreign-Helper/blob/c38ff561550b7eae9b18cd4c61bb97a456b511f4/nrdata/extract.py#L350-L358",
+        "https://steamcommunity.com/app/2622380/discussions/0/597403287691469634/"
+      ],
+      "confidence": "verified",
+      "stackGroup": "wylder-skill-charge",
+      "cap": 1
+    },
+    {
+      "effectId": 7060200,
+      "localizations": {
+        "zh-CN": "击败黑夜入侵者后提升攻击",
+        "en": "Attack bonus after defeating Night Invaders"
+      },
+      "polarity": "positive",
+      "applicableHeroes": "any",
+      "stackRule": "capped",
+      "conditions": ["night-invader-defeated"],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://github.com/DankYeeter/Nightreign-Helper/blob/c38ff561550b7eae9b18cd4c61bb97a456b511f4/tests/test_stack_effects_count_once.py"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "night-invader-attack",
+      "cap": 1
+    },
+    {
+      "effectId": 7270100,
+      "localizations": {
+        "zh-CN": "铁眼战技额外一次",
+        "en": "Ironeye extra skill charge"
+      },
+      "polarity": "positive",
+      "applicableHeroes": [3],
+      "stackRule": "capped",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "provisional",
+      "stackGroup": "ironeye-skill-charge",
+      "cap": 1
+    },
+    {
+      "effectId": 8760000,
+      "localizations": {
+        "zh-CN": "生命上限降低",
+        "en": "Lower max HP"
+      },
+      "polarity": "negative",
+      "applicableHeroes": "any",
+      "stackRule": "unknown",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "unknown"
+    },
+    {
+      "effectId": 8760100,
+      "localizations": {
+        "zh-CN": "专注上限降低",
+        "en": "Lower max FP"
+      },
+      "polarity": "negative",
+      "applicableHeroes": "any",
+      "stackRule": "unknown",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "unknown"
+    },
+    {
+      "effectId": 8760200,
+      "localizations": {
+        "zh-CN": "精力上限降低",
+        "en": "Lower max stamina"
+      },
+      "polarity": "negative",
+      "applicableHeroes": "any",
+      "stackRule": "unknown",
+      "conditions": [],
+      "evidence": [
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects"
+      ],
+      "confidence": "unknown"
+    }
+  ],
+  "vessels": [
+    {
+      "vesselId": 1000,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 初始容器",
+        "en": "Wylder starter urn"
+      },
+      "normalColors": ["red", "red", "blue"],
+      "deepColors": ["red", "red", "blue"],
+      "starting": true
+    },
+    {
+      "vesselId": 1001,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 商店容器",
+        "en": "Wylder vendor goblet"
+      },
+      "normalColors": ["yellow", "green", "green"],
+      "deepColors": ["yellow", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 1002,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 追忆容器",
+        "en": "Wylder remembrance chalice"
+      },
+      "normalColors": ["red", "yellow", "any"],
+      "deepColors": ["red", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 1003,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 覆灰容器",
+        "en": "Wylder soot-covered urn"
+      },
+      "normalColors": ["blue", "blue", "yellow"],
+      "deepColors": ["blue", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 1004,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 封印容器",
+        "en": "Wylder sealed urn"
+      },
+      "normalColors": ["blue", "red", "red"],
+      "deepColors": ["green", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 1005,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 破旧容器",
+        "en": "Wylder decrepit goblet"
+      },
+      "normalColors": ["blue", "green", "yellow"],
+      "deepColors": ["blue", "green", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 1006,
+      "heroEligibility": [1],
+      "localizations": {
+        "zh-CN": "追踪者 · 遗忘容器",
+        "en": "Wylder forgotten goblet"
+      },
+      "normalColors": ["green", "green", "yellow"],
+      "deepColors": ["red", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 2000,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 初始容器",
+        "en": "Guardian starter urn"
+      },
+      "normalColors": ["red", "yellow", "yellow"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": true
+    },
+    {
+      "vesselId": 2001,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 商店容器",
+        "en": "Guardian vendor goblet"
+      },
+      "normalColors": ["blue", "blue", "green"],
+      "deepColors": ["blue", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 2002,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 追忆容器",
+        "en": "Guardian remembrance chalice"
+      },
+      "normalColors": ["blue", "yellow", "any"],
+      "deepColors": ["red", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 2003,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 覆灰容器",
+        "en": "Guardian soot-covered urn"
+      },
+      "normalColors": ["red", "green", "green"],
+      "deepColors": ["red", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 2004,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 封印容器",
+        "en": "Guardian sealed urn"
+      },
+      "normalColors": ["yellow", "yellow", "red"],
+      "deepColors": ["green", "green", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 2005,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 破旧容器",
+        "en": "Guardian decrepit goblet"
+      },
+      "normalColors": ["yellow", "green", "green"],
+      "deepColors": ["yellow", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 2006,
+      "heroEligibility": [2],
+      "localizations": {
+        "zh-CN": "守护者 · 遗忘容器",
+        "en": "Guardian forgotten goblet"
+      },
+      "normalColors": ["green", "blue", "blue"],
+      "deepColors": ["red", "blue", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 3000,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 初始容器",
+        "en": "Ironeye starter urn"
+      },
+      "normalColors": ["yellow", "green", "green"],
+      "deepColors": ["yellow", "green", "green"],
+      "starting": true
+    },
+    {
+      "vesselId": 3001,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 商店容器",
+        "en": "Ironeye vendor goblet"
+      },
+      "normalColors": ["red", "blue", "yellow"],
+      "deepColors": ["red", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 3002,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 追忆容器",
+        "en": "Ironeye remembrance chalice"
+      },
+      "normalColors": ["red", "green", "any"],
+      "deepColors": ["red", "red", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 3003,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 覆灰容器",
+        "en": "Ironeye soot-covered urn"
+      },
+      "normalColors": ["blue", "yellow", "yellow"],
+      "deepColors": ["blue", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 3004,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 封印容器",
+        "en": "Ironeye sealed urn"
+      },
+      "normalColors": ["green", "green", "yellow"],
+      "deepColors": ["blue", "blue", "red"],
+      "starting": false
+    },
+    {
+      "vesselId": 3005,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 破旧容器",
+        "en": "Ironeye decrepit goblet"
+      },
+      "normalColors": ["blue", "blue", "green"],
+      "deepColors": ["blue", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 3006,
+      "heroEligibility": [3],
+      "localizations": {
+        "zh-CN": "铁眼 · 遗忘容器",
+        "en": "Ironeye forgotten goblet"
+      },
+      "normalColors": ["yellow", "blue", "red"],
+      "deepColors": ["yellow", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 4000,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 初始容器",
+        "en": "Duchess starter urn"
+      },
+      "normalColors": ["red", "blue", "blue"],
+      "deepColors": ["red", "blue", "blue"],
+      "starting": true
+    },
+    {
+      "vesselId": 4001,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 商店容器",
+        "en": "Duchess vendor goblet"
+      },
+      "normalColors": ["yellow", "yellow", "green"],
+      "deepColors": ["yellow", "yellow", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 4002,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 追忆容器",
+        "en": "Duchess remembrance chalice"
+      },
+      "normalColors": ["blue", "yellow", "any"],
+      "deepColors": ["red", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 4003,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 覆灰容器",
+        "en": "Duchess soot-covered urn"
+      },
+      "normalColors": ["red", "red", "green"],
+      "deepColors": ["red", "red", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 4004,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 封印容器",
+        "en": "Duchess sealed urn"
+      },
+      "normalColors": ["blue", "blue", "red"],
+      "deepColors": ["green", "green", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 4005,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 破旧容器",
+        "en": "Duchess decrepit goblet"
+      },
+      "normalColors": ["blue", "green", "green"],
+      "deepColors": ["blue", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 4006,
+      "heroEligibility": [4],
+      "localizations": {
+        "zh-CN": "女爵 · 遗忘容器",
+        "en": "Duchess forgotten goblet"
+      },
+      "normalColors": ["green", "yellow", "yellow"],
+      "deepColors": ["red", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 5000,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 初始容器",
+        "en": "Raider starter urn"
+      },
+      "normalColors": ["red", "green", "green"],
+      "deepColors": ["red", "green", "green"],
+      "starting": true
+    },
+    {
+      "vesselId": 5001,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 商店容器",
+        "en": "Raider vendor goblet"
+      },
+      "normalColors": ["red", "blue", "yellow"],
+      "deepColors": ["red", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 5002,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 追忆容器",
+        "en": "Raider remembrance chalice"
+      },
+      "normalColors": ["red", "red", "any"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 5003,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 覆灰容器",
+        "en": "Raider soot-covered urn"
+      },
+      "normalColors": ["blue", "blue", "green"],
+      "deepColors": ["blue", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 5004,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 封印容器",
+        "en": "Raider sealed urn"
+      },
+      "normalColors": ["green", "green", "red"],
+      "deepColors": ["yellow", "blue", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 5005,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 破旧容器",
+        "en": "Raider decrepit goblet"
+      },
+      "normalColors": ["yellow", "yellow", "green"],
+      "deepColors": ["yellow", "yellow", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 5006,
+      "heroEligibility": [5],
+      "localizations": {
+        "zh-CN": "无赖 · 遗忘容器",
+        "en": "Raider forgotten goblet"
+      },
+      "normalColors": ["yellow", "blue", "red"],
+      "deepColors": ["red", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 6000,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 初始容器",
+        "en": "Revenant starter urn"
+      },
+      "normalColors": ["blue", "blue", "yellow"],
+      "deepColors": ["blue", "blue", "yellow"],
+      "starting": true
+    },
+    {
+      "vesselId": 6001,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 商店容器",
+        "en": "Revenant vendor goblet"
+      },
+      "normalColors": ["red", "red", "green"],
+      "deepColors": ["red", "red", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 6002,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 追忆容器",
+        "en": "Revenant remembrance chalice"
+      },
+      "normalColors": ["blue", "green", "any"],
+      "deepColors": ["blue", "yellow", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 6003,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 覆灰容器",
+        "en": "Revenant soot-covered urn"
+      },
+      "normalColors": ["red", "yellow", "yellow"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 6004,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 封印容器",
+        "en": "Revenant sealed urn"
+      },
+      "normalColors": ["yellow", "blue", "blue"],
+      "deepColors": ["green", "green", "red"],
+      "starting": false
+    },
+    {
+      "vesselId": 6005,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 破旧容器",
+        "en": "Revenant decrepit goblet"
+      },
+      "normalColors": ["red", "red", "yellow"],
+      "deepColors": ["red", "red", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 6006,
+      "heroEligibility": [6],
+      "localizations": {
+        "zh-CN": "复仇者 · 遗忘容器",
+        "en": "Revenant forgotten goblet"
+      },
+      "normalColors": ["green", "red", "red"],
+      "deepColors": ["yellow", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 7000,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 初始容器",
+        "en": "Recluse starter urn"
+      },
+      "normalColors": ["blue", "blue", "green"],
+      "deepColors": ["blue", "blue", "green"],
+      "starting": true
+    },
+    {
+      "vesselId": 7001,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 商店容器",
+        "en": "Recluse vendor goblet"
+      },
+      "normalColors": ["red", "blue", "yellow"],
+      "deepColors": ["red", "blue", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 7002,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 追忆容器",
+        "en": "Recluse remembrance chalice"
+      },
+      "normalColors": ["yellow", "green", "any"],
+      "deepColors": ["blue", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 7003,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 覆灰容器",
+        "en": "Recluse soot-covered urn"
+      },
+      "normalColors": ["red", "red", "yellow"],
+      "deepColors": ["red", "red", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 7004,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 封印容器",
+        "en": "Recluse sealed urn"
+      },
+      "normalColors": ["green", "blue", "blue"],
+      "deepColors": ["yellow", "yellow", "red"],
+      "starting": false
+    },
+    {
+      "vesselId": 7005,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 破旧容器",
+        "en": "Recluse decrepit goblet"
+      },
+      "normalColors": ["red", "red", "blue"],
+      "deepColors": ["red", "red", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 7006,
+      "heroEligibility": [7],
+      "localizations": {
+        "zh-CN": "隐士 · 遗忘容器",
+        "en": "Recluse forgotten goblet"
+      },
+      "normalColors": ["yellow", "blue", "red"],
+      "deepColors": ["blue", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 8000,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 初始容器",
+        "en": "Executor starter urn"
+      },
+      "normalColors": ["red", "yellow", "yellow"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": true
+    },
+    {
+      "vesselId": 8001,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 商店容器",
+        "en": "Executor vendor goblet"
+      },
+      "normalColors": ["red", "blue", "green"],
+      "deepColors": ["red", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 8002,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 追忆容器",
+        "en": "Executor remembrance chalice"
+      },
+      "normalColors": ["blue", "yellow", "any"],
+      "deepColors": ["yellow", "yellow", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 8003,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 覆灰容器",
+        "en": "Executor soot-covered urn"
+      },
+      "normalColors": ["red", "red", "blue"],
+      "deepColors": ["red", "red", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 8004,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 封印容器",
+        "en": "Executor sealed urn"
+      },
+      "normalColors": ["yellow", "yellow", "red"],
+      "deepColors": ["green", "green", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 8005,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 破旧容器",
+        "en": "Executor decrepit goblet"
+      },
+      "normalColors": ["red", "red", "yellow"],
+      "deepColors": ["red", "red", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 8006,
+      "heroEligibility": [8],
+      "localizations": {
+        "zh-CN": "执行者 · 遗忘容器",
+        "en": "Executor forgotten goblet"
+      },
+      "normalColors": ["green", "blue", "red"],
+      "deepColors": ["yellow", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 9000,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 初始容器",
+        "en": "Scholar starter urn"
+      },
+      "normalColors": ["red", "red", "yellow"],
+      "deepColors": ["red", "red", "yellow"],
+      "starting": true
+    },
+    {
+      "vesselId": 9001,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 商店容器",
+        "en": "Scholar vendor goblet"
+      },
+      "normalColors": ["blue", "green", "yellow"],
+      "deepColors": ["blue", "green", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 9002,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 追忆容器",
+        "en": "Scholar remembrance chalice"
+      },
+      "normalColors": ["red", "blue", "any"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 9003,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 覆灰容器",
+        "en": "Scholar soot-covered urn"
+      },
+      "normalColors": ["blue", "green", "green"],
+      "deepColors": ["blue", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 9004,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 封印容器",
+        "en": "Scholar sealed urn"
+      },
+      "normalColors": ["yellow", "red", "red"],
+      "deepColors": ["green", "blue", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 9005,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 破旧容器",
+        "en": "Scholar decrepit goblet"
+      },
+      "normalColors": ["blue", "blue", "green"],
+      "deepColors": ["blue", "blue", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 9006,
+      "heroEligibility": [9],
+      "localizations": {
+        "zh-CN": "学者 · 遗忘容器",
+        "en": "Scholar forgotten goblet"
+      },
+      "normalColors": ["yellow", "green", "blue"],
+      "deepColors": ["red", "green", "any"],
+      "starting": false
+    },
+    {
+      "vesselId": 10000,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 初始容器",
+        "en": "Undertaker starter urn"
+      },
+      "normalColors": ["blue", "green", "green"],
+      "deepColors": ["blue", "green", "green"],
+      "starting": true
+    },
+    {
+      "vesselId": 10001,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 商店容器",
+        "en": "Undertaker vendor goblet"
+      },
+      "normalColors": ["red", "yellow", "yellow"],
+      "deepColors": ["red", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 10002,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 追忆容器",
+        "en": "Undertaker remembrance chalice"
+      },
+      "normalColors": ["green", "yellow", "any"],
+      "deepColors": ["blue", "green", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 10003,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 覆灰容器",
+        "en": "Undertaker soot-covered urn"
+      },
+      "normalColors": ["red", "red", "blue"],
+      "deepColors": ["red", "red", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 10004,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 封印容器",
+        "en": "Undertaker sealed urn"
+      },
+      "normalColors": ["green", "green", "blue"],
+      "deepColors": ["yellow", "red", "red"],
+      "starting": false
+    },
+    {
+      "vesselId": 10005,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 破旧容器",
+        "en": "Undertaker decrepit goblet"
+      },
+      "normalColors": ["red", "blue", "blue"],
+      "deepColors": ["red", "blue", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 19000,
+      "heroEligibility": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "localizations": {
+        "zh-CN": "黄色通用容器",
+        "en": "Yellow shared grail"
+      },
+      "normalColors": ["yellow", "yellow", "yellow"],
+      "deepColors": ["yellow", "yellow", "yellow"],
+      "starting": false
+    },
+    {
+      "vesselId": 19001,
+      "heroEligibility": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "localizations": {
+        "zh-CN": "绿色通用容器",
+        "en": "Green shared grail"
+      },
+      "normalColors": ["green", "green", "green"],
+      "deepColors": ["green", "green", "green"],
+      "starting": false
+    },
+    {
+      "vesselId": 19002,
+      "heroEligibility": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "localizations": {
+        "zh-CN": "蓝色通用容器",
+        "en": "Blue shared grail"
+      },
+      "normalColors": ["blue", "blue", "blue"],
+      "deepColors": ["blue", "blue", "blue"],
+      "starting": false
+    },
+    {
+      "vesselId": 19010,
+      "heroEligibility": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "localizations": {
+        "zh-CN": "红色通用容器",
+        "en": "Red shared grail"
+      },
+      "normalColors": ["red", "red", "red"],
+      "deepColors": ["red", "red", "red"],
+      "starting": false
+    }
+  ],
+  "vesselEvidence": [
+    "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AntiqueStandParam.csv",
+    "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/utils/Vessels.ts"
+  ]
+}

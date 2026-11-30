@@ -1,0 +1,40 @@
+# 游戏规则与数据版本
+
+P0 目标为 Steam 原版 App 1.03.2、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r1` 来源于公开资料交叉核对。它涵盖 73 个容器布局、31 个词条 ID 的释义或规则、840 个遗物模板 ID 的颜色和类别推导。当前项目尚未通过真实存档与该游戏版本的实机比对。 [官方 1.03.5 补丁公告](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-hotfix-1035)
+
+## 资料与分发范围
+
+| 资料 | 固定版本 | 用于核对 | 公开产物 |
+| --- | --- | --- | --- |
+| Relic Browser | [46069a2](https://github.com/metinc/nightreign-relic-browser/tree/46069a2076c88290f21656af26ab85df44807d88) | 物品与词条 ID、词条族、色序与通配位置 | 从事实独立整理的字段与证据链接 |
+| Relic Vault | [ab400ff](https://github.com/tonydavis629/nightreign-relic-vault/tree/ab400ff5dba97e35d03bafc28860bc723b305ca8) | 核对 Relic Browser 的机器可读映射，定位社区叠加勘误 | 证据链接。其布局沿用 Relic Browser，视作同一个来源 |
+| Nightreign Save Editor | [0d2ad14](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/tree/0d2ad1494c372098e689c23159656df70ff2d76d) | 原生容器数字 ID、角色 ID、常规/深夜槽色、模板类型及效果池是否确定 | 从数字与规则事实重新整理的字段 |
+| Nightreign Helper | [c38ff56](https://github.com/DankYeeter/Nightreign-Helper/tree/c38ff561550b7eae9b18cd4c61bb97a456b511f4) | 与项目讨论或测试报告交叉核对叠加、默认容器与存档字段 | 证据链接。MIT 声明明确限定源代码 |
+| Nightreign Data Tools | [dafcb2d](https://github.com/ParaphrazeTutorials/nightreign-data-tools/tree/dafcb2de9837b58cef64960b672d21e3841b0abe) | 仓库中有导出的参数、文案和图像。该提交未找到许可证 | 调研链接 |
+| Bandai Namco | [初始玩法](https://en.bandainamcoent.eu/elden-ring/elden-ring-nightreign-the-official-starter-guide)、[深夜模式](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained) | 初始角色、模式开放条件、深夜遗物适用范围 | 规则事实与链接 |
+| Eldenpedia | [容器](https://eldenring.wiki.gg/wiki/Nightreign:Relic_Rites)、[遗物词条](https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects) | 辅助核对色序、用途及已知叠加。部分直连返回 403 | 核对链接 |
+
+公开目录采用项目编写的中英文短标签、原生数字标识及互操作所需的机制事实。游戏 FMG 文本、参数原文件、游戏图像、模组数据、真实存档和解密产物留在来源环境。源程序的 MIT 许可对应源程序。Relic Vault 的叠加勘误来自社区表，部分词条按同族推断，因此本项目按词条逐项保守晋级。
+
+## 遗物与容器
+
+- `Relic.rawReference.slotId` 指向存档槽。实例去重以 `stableInstanceId` 为准。同一存档槽内的两个实例可持有同一种模板以及同样的词条。
+- 色序由容器定义提供。通配匹配四种已知颜色。未知颜色和类型保留原始物品 ID，并在槽位校验时返回对应未知状态。
+- `classifyRelic` 对 720 个密集模式 ID 使用算式。普通和深夜的 7 位随机模板分别核对颜色、品质、序列及变体边界。深夜的 36 个 30000–30035 模板在 Editor 中是深夜组的基础行，Browser 将其纳入深夜分类，已核实的 7 位深夜 ID 以排序字段引用这些基础行。基础行的生成来源保留未知。
+- 其余 120 个模板按颜色、普通类型、品质分组，逐个核对 Editor 的模板行与 Browser 的物品表。确认的候选效果池只有单一可能结果时标为固定模板。已有 45 个独特遗物的品质未知。其余异常模板继续透传原始 ID。
+- 74 个 Editor 原生容器中，73 个的六槽颜色可与 Browser 独立映射逐槽对应。10006 的最后一个深夜槽在 Editor 为通配，在 Browser 为绿色。它待目标版本实机核验。
+- `startingHeroIds` 对应官方所列六个可在开始时选择的角色。容器定义的 `starting` 由无额外容器解锁标志的本角色起始容器支持。其他英雄的起始容器仍取决于英雄是否可用。
+- Hero 4、6、9、10 的结构记录可预分配。原生当前容器 ID、空装备或记录存在本身无法证明英雄已解锁。非空且每条遗物引用和色序均校验成功的当前配装或原生预设是过去使用该组合的正面证据，适合标注后供只读规划。空记录与缺失证据一律保留未知。深夜解锁有游戏内进度门槛。已持有深夜遗物或历史深夜配装只支持过去使用的判断。
+- Editor 的 `UnlockStateManager` 对英雄与容器的标志检测均为返回真的占位逻辑。其容器可用性检查仍要求持有与容器对应的物品。要确认额外容器，应以经实机比对的当前存档解锁标志及关联物品为准。 [公开格式参考](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L336-L368)
+
+## 叠加计算
+
+词条次数按目标所选正负类型和 ID 或词条族过滤。原始次数记录选中遗物上所有匹配内容。有效次数由角色、条件、证据修订与叠加共同决定。规则支持逐条计数、整组封顶、分等级封顶、最高等级获胜及按槽位顺序获胜。普通与深夜配装在同一次规则计算中参与计数。相同强度的不同 ID 若互相排斥且谁获胜待确认，整组的数量可以确定，单 ID 则返回区间。
+
+`effective` 表示当前证据下可保证的下界。`possibleEffective` 表示同一范围下允许的上界。用于有效次数硬约束时，最低次数与下界比较，最高次数与上界比较。明确无效的角色与不满足的条件不会计入有效次数。缺失定义、待核证词条、未确认条件和同组冲突使区间保持开放。原始排除条件可直接使用 `raw`。顺序优先的族要求调用方传入真实原生槽位顺序。
+
+当前数据覆盖基础属性的部分释义、额外战技次数与少量诅咒标签。多数词条的叠加证据仍待补齐。公开测量支持已标注的有效项，项目离线实机验收另记。目标版本还需验证同族不同等级、叠加上限、持有普通与深夜相同词条时的行为，以及触发型词条的可测量条件。游戏外评分表示用户目标满足程度。
+
+## 更新与验证
+
+运行 `node scripts/update-data.mjs --check` 校验候选目录的字段、来源、ID 唯一性、色序和规则参数。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的目录，输入应先核对数字事实、来源、分发范围和新的数据修订。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。
