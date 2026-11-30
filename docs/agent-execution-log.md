@@ -29,3 +29,9 @@
 |P5-SR4|security_reviewer|gpt-6.2-astra / xhigh|followup_task /root/audit|完成并回收，d2f6abd 通过非生产复审，160 个已跟踪文件隐私检查及 23 项专项复验通过|
 
 P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，深夜六槽已确认状态使用独立开发测试入口，公开构建排除了该入口。所有具名角色均有真实正式任务的客户端运行记录。
+
+## Windows 交接
+
+|任务 / 角色|请求模型 / 档位|工具和 Agent ID|运行时证据|状态与复核|
+|---|---|---|---|---|
+|WIN-H1 / maintenance|gpt-6-luna / high|spawn_agent /root/winhandoff|子线程 session_meta 角色及本任务 turn_context 模型和档位匹配；Provider 后端未独立验证|完成交接手册并返回终态。主线程复核了 PowerShell 命令、私有备份边界和 Linux 部署测试依赖；Windows 实机待验证。|
