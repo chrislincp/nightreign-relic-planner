@@ -6,7 +6,7 @@ const SLOT = 2
 export const HANDLE = 0xc0800011
 export const STATE_START = 20
 export const TABLE_COUNT = STATE_START + 5120 * 8 + 4 * 72 + 0x94 + 0x5b8
-const PRESET_MARKER = TABLE_COUNT + 4 + 3065 * 14
+export const PRESET_MARKER = TABLE_COUNT + 4 + 3065 * 14
 const HERO = PRESET_MARKER + 20
 export const PRESET = HERO + 10 * 120 + 4
 
