@@ -1,3 +1,4 @@
+import type { UnlockState } from '../vessel/types'
 import { ENTRY_COUNT, MAX_SAVE_BYTES, openContainer } from './container'
 import { locate, requireSave, SaveError } from './errors'
 import { readInventory, type ParsedRelic } from './inventory'
@@ -12,7 +13,7 @@ export interface SaveSlot {
   relics: ParsedRelic[]
   unlockedHeroes: number[] | null
   unlockedVessels: number[] | null
-  deepUnlockState: 'unknown'
+  deepUnlockState: UnlockState
   presets: NativePreset[] | null
   activeLoadouts: ActiveLoadout[] | null
 }
