@@ -1,3 +1,4 @@
+import SaveWorker from '../workers/save.worker?worker&inline'
 import type { SaveDocument } from '../domain/save'
 
 export interface ImportOptions {
@@ -37,9 +38,7 @@ export async function importSave(
       const bytes = reader.result
       if (!(bytes instanceof ArrayBuffer)) return fail(new Error('文件读取结果无效。'))
       try {
-        worker = new Worker(new URL('../workers/save.worker.ts', import.meta.url), {
-          type: 'module',
-        })
+        worker = new SaveWorker()
         worker.onerror = () => fail(new Error('解析线程启动或运行失败。'))
         worker.onmessageerror = () => fail(new Error('解析线程返回了无效消息。'))
         worker.onmessage = ({ data }) => {
