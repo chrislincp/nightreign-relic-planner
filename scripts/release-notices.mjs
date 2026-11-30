@@ -1,15 +1,48 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 
+// pnpm run exposes its CLI entry point. On Windows the PATH command may be
+// a .cmd shim, which cannot be started directly with execFileSync.
+const pnpm = process.env.npm_execpath ?? 'pnpm'
+const args = ['list', '--prod', '--depth', 'Infinity', '--json']
+const isScript = /\.[cm]?js$/i.test(pnpm)
 const productionPackages = JSON.parse(
-  execFileSync('pnpm', ['list', '--prod', '--depth', 'Infinity', '--json'], { encoding: 'utf8' }),
+  execFileSync(isScript ? process.execPath : pnpm, isScript ? [pnpm, ...args] : args, {
+    encoding: 'utf8',
+  }),
 )
+const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
+const root =
+  Array.isArray(productionPackages) && productionPackages.length === 1
+    ? productionPackages[0]
+    : undefined
+if (
+  root?.name !== manifest.name ||
+  root?.version !== manifest.version ||
+  typeof root?.path !== 'string' ||
+  !isAbsolute(root.path) ||
+  relative(process.cwd(), root.path) !== ''
+) {
+  throw new Error(`Expected pnpm list to report the project root ${manifest.name}@${manifest.version}`)
+}
+
+const missing = Object.keys(manifest.dependencies ?? {}).filter(
+  (name) => !Object.hasOwn(root.dependencies ?? {}, name),
+)
+if (missing.length > 0) {
+  throw new Error(`pnpm list is missing direct production dependencies: ${missing.join(', ')}`)
+}
+
 const notices = new Map()
 
 function collect(dependencies = {}) {
-  for (const { path, dependencies: children } of Object.values(dependencies)) {
+  for (const [dependencyName, entry] of Object.entries(dependencies)) {
+    const { path, dependencies: children } = entry
     const { name, version, license } = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
+    if (name !== dependencyName || (entry.version && entry.version !== version)) {
+      throw new Error(`Installed package metadata does not match the pnpm listing for ${dependencyName}`)
+    }
     const identity = `${name}@${version}`
     if (notices.has(identity)) continue
 
@@ -26,7 +59,7 @@ function collect(dependencies = {}) {
   }
 }
 
-for (const entry of productionPackages) collect(entry.dependencies)
+collect(root.dependencies)
 const libraryNotices = [...notices.keys()]
   .sort()
   .map((identity) => `${identity}\n\n${notices.get(identity)}`)

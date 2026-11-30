@@ -98,6 +98,8 @@ Workflow 将 `VITE_BASE_PATH` 设置为 `/`。服务器仅发布此应用的已�
 
 ## 首次发布与核验
 
+2026-11-30 Windows 接续阶段只读核对到 main 和 develop 均要求 PR 与状态检查，并禁止强推和删除。develop 的必需检查为 GitHub Actions 的 Quality。公开 API 对 production Environment 返回 404，其配置及部署分支范围待在具备权限的发布阶段核验。当前验收进度见 [PROGRESS.md](PROGRESS.md)。
+
 1. 记录已通过的 P0 实机验收、独立安全复核、非生产 CI URL、目标 PR 和提交 SHA。
 2. 确认 DNS、HTTPS、专用账号、Secrets 和分支规则后，取得首次发布明确授权，开启开关并合并 release PR。
 3. 记录 GitHub Actions 运行 URL 与 `main` 的 SHA。等生产 job 通过后核对首页、版本、深链接及真实静态资源。

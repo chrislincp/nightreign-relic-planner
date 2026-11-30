@@ -35,3 +35,14 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |任务 / 角色|请求模型 / 档位|工具和 Agent ID|运行时证据|状态与复核|
 |---|---|---|---|---|
 |WIN-H1 / maintenance|gpt-6-luna / high|spawn_agent /root/winhandoff|子线程 session_meta 角色及本任务 turn_context 模型和档位匹配；Provider 后端未独立验证|完成交接手册并返回终态。主线程复核了 PowerShell 命令、私有备份边界和 Linux 部署测试依赖；Windows 实机待验证。|
+|WIN-Q1 / qa|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22cd4-4794-73b3-83ec-97c8c74e427f|具名注册、子线程 session_meta 角色、注入的 QA 职责及 turn_context 模型和档位已核对。Provider 后端未独立验证。|自 1f97a19 派单后完成并回收。只读核查合成矩阵、脚本入口和预览端口，独立复现 pnpm 启动问题，识别换行差异。主线程修复并执行 Windows 验收，结果见 PROGRESS.md。|
+|WIN-S1 / save_engine|gpt-6.2-astra / xhigh|spawn_agent、send_input、close_agent，ID 01a22ce5-31c9-7eb2-9fa9-c4f46d93d98f|客户端 session_meta、注入职责与 turn_context 匹配。Provider 后端未独立验证。|从 b8363c0 起只读研究公开定位依据，随后接手合成双候选回归。格式专项 8 项通过，主线程复核后集成于 b20d7c8。已完成并回收。|
+|WIN-S2 / save_engine|gpt-6.2-astra / xhigh|resume_agent、send_input，沿用 WIN-S1 ID|恢复后的两个 turn_context 均为 gpt-6.2-astra / high，低于请求档位。|实现 v2 连续新增比对，按完整 rawReference 复修投影。代码集成于 c69cb21，已另开首选路由 WIN-S3 复核。|
+|WIN-Q2 / qa|gpt-6.2-sol / high|resume_agent、send_input、close_agent，沿用 WIN-Q1 ID|恢复后的 turn_context 为 gpt-6.2-astra / high，与请求模型不同。|完成、已回收。24 项新增核对用例通过；主线程另补物理持有表重排回归，已另派具名 WIN-Q3 复验。|
+|WIN-SR1 / security_reviewer|gpt-6.2-astra / xhigh|spawn_agent，ID 01a22cf2-013a-74d0-82f3-5cc47d1e01b7|客户端角色、职责和 turn_context 模型档位匹配。Provider 后端未独立验证。|发现远程浏览器、网络路径、实际起点、原始引用及许可清单共五项缺口，交由所有者修复。|
+|WIN-D1 / devops|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22cf8-efa4-7101-bb63-8976dd50b880|客户端角色、职责和 turn_context 模型档位匹配。Provider 后端未独立验证。|完成、已回收。校验 pnpm 根包及直接生产依赖，9 项合成测试通过，主线程重新构建核对 4 个许可声明。|
+|WIN-SR2 / security_reviewer|gpt-6.2-astra / xhigh|send_input，沿用 WIN-SR1 ID|对应 turn_context 与首选路由匹配。|复核 c69cb21，确认固定本机路径的只读范围；另发现预检后路径替换窗口、依赖名与包元数据错配。由所有者复修。|
+|WIN-S3 / save_engine|gpt-6.2-astra / xhigh|spawn_agent、close_agent，ID 01a22cfe-2c4d-70b1-a59f-2970d2a7edf9|新具名客户端角色与 turn_context 匹配。|完成并回收。c69cb21 的 43 项仓库测试及 11 项内存检查通过。核对了表内行号及未知字段的证据范围，见 docs/SAVE_FORMAT.md。|
+|WIN-Q3 / qa|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22cfe-2cc3-78c1-87f4-53b17d54f07f|新具名客户端角色与 turn_context 匹配。|完成并回收。47 项专项测试及 7 项补测通过，主线程已补充 v2 报告与退出码说明。|
+|WIN-D2 / devops|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22d01-76a1-7ef3-a4af-ac3d37572a9a|客户端角色、注入职责和 turn_context 模型档位匹配。|完成、已回收。持有本机输入与父目录句柄，绑定盘符和卷设备。Windows PowerShell 5.1 固定命令启动，经合成正负例、异常释放和 115 项全量测试验证。|
+|WIN-SR3 / security_reviewer|gpt-6.2-astra / xhigh|send_input、close_agent，沿用 WIN-SR1 ID|具名客户端记录与首选模型档位匹配，服务端未独立验证。|完成、已回收。复核至 cb4cb12，确认 SR2 三项残项关闭，通过固定本机备份的非生产只读复核。另发现 Windows CI 启动时间波动，由主线程在 1740781 修复测试时限。|

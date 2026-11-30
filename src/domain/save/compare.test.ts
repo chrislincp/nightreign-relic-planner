@@ -16,6 +16,7 @@ it('compares encrypted inputs with an independent implementation and only report
     writeFileSync(b, makeSyntheticContainer(slot))
     const text = execFileSync(process.execPath, ['scripts/compare-backups.mjs', a, b], {
       encoding: 'utf8',
+      timeout: 40_000,
     })
     expect(text).not.toContain('Name')
     expect(text).not.toContain(dir)
@@ -31,4 +32,4 @@ it('compares encrypted inputs with an independent implementation and only report
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 45_000)

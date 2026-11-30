@@ -1,6 +1,8 @@
 import { MAX_SAVE_BYTES, parseSave, type SaveDocument } from '..'
 import { compareObservations, isManifest } from './compare'
 
+export { compareAddedFiles } from './added'
+
 export async function compareSelectedFiles(manifestFile: File, backups: readonly File[]) {
   try {
     if (!manifestFile || manifestFile.size > 65536 || backups.length !== 3)

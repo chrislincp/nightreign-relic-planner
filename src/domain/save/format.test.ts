@@ -6,6 +6,7 @@ import {
   makeSyntheticSlot,
   HANDLE,
   PRESET,
+  PRESET_MARKER,
   TABLE_COUNT,
   STATE_START,
 } from './format.fixture'
@@ -84,6 +85,30 @@ describe('read-only reference layout', () => {
     expect(result.slots[0].presets).toBeNull()
     expect(result.slots[0].relics).toHaveLength(3)
     expect(result.parseDiagnostics.join('')).toContain('未持有')
+  })
+
+  it('keeps inventory and declines both complete, individually readable loadout blocks', async () => {
+    const first = makeSyntheticSlot()
+    const second = Buffer.from(first)
+    second.write('Twin', PRESET + 4, 'utf16le')
+    const both = Buffer.concat([first, second.subarray(PRESET_MARKER)])
+
+    const firstOnly = await parseSave(makeSyntheticContainer(first))
+    const secondOnlyBytes = Buffer.from(both)
+    secondOnlyBytes[PRESET_MARKER] = 0 // Isolate the second block at its actual position.
+    const secondOnly = await parseSave(makeSyntheticContainer(secondOnlyBytes))
+    expect(firstOnly.slots[0].presets?.map((preset) => preset.name)).toEqual(['Test'])
+    expect(secondOnly.slots[0].presets?.map((preset) => preset.name)).toEqual(['Twin'])
+    expect(firstOnly.slots[0].activeLoadouts).toHaveLength(10)
+    expect(secondOnly.slots[0].activeLoadouts).toEqual(firstOnly.slots[0].activeLoadouts)
+
+    const result = await parseSave(makeSyntheticContainer(both))
+    expect(firstOnly.slots[0].relics).toHaveLength(3)
+    expect(result.slots[0].relics).toEqual(firstOnly.slots[0].relics)
+    expect(result.slots[0].presets).toBeNull()
+    expect(result.slots[0].activeLoadouts).toBeNull()
+    expect(result.writeCapability).toBe('read-only')
+    expect(result.parseDiagnostics).toContain('存档槽 3：无法唯一定位原生配装区。')
   })
 })
 
