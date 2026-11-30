@@ -26,4 +26,24 @@ d2f6abd 集成 Steam 目标版本校正、r2 规则、私有对照工具、六�
 
 [PR #1](https://github.com/chrislincp/nightreign-relic-planner/pull/1) 已合入 develop，合并提交 bb59eba91845707e68b8f0f5008bdd60f04edf9b 的 Quality 通过，生产部署 job 跳过。main 和 develop 已启用 PR、GitHub Actions 的 Quality、禁止强推及删除规则。[合并后 CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46426809112)
 
-下一步在 Windows 用真实 PC Steam 备份副本核验库存、预设、当前装备与差分。该设备上的样本、授权和游戏内结果待提供。Windows 工具链和真实游戏均待当地验证。入口见 [交接手册](HANDOFF.md) 和 [可粘贴的 Codex 长任务](docs/WINDOWS_CODEX_TASK.md)。
+## Windows 本机验收 · 2026-11-30
+
+基线为 `1f97a19`。Windows 11 Pro x64 25H2（build 26200）、Node 24.22.3、pnpm 10.34.9。默认工具版本与项目锁定值不同，本次在会话 PATH 选择工具。修复提交 `b8363c053b35f78678b8517aed0a6a42c0bd22fe` 固定 LF 检出，并使许可收集器可通过 Windows 的 pnpm 脚本入口启动。[PR #3](https://github.com/chrislincp/nightreign-relic-planner/pull/3)
+
+|本地项目|结果|
+|---|---|
+|依赖与静态检查|`pnpm install --frozen-lockfile`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 通过。WASM 重编译核对和版本化数据检查通过。|
+|应用测试与构建|`pnpm test` 基线通过 76 项。新增双配装区、连续新增、私有文件入口和许可清单回归后，`c69cb21` 通过 22 个文件、113 项测试。`pnpm build` 成功，许可清单包含四个 npm 包。|
+|Windows 浏览器|`pnpm exec playwright install chromium` 后运行 `pnpm test:e2e`，配套 Chromium 159.0.8154.6 通过 11/11。设置 `PLAYWRIGHT_BROWSER` 后，Chrome 158.0.8127.37、Edge 158.0.4370.45 也各通过 11/11。各有一项在独立的六槽 Vite 测试页运行。|
+|核对器合成 CLI|含中文和空格的测试目录中，原工具的完整清单、错误计数和缺文件分别返回 0 / 1 / 2。`--add-twice` 对连续新增的六槽样本返回 match，两步的完整原始引用均相同。|
+|最终 Windows 修复|`cb4cb12` 固定本地卷、输入和父目录的句柄，并在打包前核对许可条目的实际包名。本机通过 22 个测试文件、115 项测试及静态构建。Windows 合成检查、Ubuntu Quality 与部署隔离测试在 [PR CI](https://github.com/chrislincp/nightreign-relic-planner/actions/runs/46449106523) 通过，部署跳过。另一次分支检查中，独立 CLI 在托管 Windows 启动用时超过 Vitest 默认 5 秒，`1740781` 为该项设置有界超时。|
+|合成性能|Chrome 上设置 `BENCH_CHROME=1` 运行 `node tests/performance/run.mjs` 与 `node scripts/benchmark-solver.mjs`。5,000 件双语检索 P95 为 3.2 ms；3,065 件加 8 MiB 填充的解析 P95 为 93.8 ms。1,000 / 2,000 / 5,000 件三组 Top-20 均返回 exact，Worker P95 分别为 2.6 / 4.8 / 11 ms。压力和取消用例分别返回 timeout 和 cancelled。|
+|授权 A 副本|Chrome 和 Edge 使用同一静态构建，均在文件选择前断网。所有已识别槽可读出普通、深夜遗物及原生预设数量，本次无待识别类别遗物。两种原样下载均与输入逐字节一致，校验副本重导入成功，选择后 HTTP 请求为零。Edge 另核对筛选清除后恢复总数，以及从已有原生预设载入手动配装。独立 Node 读取器对 A 自比，14 个条目校验通过。|
+|A/A0 正常保存对照|用户报告 App 1.03.3 / Regulation 1.03.5。独立读取器校验两份副本全部 14 项，容器外围字节相同，两个条目的规范化内容变化。占用槽和遗物数相同。变更槽的物品号、各槽词条、收藏及获取序号组成的多重集相同，实例句柄集合已变。A0 库存表后有两个匹配标志，两处各自通过现有配装结构校验。产品将 A0 的预设与当前装备标为未知，单凭记录次序无法确定游戏使用哪一处。|
+|A0→B→C 连续新增|用户从 A0 新增一项，随后从 B 再新增一项。浏览器独立导入 B、C 均可读取预设。两次均读到指定名称，C 保留前次新增记录。以物品、词条、收藏与获取序号匹配，这两组中匹配键各自唯一，库存及当前装备投影相同，已有预设的角色、容器和各槽遗物一致。A0 的两个候选都符合这次观察。独立差分 B/C 识别到一条新增，同时有其他记录字节和预设表外变化。|
+|C 的游戏画面对照|已按独立游戏观察核对目标配置的名称、角色、库存总数、六个填充位置和五处可辨颜色。首槽正面词条数量一致，具体词条语义仍待独立映射。|
+|C 的工作台流程|Windows Chrome 与 Edge 在断网后导入，执行正负筛选、普通求解应用及锁定位，载入已有六槽预设，切换普通／深夜视图并逐位比较，保存并重载临时会话草稿。两种原样下载、校验副本重新导入通过，选择后 HTTP 请求为零。|
+|连续新增 CLI 实测|直接前序 A0/B/C 返回 1，固定类别为 unknown / unreadable-slot。端点 A/B/C 跨过一次正常保存，返回 0。A→B 为 properties-only，B→C 为 raw-same；B、C 的新增行均与当时活动容器及六槽一致，C 的独立观察全部通过。两份报告留在本机。|
+|待取得证据|本次菜单操作为「保存至默认」，不提供单独改名样本。两处候选的选择依据、跨存档实例身份、写入允许区间和名称容量边界仍待证。离线游戏切换、持久化和首次生产发布待后续验收。|
+
+断点与复现命令见 [交接手册](HANDOFF.md)。私有原件、预设名称、目录和文件指纹留在本机。
