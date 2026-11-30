@@ -2,8 +2,15 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// pnpm run exposes its CLI entry point. On Windows the PATH command may be
+// a .cmd shim, which cannot be started directly with execFileSync.
+const pnpm = process.env.npm_execpath ?? 'pnpm'
+const args = ['list', '--prod', '--depth', 'Infinity', '--json']
+const isScript = /\.[cm]?js$/i.test(pnpm)
 const productionPackages = JSON.parse(
-  execFileSync('pnpm', ['list', '--prod', '--depth', 'Infinity', '--json'], { encoding: 'utf8' }),
+  execFileSync(isScript ? process.execPath : pnpm, isScript ? [pnpm, ...args] : args, {
+    encoding: 'utf8',
+  }),
 )
 const notices = new Map()
 
