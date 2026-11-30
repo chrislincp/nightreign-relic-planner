@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      checked-artifact: ${{ steps.manifest.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan tracked paths and content before build
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/release-privacy.py
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.3'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-integrity-wasm.mjs --check
+      - run: node scripts/update-data.mjs --check
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      - name: Require explicit checks for any Rust crate
+        shell: bash
+        run: |
+          if [[ -n $(git ls-files -- Cargo.toml ':(glob)**/Cargo.toml') ]]; then
+            printf '%s\n' 'Add pinned Rust/WASM build, lint and tests to CI when introducing a crate.' >&2
+            exit 1
+          fi
+
+      - name: Build static site
+        env:
+          VITE_BASE_PATH: /
+        run: pnpm build
+
+      - name: Stamp and package static site
+        id: manifest
+        shell: bash
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > dist/.release
+          printf 'artifact-name=checked-static-%s-%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          mkdir checked-release
+          bash deploy/release.sh pack dist "$GITHUB_SHA" checked-release/release.tar.gz
+          cd checked-release
+          sha256sum release.tar.gz > release.sha256
+
+      - name: Install Nginx for loopback checks
+        shell: bash
+        run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes nginx
+          fi
+
+      - name: Verify isolated publish, rollback, and static routing
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy -p 'test_*.py'
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/release-check.py --fixture
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/release-check.py dist "$GITHUB_SHA"
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test built site in browser
+        run: pnpm test:e2e
+
+      - name: Confirm E2E left the checked site byte-identical
+        shell: bash
+        run: |
+          bash deploy/release.sh pack dist "$GITHUB_SHA" checked-release/retest.tar.gz
+          cmp checked-release/release.tar.gz checked-release/retest.tar.gz
+          rm -- checked-release/retest.tar.gz
+
+      - name: Retain checked static artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.manifest.outputs.artifact-name }}
+          path: checked-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  deployment:
+    name: Deploy checked artifact
+    needs: quality
+    if: >-
+      github.repository == 'chrislincp/nightreign-relic-planner'
+      && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      checked-artifact: ${{ needs.quality.outputs.checked-artifact }}

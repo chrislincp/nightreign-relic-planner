@@ -1,0 +1,362 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import type { SolveInput, SolverResponse } from '../../src/domain/solver'
+import { FIXTURE_NAME, PRESET_NAME, plannerSave } from '../fixtures/planner-save'
+
+const fixture = plannerSave()
+const DRAFT_NAME = '合成离线草稿'
+const TEMPLATE_NAME = '不含测试诅咒'
+
+interface WorkerTestWindow extends Window {
+  duplicateSolverWorker?: Worker
+}
+
+async function navigate(page: Page, name: string) {
+  await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+}
+
+function watchRequests(context: BrowserContext) {
+  const requests: { url: string; method: string; body: string | null }[] = []
+  context.on('request', (request) =>
+    requests.push({ url: request.url(), method: request.method(), body: request.postData() }),
+  )
+  return requests
+}
+
+function assertStaticOnly(requests: ReturnType<typeof watchRequests>, baseUrl: string) {
+  const origin = new URL(baseUrl).origin
+  for (const { url, method, body } of requests) {
+    const parsed = new URL(url)
+    // Edge's built-in download panel emits local edge:// UI requests.
+    if (
+      parsed.protocol === 'edge:' &&
+      ['downloads-hub', 'resources', 'fileicon'].includes(parsed.hostname)
+    )
+      continue
+    expect(parsed.origin, 'Unexpected request protocol ' + parsed.protocol).toBe(origin)
+    expect(parsed.search).toBe('')
+    if (parsed.protocol !== 'blob:') {
+      expect(parsed.pathname).toMatch(/^\/(?:assets\/[^/]+|favicon\.[^.]+)?$/)
+    }
+    expect(method).toBe('GET')
+    expect(body).toBeNull()
+    for (const privateValue of [FIXTURE_NAME, DRAFT_NAME, TEMPLATE_NAME, '90123', PRESET_NAME]) {
+      expect(decodeURIComponent(url)).not.toContain(privateValue)
+    }
+  }
+}
+
+async function selectFile(page: Page, buffer = fixture, name = FIXTURE_NAME) {
+  await page.getByLabel('选择存档', { exact: true }).setInputFiles({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer,
+  })
+}
+
+async function importFixture(page: Page) {
+  await selectFile(page)
+  await expect(page.getByRole('heading', { name: '导入结果' })).toBeVisible()
+  await expect(page.getByText('存档导入成功。')).toBeVisible()
+}
+
+async function applyBasicSolution(page: Page) {
+  await navigate(page, '智能配装')
+  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: '手动配装' })).toBeVisible()
+}
+
+async function downloadOriginal(page: Page, buttonName: string) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }),
+    page.getByRole('button', { name: buttonName, exact: true }).click(),
+  ])
+  const path = await download.path()
+  expect(path).toBeTruthy()
+  const bytes = await readFile(path!)
+  expect(bytes).toEqual(fixture)
+  return bytes
+}
+
+test('imports and filters an artificial save on the checked static build @production', async ({
+  page,
+  context,
+}) => {
+  const requests = watchRequests(context)
+  const wasmMimes: string[] = []
+  context.on('response', (response) => {
+    if (new URL(response.url()).pathname.endsWith('.wasm')) {
+      wasmMimes.push(response.headers()['content-type'])
+    }
+  })
+  const workerUrls: string[] = []
+  page.on('worker', (worker) => workerUrls.push(worker.url()))
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  await expect(page.getByRole('option', { name: /普通遗物/ })).toHaveCount(3)
+  await expect(page.getByRole('option', { name: /深夜遗物/ })).toHaveCount(3)
+  await page.getByLabel('正面包含', { exact: true }).fill('90123')
+  await page.getByLabel('负面排除', { exact: true }).fill('90124')
+  await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(3)
+  await page.getByRole('option', { name: /普通遗物 #100/ }).click()
+  await expect(page.getByRole('complementary', { name: '遗物详情' })).toContainText('ID 90123')
+  await applyBasicSolution(page)
+  await navigate(page, '备份与导出')
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  await downloadOriginal(page, '校验并下载未修改存档')
+  await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
+  expect(wasmMimes).toContain('application/wasm')
+  expect(workerUrls).toHaveLength(3)
+  expect(workerUrls.every((url) => new URL(url).origin === new URL(page.url()).origin)).toBe(true)
+  assertStaticOnly(requests, page.url())
+})
+
+test('retains the last valid save after a corrupt import and reimports an identical offline backup', async ({
+  page,
+  context,
+}) => {
+  const requests = watchRequests(context)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await context.setOffline(true)
+  const offlineStart = requests.length
+  try {
+    await importFixture(page)
+    const corrupted = Buffer.from(fixture)
+    corrupted[corrupted.length - 1] ^= 0x80
+    await selectFile(page, corrupted, 'invalid-test-fixture.sl2')
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: /条目解密失败|条目尾部布局不受支持|条目校验和不一致/ }),
+    ).toBeVisible()
+    await navigate(page, '遗物仓库')
+    await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(6)
+    await applyBasicSolution(page)
+
+    await navigate(page, '备份与导出')
+    await downloadOriginal(page, '下载原始备份')
+    const bytes = await downloadOriginal(page, '校验并下载未修改存档')
+    await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
+    await navigate(page, '工作台')
+    page.once('dialog', (dialog) => dialog.accept())
+    await selectFile(page, bytes, 'synth-backup-copy.sl2')
+    await expect(page.getByText('存档导入成功。')).toBeVisible()
+    await applyBasicSolution(page)
+    expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  } finally {
+    await context.setOffline(false)
+  }
+  assertStaticOnly(requests, page.url())
+})
+
+test('saves explicit local drafts and filter templates, then restores them after reload', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  await page.getByLabel('负面排除', { exact: true }).fill('90124')
+  await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
+  await page.getByRole('textbox', { name: '筛选模板名称' }).fill(TEMPLATE_NAME)
+  await page.getByRole('button', { name: '保存筛选', exact: true }).click()
+  await applyBasicSolution(page)
+  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill(DRAFT_NAME)
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+
+  await page.reload()
+  await navigate(page, '工作台')
+  await importFixture(page)
+  await navigate(page, '预设管理')
+  await expect(page.getByText(DRAFT_NAME, { exact: true })).toBeVisible()
+  await expect(page.getByText(PRESET_NAME, { exact: true })).toBeVisible()
+  await navigate(page, '遗物仓库')
+  await page.getByLabel('载入筛选模板').selectOption({ label: TEMPLATE_NAME })
+  await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
+  await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
+})
+
+test('keeps narrow inventory readable and selects distinct same-item instances by keyboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  await page.getByLabel('搜索遗物', { exact: true }).fill('100')
+  const list = page.getByRole('listbox', { name: '遗物列表' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect(list.getByRole('option', { name: /普通遗物 #100/ })).toHaveCount(2)
+  await list.focus()
+  await list.press('Home')
+  const detail = page.getByRole('complementary', { name: '遗物详情' })
+  const firstId = await detail.locator('code').textContent()
+  expect(firstId).toMatch(/^USERDATA_02\//)
+  await list.press('ArrowDown')
+  await expect(detail.locator('code')).not.toHaveText(firstId!)
+  await expect(list).toBeFocused()
+})
+
+test('prevents reusing a locked instance and fills the ordinary starter vessel', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '手动配装')
+  const first = page.getByRole('button', { name: '普通槽 1', exact: true })
+  const second = page.getByRole('button', { name: '普通槽 2', exact: true })
+  const third = page.getByRole('button', { name: '普通槽 3', exact: true })
+  await first.click()
+  await page.getByRole('option', { name: /普通遗物 #100.*0 负/ }).click()
+  await page.getByRole('button', { name: '放入选定槽位' }).click()
+  await expect(first).toContainText('普通遗物 #100')
+  await page.getByRole('button', { name: '锁定普通槽 1' }).click()
+  await expect(page.getByRole('button', { name: '清空普通槽 1' })).toBeDisabled()
+
+  await second.click()
+  const options = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(options).toHaveCount(1)
+  await expect(options).toContainText('1 负')
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
+
+  await expect(first).toContainText('普通遗物 #100')
+  await expect(second).toContainText('普通遗物 #100')
+  await expect(third).toContainText('普通遗物 #109')
+  await expect(page.getByRole('button', { name: '解锁普通槽 1' })).toBeVisible()
+})
+
+test('reviews an existing six-slot deep preset and retains assignments across view modes', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '预设管理')
+  await expect(page.getByText(PRESET_NAME, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '载入配装', exact: true }).click()
+  const deepSlot = page.getByRole('button', { name: '深夜槽 3', exact: true })
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+  await expect(page.getByText(/来自已有配装 · 解锁待确认/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
+  await page.getByRole('button', { name: '普通模式', exact: true }).click()
+  await expect(deepSlot).toHaveCount(0)
+  await expect(page.getByText('深夜槽的遗物已保留。')).toBeVisible()
+  await page.getByRole('button', { name: '深夜模式', exact: true }).click()
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+})
+
+test('reports exhausted search without silently dropping the curse restriction', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '智能配装')
+  await page.getByText('高级设置', { exact: true }).click()
+  const ban = page.getByLabel('禁止全部诅咒', { exact: true })
+  await ban.check()
+  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)
+
+  await ban.uncheck()
+  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
+})
+
+test('distinguishes a compiled Worker cancellation from deadline expiry', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page)
+  await page.evaluate(() => {
+    const NativeWorker = Worker
+    const host = window as WorkerTestWindow
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options)
+        // Obtain the same compiled asset while Vite's temporary inline blob URL is valid.
+        host.duplicateSolverWorker = new NativeWorker(url, options)
+        window.Worker = NativeWorker
+      }
+    }
+  })
+  await applyBasicSolution(page)
+  const input: SolveInput = {
+    sourceSaveFingerprint: 'synthetic',
+    slotId: 'test',
+    mode: 'normal',
+    dataVersion: 'synthetic-worker',
+    heroId: 1,
+    heroUnlockState: 'unlocked',
+    vessels: [
+      {
+        vesselId: 2,
+        heroEligibility: [1],
+        unlockState: 'unlocked',
+        normalSlots: [1, 2, 3].map((index) => ({
+          id: String(index),
+          kind: 'normal',
+          colors: 'any',
+          unlockState: 'unlocked',
+        })),
+        deepSlots: [],
+      },
+    ],
+    relics: Array.from({ length: 1400 }, (_, index) => ({
+      stableInstanceId: 'instance-' + index,
+      itemId: 100,
+      color: 'red',
+      kind: 'normal',
+      quality: 'grand',
+      positiveEffects: [101],
+      negativeEffects: [],
+      rawReference: { slotId: 'test', handle: index, stateIndex: index, entryIndex: index },
+    })),
+    definitions: [
+      {
+        effectId: 101,
+        polarity: 'positive',
+        localizations: {},
+        stackRule: 'capped',
+        cap: 1,
+        applicableHeroes: 'any',
+        conditions: [],
+        evidence: ['Synthetic stress condition'],
+        dataVersion: 'synthetic-worker',
+        confidence: 'verified',
+      },
+    ],
+    targets: [
+      { selector: { effectId: 101, polarity: 'positive' }, basis: 'effective', preferWeight: 1 },
+    ],
+    requiredInstanceIds: [],
+    locks: [],
+    banCurses: false,
+    curseWeight: 0,
+    wasteWeight: 0,
+    k: 20,
+    budgetMs: 5000,
+  }
+  const statuses = await page.evaluate(async (input) => {
+    const worker = (window as WorkerTestWindow).duplicateSolverWorker
+    if (!worker) throw new Error('No compiled solver Worker was created')
+    try {
+      const run = (requestId: string, budgetMs: number, cancel: boolean) =>
+        new Promise<string>((resolve, reject) => {
+          worker.onerror = () => reject(new Error('Compiled solver Worker failed'))
+          worker.onmessage = ({ data }: MessageEvent<SolverResponse>) => {
+            if (data.type === 'complete' && data.requestId === requestId)
+              resolve(data.result.status)
+          }
+          worker.postMessage({ type: 'solve', requestId, input: { ...input, budgetMs } })
+          if (cancel) worker.postMessage({ type: 'cancel', requestId })
+        })
+      return [await run('cancelled', input.budgetMs, true), await run('timeout', 0.000001, false)]
+    } finally {
+      worker.terminate()
+    }
+  }, input)
+  expect(statuses).toEqual(['cancelled', 'timeout'])
+})

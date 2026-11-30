@@ -1,0 +1,86 @@
+[
+  {
+    "color": "blue",
+    "quality": "delicate",
+    "itemIds": [1010, 12005, 12006]
+  },
+  {
+    "color": "blue",
+    "quality": "grand",
+    "itemIds": [1190, 1230, 1240, 1400, 1460, 1520, 1610, 1680, 1700, 1730, 1820, 1830, 1870]
+  },
+  {
+    "color": "blue",
+    "quality": "polished",
+    "itemIds": [1070, 1160, 1170]
+  },
+  {
+    "color": "blue",
+    "quality": "unknown",
+    "itemIds": [
+      2010, 2031, 2041, 2070, 2100, 10001, 10002, 12002, 12003, 15000, 16001, 16002, 19050
+    ]
+  },
+  {
+    "color": "green",
+    "quality": "delicate",
+    "itemIds": [1030, 12007]
+  },
+  {
+    "color": "green",
+    "quality": "grand",
+    "itemIds": [1200, 1270, 1310, 1420, 1430, 1490, 1620, 1640, 1690, 1750, 1880]
+  },
+  {
+    "color": "green",
+    "quality": "polished",
+    "itemIds": [1060, 1090, 1100, 1130]
+  },
+  {
+    "color": "green",
+    "quality": "unknown",
+    "itemIds": [2000, 2021, 2050, 2061, 10000, 14001, 14002, 17001, 17002, 18000, 19051]
+  },
+  {
+    "color": "red",
+    "quality": "delicate",
+    "itemIds": [1000, 11003, 11004]
+  },
+  {
+    "color": "red",
+    "quality": "grand",
+    "itemIds": [
+      1180, 1250, 1260, 1300, 1410, 1440, 1480, 1500, 1650, 1660, 1710, 1720, 1850, 1860, 1900
+    ]
+  },
+  {
+    "color": "red",
+    "quality": "polished",
+    "itemIds": [1040, 1080, 1110, 1120]
+  },
+  {
+    "color": "red",
+    "quality": "unknown",
+    "itemIds": [2011, 2030, 2040, 2071, 2080, 11000, 11001, 11002, 12000, 12001, 18002, 19000]
+  },
+  {
+    "color": "yellow",
+    "quality": "delicate",
+    "itemIds": [1020, 1050, 12004]
+  },
+  {
+    "color": "yellow",
+    "quality": "grand",
+    "itemIds": [1210, 1220, 1450, 1470, 1510, 1600, 1630, 1670, 1740, 1800, 1890, 1920]
+  },
+  {
+    "color": "yellow",
+    "quality": "polished",
+    "itemIds": [1140, 1150]
+  },
+  {
+    "color": "yellow",
+    "quality": "unknown",
+    "itemIds": [2001, 2020, 2051, 2060, 13001, 13002, 14000, 15002, 19001]
+  }
+]

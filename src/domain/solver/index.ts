@@ -1,0 +1,514 @@
+import { collectRelicEffects, evaluateEffects } from '../effect/evaluate'
+import type { EffectDefinition, EvaluationContext } from '../effect/types'
+import type { Relic } from '../relic/types'
+import { checkSlotEligibility, vesselSlots } from '../vessel/eligibility'
+import { compareId, compareRank, TopK } from './top-k'
+import type {
+  SolveDiagnostic,
+  SolveInput,
+  SolveProgress,
+  SolveResult,
+  SolveStatistics,
+  SolveTarget,
+  TargetBreakdown,
+} from './types'
+import { InvalidSolveInput, requireInput, validateInput } from './validate'
+
+export type {
+  SolveInput,
+  SolveProgress,
+  SolveResult,
+  SolvedBuild,
+  SolverRequest,
+  SolverResponse,
+} from './types'
+
+interface SearchControl {
+  readonly now?: () => number
+  readonly isCancelled?: () => boolean
+  readonly onProgress?: (progress: SolveProgress) => void
+  readonly yieldToMessages?: () => Promise<void>
+}
+
+interface Candidate {
+  readonly relic: Relic
+  readonly raw: readonly number[]
+  readonly utility: number
+  readonly excluded: boolean
+}
+
+interface CandidatesBySlot {
+  readonly id: string
+  readonly candidates: readonly Candidate[]
+  readonly candidateIds: ReadonlySet<string>
+  readonly minId: string
+  readonly maxRaw: readonly number[]
+  readonly maxUtility: number
+}
+
+const COLORS = ['red', 'green', 'blue', 'yellow', 'unknown']
+const noUsedIds = new Set<string>()
+
+function rawCount(
+  target: SolveTarget,
+  relic: Relic,
+  definitions: ReadonlyMap<number, EffectDefinition>,
+): number {
+  const { selector } = target
+  const effects = selector.polarity === 'positive' ? relic.positiveEffects : relic.negativeEffects
+  let raw = 0
+  for (const id of effects) {
+    if ('effectId' in selector) {
+      if (id === selector.effectId) raw++
+      continue
+    }
+    const rule = definitions.get(id)
+    if (
+      rule?.polarity === selector.polarity &&
+      rule.stackGroup === selector.stackGroup &&
+      (selector.tiers === undefined ||
+        (rule.tier !== undefined && selector.tiers.includes(rule.tier)))
+    )
+      raw++
+  }
+  return raw
+}
+
+export async function solve(
+  input: SolveInput,
+  { now = () => performance.now(), isCancelled, onProgress, yieldToMessages }: SearchControl = {},
+): Promise<SolveResult> {
+  const start = now()
+  const statistics = { examinedVessels: 0, plannedVessels: 0, nodes: 0, leaves: 0, pruned: 0 }
+  const diagnostics: SolveDiagnostic[] = []
+  const diagnosed = new Set<string>()
+  const top = new TopK(input?.k)
+  const snapshot = (): SolveProgress => ({
+    statistics: { ...statistics, elapsedMs: now() - start },
+    results: top.sorted(),
+  })
+  const result = (status: SolveResult['status']): SolveResult => ({
+    ...snapshot(),
+    status,
+    diagnostics,
+  })
+
+  function diagnose(entry: SolveDiagnostic) {
+    const key = JSON.stringify([entry.code, entry.vesselId, entry.slotId, entry.targetIndex])
+    if (diagnosed.has(key)) return
+    diagnosed.add(key)
+    diagnostics.push(entry)
+  }
+
+  try {
+    const definitions = validateInput(input)
+    statistics.plannedVessels = input.vessels.length
+    const context: EvaluationContext = { heroId: input.heroId, conditions: input.contextConditions }
+    let lastYield = start
+    let lastProgress = start
+
+    for (const _step of search()) {
+      void _step
+      const time = now()
+      if (isCancelled?.()) return result('cancelled')
+      if (time - start >= input.budgetMs) return result('timeout')
+      if (onProgress && time - lastProgress >= 100) {
+        onProgress(snapshot())
+        lastProgress = time
+      }
+      if (yieldToMessages && time - lastYield >= 12) {
+        await yieldToMessages()
+        lastYield = now()
+        if (isCancelled?.()) return result('cancelled')
+        if (lastYield - start >= input.budgetMs) return result('timeout')
+      }
+    }
+
+    if (isCancelled?.()) return result('cancelled')
+    if (now() - start >= input.budgetMs) return result('timeout')
+    if (top.size > 0) return result('exact')
+    diagnose({ code: 'exhausted', message: '已完成当前范围的搜索，未找到满足已核验条件的配装。' })
+    return result('no-solution')
+
+    function* search(): Generator<void> {
+      yield
+      if (input.heroUnlockState !== 'unlocked') {
+        diagnose({ code: 'missing-unlock', message: '所选出击角色尚未确认解锁。' })
+        return
+      }
+
+      const { targets, locks, slotId, requiredInstanceIds, vessels, mode } = input
+      const required = new Set(requiredInstanceIds)
+      requireInput(required.size === requiredInstanceIds.length, '必带遗物重复。')
+      const lockedVesselId = locks[0]?.vesselId
+      const lockBySlot = new Map(locks.map((lock) => [lock.slotId, lock.stableInstanceId]))
+      const lockedIds = new Set(locks.map((lock) => lock.stableInstanceId))
+      if (
+        locks.some((lock) => lock.vesselId !== lockedVesselId) ||
+        lockBySlot.size !== locks.length ||
+        lockedIds.size !== locks.length
+      ) {
+        diagnose({
+          code: 'lock-conflict',
+          message: '锁定槽位必须属于同一容器，且每件实例只能锁定一个槽位。',
+        })
+        return
+      }
+      const selectedVessels = vessels
+        .filter((vessel) => lockedVesselId === undefined || vessel.vesselId === lockedVesselId)
+        .sort((left, right) => left.vesselId - right.vesselId)
+      statistics.plannedVessels = selectedVessels.length
+      if (!selectedVessels.length && locks.length) {
+        diagnose({ code: 'lock-conflict', message: '锁定所在容器不在搜索范围内。' })
+        return
+      }
+
+      const slotCount = mode === 'deep' ? 6 : 3
+      if (new Set([...required, ...lockedIds]).size > slotCount) {
+        diagnose({ code: 'required-instance', message: '指定遗物数量超过可用槽位。' })
+        return
+      }
+
+      const allIds = new Set<string>()
+      const localRelics: Relic[] = []
+      let maxOccurrences = 0
+      for (const [index, relic] of input.relics.entries()) {
+        if (index % 128 === 0) yield
+        requireInput(
+          typeof relic.stableInstanceId === 'string' &&
+            relic.stableInstanceId.length > 0 &&
+            !allIds.has(relic.stableInstanceId),
+          '遗物实例标识无效或重复。',
+        )
+        requireInput(
+          COLORS.includes(relic.color) && ['normal', 'deep', 'unknown'].includes(relic.kind),
+          '遗物颜色或种类无效。',
+        )
+        allIds.add(relic.stableInstanceId)
+        if (relic.rawReference.slotId !== slotId) continue
+        localRelics.push(relic)
+        maxOccurrences = Math.max(
+          maxOccurrences,
+          relic.positiveEffects.length + relic.negativeEffects.length,
+        )
+      }
+
+      const totalWeight = targets.reduce(
+        (total, target) => total + (target.preferWeight ?? 0) + (target.avoidWeight ?? 0),
+        input.curseWeight + input.wasteWeight,
+      )
+      requireInput(
+        Number.isSafeInteger(totalWeight) &&
+          Number.isSafeInteger(totalWeight * maxOccurrences * slotCount),
+        '配装权重超出精确计分范围。',
+      )
+
+      const prepared: Candidate[] = []
+      const allowedIds = new Set<string>()
+      for (const [index, relic] of localRelics.entries()) {
+        if (index % 128 === 0) yield
+        const raw = targets.map((target) => rawCount(target, relic, definitions))
+        const excluded =
+          (input.banCurses && relic.negativeEffects.length > 0) ||
+          targets.some(({ excludeRaw }, i) => excludeRaw && raw[i] > 0)
+        const utility = targets.reduce(
+          (sum, target, i) =>
+            sum +
+            ((target.preferWeight ?? 0) -
+              (target.basis === 'raw' ? (target.avoidWeight ?? 0) : 0)) *
+              raw[i],
+          -input.curseWeight * relic.negativeEffects.length,
+        )
+        if (!excluded) allowedIds.add(relic.stableInstanceId)
+        prepared.push({ relic, raw, utility, excluded })
+      }
+
+      for (const id of required) {
+        if (allowedIds.has(id)) continue
+        diagnose({
+          code: 'required-instance',
+          message: '必带遗物不属于当前存档槽，或已被禁止条件排除。',
+        })
+        return
+      }
+
+      const candidateOrder = (left: Candidate, right: Candidate) =>
+        right.utility - left.utility ||
+        compareId(left.relic.stableInstanceId, right.relic.stableInstanceId)
+      prepared.sort(candidateOrder)
+
+      for (const vessel of selectedVessels) {
+        yield
+        const { vesselId } = vessel
+        statistics.examinedVessels++
+        const slots = vesselSlots(vessel, mode)
+        if (!vessel.heroEligibility.includes(input.heroId)) continue
+        if (
+          vessel.unlockState !== 'unlocked' ||
+          slots.length !== slotCount ||
+          slots.some((slot) => slot.unlockState !== 'unlocked')
+        ) {
+          diagnose({
+            code: 'missing-unlock',
+            vesselId,
+            message: '容器或当前模式的槽位尚未确认解锁。',
+          })
+          continue
+        }
+        if ([...lockBySlot.keys()].some((id) => !slots.some((slot) => slot.id === id))) {
+          diagnose({
+            code: 'lock-conflict',
+            vesselId,
+            message: '锁定槽位不属于当前选择的容器或模式。',
+          })
+          continue
+        }
+
+        const bySlot: CandidatesBySlot[] = []
+        for (const slot of slots) {
+          const lockedId = lockBySlot.get(slot.id)
+          const candidates: Candidate[] = []
+          const candidateIds = new Set<string>()
+          const maxRaw = targets.map(() => 0)
+          let removed = 0
+          let minId = ''
+          let eligibilityUnknown = false
+          for (const [index, item] of prepared.entries()) {
+            if (index % 256 === 0) yield
+            const id = item.relic.stableInstanceId
+            if (lockedId ? id !== lockedId : lockedIds.has(id)) continue
+            const eligibility = checkSlotEligibility(item.relic, slot, slotId, noUsedIds)
+            if (eligibility !== 'eligible') {
+              eligibilityUnknown ||=
+                eligibility === 'kind-unknown' || eligibility === 'color-unknown'
+              continue
+            }
+            if (item.excluded) {
+              removed++
+              continue
+            }
+            candidates.push(item)
+            candidateIds.add(id)
+            if (!minId || compareId(id, minId) < 0) minId = id
+            item.raw.forEach((count, i) => {
+              if (count > maxRaw[i]) maxRaw[i] = count
+            })
+          }
+          if (eligibilityUnknown) {
+            diagnose({
+              code: 'insufficient-evidence',
+              vesselId,
+              slotId: slot.id,
+              message: '部分遗物的种类或颜色尚未确认。',
+            })
+          }
+          if (candidates.length === 0) {
+            const detail = { vesselId, slotId: slot.id }
+            if (lockedId)
+              diagnose({
+                ...detail,
+                code: 'lock-conflict',
+                message: '锁定遗物与当前槽位或搜索条件冲突。',
+              })
+            else if (removed)
+              diagnose({
+                ...detail,
+                code: 'excluded-candidates',
+                message: '禁止条件排除了此槽的全部候选。',
+              })
+            else
+              diagnose({
+                ...detail,
+                code: 'empty-slot',
+                message: '此槽没有符合颜色与种类的持有遗物。',
+              })
+            break
+          }
+          bySlot.push({
+            id: slot.id,
+            candidates,
+            candidateIds,
+            minId,
+            maxRaw,
+            maxUtility: candidates[0].utility,
+          })
+        }
+        if (bySlot.length !== slotCount) continue
+
+        const order = bySlot
+          .map((_, index) => index)
+          .sort((left, right) => bySlot[left].candidates.length - bySlot[right].candidates.length)
+        const remainingUtility = Array<number>(slotCount + 1).fill(0)
+        const remainingRaw: number[][] = Array.from({ length: slotCount + 1 }, () =>
+          targets.map(() => 0),
+        )
+        for (let depth = slotCount - 1; depth >= 0; depth--) {
+          const entry = bySlot[order[depth]]
+          remainingUtility[depth] = remainingUtility[depth + 1] + entry.maxUtility
+          remainingRaw[depth] = entry.maxRaw.map((value, i) => remainingRaw[depth + 1][i] + value)
+        }
+
+        const infeasible = targets.findIndex(
+          ({ min }, index) => (min ?? 0) > remainingRaw[0][index],
+        )
+        if (infeasible !== -1) {
+          diagnose({
+            code: 'insufficient-target',
+            vesselId,
+            targetIndex: infeasible,
+            message: '此容器的候选遗物无法达到目标次数。',
+          })
+          continue
+        }
+        if ([...required].some((id) => !bySlot.some((slot) => slot.candidateIds.has(id)))) {
+          diagnose({
+            code: 'required-instance',
+            vesselId,
+            message: '存在无法放入此容器的必带遗物。',
+          })
+          continue
+        }
+
+        const current: Candidate[] = []
+        const bestPossibleIds = bySlot.map((slot) => slot.minId)
+        const runningRaw = targets.map(() => 0)
+        const used = new Set<string>()
+        yield* visit(0, 0, required.size)
+
+        function* visit(depth: number, utility: number, unmetRequired: number): Generator<void> {
+          const upper = utility + remainingUtility[depth]
+          const threshold = top.threshold
+          statistics.nodes++
+          if (statistics.nodes % 256 === 0) yield
+          const insufficient =
+            unmetRequired > slotCount - depth ||
+            (unmetRequired > 0 &&
+              [...required].some(
+                (id) =>
+                  !used.has(id) &&
+                  !order.slice(depth).some((index) => bySlot[index].candidateIds.has(id)),
+              )) ||
+            targets.some(
+              ({ min, max, basis }, i) =>
+                runningRaw[i] + remainingRaw[depth][i] < (min ?? 0) ||
+                (basis === 'raw' && max !== undefined && runningRaw[i] > max),
+            )
+          if (
+            insufficient ||
+            (threshold && compareRank(upper, vesselId, bestPossibleIds, threshold) >= 0)
+          ) {
+            statistics.pruned++
+            return
+          }
+          if (depth === slotCount) {
+            statistics.leaves++
+            addLeaf()
+            return
+          }
+          const index = order[depth]
+          for (const candidate of bySlot[index].candidates) {
+            const id = candidate.relic.stableInstanceId
+            const threshold = top.threshold
+            bestPossibleIds[index] = id
+            // Remaining candidates have lower utility, or equal utility and higher IDs.
+            if (
+              threshold &&
+              compareRank(
+                utility + candidate.utility + remainingUtility[depth + 1],
+                vesselId,
+                bestPossibleIds,
+                threshold,
+              ) >= 0
+            ) {
+              statistics.pruned++
+              break
+            }
+            if (used.has(id)) continue
+            used.add(id)
+            current[index] = candidate
+            candidate.raw.forEach((count, i) => {
+              runningRaw[i] += count
+            })
+            yield* visit(
+              depth + 1,
+              utility + candidate.utility,
+              unmetRequired - Number(required.has(id)),
+            )
+            candidate.raw.forEach((count, i) => {
+              runningRaw[i] -= count
+            })
+            used.delete(id)
+          }
+          bestPossibleIds[index] = bySlot[index].minId
+        }
+
+        function addLeaf() {
+          const relics = current.map((candidate) => candidate.relic)
+          const evaluation = evaluateEffects(collectRelicEffects(relics), definitions, context)
+          const breakdown: TargetBreakdown[] = []
+          for (const [targetIndex, target] of targets.entries()) {
+            const counts = evaluation.count(target.selector)
+            const lower = target.basis === 'raw' ? counts.raw : counts.effective
+            const upper = target.basis === 'raw' ? counts.raw : counts.possibleEffective
+            const min = target.min ?? 0
+            const max = target.max ?? Number.MAX_SAFE_INTEGER
+            if (lower < min || upper > max) {
+              if (target.basis === 'effective' && upper >= min && lower <= max) {
+                diagnose({
+                  code: 'insufficient-evidence',
+                  vesselId,
+                  targetIndex,
+                  message: '生效次数尚未确认，无法判定此条件已满足。',
+                })
+              }
+              return
+            }
+            breakdown.push({
+              target,
+              ...counts,
+              preferenceScore: lower * (target.preferWeight ?? 0),
+              avoidancePenalty: upper * (target.avoidWeight ?? 0),
+            })
+          }
+          const curseCount = relics.reduce((sum, relic) => sum + relic.negativeEffects.length, 0)
+          const wastedCount = evaluation.occurrences.filter(
+            (effect) => effect.status === 'stack-limit',
+          ).length
+          const cursePenalty = curseCount * input.curseWeight
+          const wastePenalty = wastedCount * input.wasteWeight
+          const score = breakdown.reduce(
+            (sum, row) => sum + row.preferenceScore - row.avoidancePenalty,
+            -cursePenalty - wastePenalty,
+          )
+          top.add({
+            build: {
+              sourceSaveFingerprint: input.sourceSaveFingerprint,
+              slotId,
+              heroId: input.heroId,
+              vesselId,
+              mode,
+              orderedSlotAssignments: [...bestPossibleIds],
+            },
+            slotIds: bySlot.map((slot) => slot.id),
+            dataVersion: input.dataVersion,
+            score: score || 0,
+            targets: breakdown,
+            curseCount,
+            cursePenalty,
+            wastedCount,
+            wastePenalty,
+          })
+        }
+      }
+    }
+  } catch (error) {
+    if (error instanceof InvalidSolveInput) {
+      diagnose({ code: 'invalid-input', message: error.message })
+      return result('invalid')
+    }
+    diagnose({ code: 'runtime-error', message: '求解过程中发生错误。' })
+    return result('error')
+  }
+}
+
+export type { SolveStatistics }

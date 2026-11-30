@@ -1,0 +1,318 @@
+import { describe, expect, it } from 'vitest'
+import type { EffectDefinition } from '../src/domain/effect/types'
+import type { Relic } from '../src/domain/relic/types'
+import { solve } from '../src/domain/solver'
+import type { SolveInput, SolveTarget } from '../src/domain/solver/types'
+import type { Vessel, VesselSlot } from '../src/domain/vessel/types'
+
+const VERSION = 'qa-synthetic-rules'
+const POSITIVE_IDS = [101, 102, 103, 104, 105] as const
+const CURSE_IDS = [201, 202] as const
+const ORDERED_GROUP = 'first-occurrence'
+const PER_TIER_GROUP = 'per-tier'
+
+function definition(effectId: number, overrides: Partial<EffectDefinition> = {}): EffectDefinition {
+  return {
+    dataVersion: VERSION,
+    effectId,
+    polarity: 'positive',
+    localizations: {},
+    applicableHeroes: 'any',
+    confidence: 'verified',
+    conditions: [],
+    evidence: ['Synthetic scenario'],
+    stackRule: 'additive',
+    ...overrides,
+  }
+}
+
+const effects = [
+  definition(101, {
+    stackRule: 'first',
+    stackGroup: ORDERED_GROUP,
+    tier: 1,
+    conditions: ['night'],
+  }),
+  definition(102, { stackRule: 'first', stackGroup: ORDERED_GROUP, tier: 2 }),
+  definition(103, { applicableHeroes: [2] }),
+  definition(104, { stackRule: 'capped-per-tier', stackGroup: PER_TIER_GROUP, cap: 1, tier: 1 }),
+  definition(105, { stackRule: 'capped-per-tier', stackGroup: PER_TIER_GROUP, cap: 1, tier: 2 }),
+  definition(201, { polarity: 'negative', stackRule: 'additive' }),
+  definition(202, { polarity: 'negative', stackRule: 'additive' }),
+]
+const verifiedStackGroups = [
+  { polarity: 'positive', stackGroup: ORDERED_GROUP },
+  { polarity: 'positive', stackGroup: PER_TIER_GROUP },
+] as const
+
+interface World {
+  night: boolean
+  heroId: number
+}
+
+// Enumerate plausible worlds directly and resolve first occurrence by native position.
+// This oracle never calls production matching, rule evaluation, sorting or search helpers.
+function concreteWorld(relics: readonly Relic[], { night, heroId }: World) {
+  const positive = relics.flatMap((relic) => relic.positiveEffects)
+  const eligible = positive.filter((id) => (id !== 101 || night) && (id !== 103 || heroId === 2))
+  const first = eligible.findIndex((id) => id === 101 || id === 102)
+  const cancelledByOrder = positive.flatMap((id, position) => {
+    if ((id !== 101 && id !== 102) || (id === 101 && !night)) return []
+    const earlier = positive
+      .slice(0, position)
+      .some((other) => other === 102 || (other === 101 && night))
+    return earlier ? [position] : []
+  })
+  const effective = eligible.filter((id, index) => (id !== 101 && id !== 102) || index === first)
+  return {
+    positive: effective.filter(
+      (id, index) => (id !== 104 && id !== 105) || effective.indexOf(id) === index,
+    ),
+    negative: relics.flatMap((relic) => relic.negativeEffects),
+    cancelledByOrder,
+  }
+}
+
+function matchingIds({ selector }: SolveTarget): readonly number[] {
+  if ('effectId' in selector) return [selector.effectId]
+  const group = selector.stackGroup === ORDERED_GROUP ? [101, 102] : [104, 105]
+  return selector.tiers ? group.filter((_id, index) => selector.tiers?.includes(index + 1)) : group
+}
+
+function evaluate(input: SolveInput, relics: readonly Relic[]) {
+  const { heroId, contextConditions, curseWeight, wasteWeight } = input
+  const worlds = (
+    contextConditions?.night === undefined ? [false, true] : [contextConditions.night]
+  ).map((night) => concreteWorld(relics, { night, heroId }))
+  const negative = relics.flatMap((relic) => relic.negativeEffects)
+  if (input.banCurses && negative.length) return
+
+  const targets = input.targets.map((target) => {
+    const ids = matchingIds(target)
+    const polarity = target.selector.polarity
+    const appearances = (values: readonly number[]) =>
+      values.filter((id) => ids.includes(id)).length
+    const raw = appearances(
+      polarity === 'negative' ? negative : relics.flatMap((r) => r.positiveEffects),
+    )
+    const counts = worlds.map((world) => appearances(world[polarity]))
+    const effective = Math.min(...counts)
+    const possibleEffective = Math.max(...counts)
+    const lower = target.basis === 'raw' ? raw : effective
+    const upper = target.basis === 'raw' ? raw : possibleEffective
+    return {
+      passes:
+        (!target.excludeRaw || raw === 0) &&
+        lower >= (target.min ?? 0) &&
+        upper <= (target.max ?? Infinity),
+      raw,
+      effective,
+      possibleEffective,
+      preferenceScore: (target.preferWeight ?? 0) * lower,
+      avoidancePenalty: (target.avoidWeight ?? 0) * upper,
+    }
+  })
+  if (targets.some((target) => !target.passes)) return
+  const wastedCount = worlds[0].cancelledByOrder.filter((position) =>
+    worlds.every((world) => world.cancelledByOrder.includes(position)),
+  ).length
+  const cursePenalty = curseWeight * negative.length
+  const wastePenalty = wasteWeight * wastedCount
+  return {
+    score:
+      targets.reduce((s, item) => s + item.preferenceScore - item.avoidancePenalty, 0) -
+      cursePenalty -
+      wastePenalty,
+    targets: targets.map(({ passes, ...target }) => {
+      expect(passes).toBe(true)
+      return target
+    }),
+    curseCount: negative.length,
+    cursePenalty,
+    wastedCount,
+    wastePenalty,
+  }
+}
+
+function oracle(input: SolveInput) {
+  type Evaluation = NonNullable<ReturnType<typeof evaluate>>
+  const all: (Evaluation & { vesselId: number; ids: string[] })[] = []
+  for (const vessel of input.vessels) {
+    if (
+      !vessel.heroEligibility.includes(input.heroId) ||
+      vessel.unlockState !== 'unlocked' ||
+      input.locks.some((lock) => lock.vesselId !== vessel.vesselId)
+    )
+      continue
+    const slots =
+      input.mode === 'deep' ? vessel.normalSlots.concat(vessel.deepSlots) : vessel.normalSlots
+    if (slots.some(({ unlockState }) => unlockState !== 'unlocked')) continue
+
+    function enumerate(tuple: Relic[]) {
+      if (tuple.length === slots.length) {
+        const ids = tuple.map((relic) => relic.stableInstanceId)
+        if (!input.requiredInstanceIds.every((id) => ids.includes(id))) return
+        const evaluation = evaluate(input, tuple)
+        if (evaluation) all.push({ ...evaluation, vesselId: vessel.vesselId, ids })
+        return
+      }
+      const slot = slots[tuple.length]
+      const locked = input.locks.find(({ slotId }) => slotId === slot.id)
+      for (const relic of input.relics) {
+        if (
+          relic.kind !== slot.kind ||
+          relic.color === 'unknown' ||
+          (slot.colors !== 'any' && !slot.colors.includes(relic.color)) ||
+          relic.rawReference.slotId !== input.slotId ||
+          tuple.includes(relic) ||
+          (locked && locked.stableInstanceId !== relic.stableInstanceId)
+        )
+          continue
+        enumerate([...tuple, relic])
+      }
+    }
+    enumerate([])
+  }
+  return all
+    .sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score
+      if (a.vesselId !== b.vesselId) return a.vesselId - b.vesselId
+      for (let i = 0; i < a.ids.length; i++) {
+        if (a.ids[i] !== b.ids[i]) return a.ids[i] < b.ids[i] ? -1 : 1
+      }
+      return 0
+    })
+    .slice(0, input.k)
+}
+
+function generatedInput(seed: number, trial: number): SolveInput {
+  function next(upper: number) {
+    seed ^= seed << 13
+    seed ^= seed >>> 17
+    seed ^= seed << 5
+    return (seed >>> 0) % upper
+  }
+  const heroId = (trial % 2) + 1
+  const fixtureIds = ['z', 'a', 'aa', 'b', '中', 'ab', 'a-b', 'a中', 'b-a', 'z1']
+  const relics = fixtureIds.map((stableInstanceId, index): Relic => ({
+    stableInstanceId,
+    itemId: 100,
+    kind: index < 5 || index === 9 ? 'normal' : 'deep',
+    color: next(4) === 0 ? 'green' : 'red',
+    quality: 'grand',
+    positiveEffects: POSITIVE_IDS.filter(() => next(2) === 1),
+    negativeEffects: CURSE_IDS.filter(() => next(4) === 1),
+    rawReference: {
+      slotId: index === 9 ? 'other' : 'main',
+      handle: index,
+      stateIndex: index,
+      entryIndex: index,
+    },
+  }))
+  const vessels = [12, 2, 20, 1].map((vesselId): Vessel => {
+    const slots = (kind: 'normal' | 'deep'): VesselSlot[] =>
+      [0, 1, 2].map((index) => ({
+        id: kind + index,
+        kind,
+        colors: vesselId === 12 && index !== 2 ? ['red'] : 'any',
+        unlockState: 'unlocked',
+      }))
+    return {
+      vesselId,
+      heroEligibility: vesselId === 1 ? [3] : [1, 2],
+      unlockState: vesselId === 20 ? 'unknown' : 'unlocked',
+      normalSlots: slots('normal'),
+      deepSlots: slots('deep'),
+    }
+  })
+  const targets: SolveTarget[] = [
+    {
+      selector: { stackGroup: ORDERED_GROUP, tiers: [2], polarity: 'positive' },
+      basis: 'effective',
+      preferWeight: next(3),
+      max: trial % 7 === 1 ? 0 : 1,
+    },
+    {
+      selector: { stackGroup: PER_TIER_GROUP, polarity: 'positive' },
+      basis: 'effective',
+      min: next(2),
+      preferWeight: next(4),
+    },
+    { selector: { effectId: 103, polarity: 'positive' }, basis: 'effective', avoidWeight: next(3) },
+    {
+      selector: { effectId: 201, polarity: 'negative' },
+      basis: 'raw',
+      excludeRaw: trial % 9 === 2,
+      avoidWeight: next(3),
+    },
+    {
+      selector: { effectId: 202, polarity: 'negative' },
+      basis: 'effective',
+      max: trial % 5 === 0 ? 1 : undefined,
+      avoidWeight: next(2),
+    },
+  ]
+  return {
+    sourceSaveFingerprint: 'synthetic',
+    slotId: 'main',
+    heroId,
+    heroUnlockState: 'unlocked',
+    mode: trial % 3 === 0 ? 'deep' : 'normal',
+    relics,
+    vessels,
+    dataVersion: VERSION,
+    definitions: effects,
+    verifiedStackGroups,
+    contextConditions: trial % 4 ? { night: trial % 4 === 1 } : undefined,
+    locks: trial % 4 === 1 ? [{ vesselId: 2, slotId: 'normal1', stableInstanceId: 'a' }] : [],
+    requiredInstanceIds: trial % 6 === 3 ? ['b'] : [],
+    targets,
+    banCurses: trial % 11 === 2,
+    curseWeight: next(3),
+    wasteWeight: next(3),
+    k: ([10, 20, 50, 100] as const)[trial % 4],
+    budgetMs: 1000,
+  }
+}
+
+describe('independent exhaustive oracle', () => {
+  it.each([20261130, 1847, 0x37f9ab44, 0x7f00ff10])(
+    'matches complete ordered results for seed %i',
+    async (seed) => {
+      for (let trial = 0; trial < 16; trial++) {
+        const input = generatedInput(seed + trial * 104729, trial)
+        const expected = oracle(input)
+        for (const candidate of [
+          input,
+          { ...input, relics: [...input.relics].reverse(), vessels: [...input.vessels].reverse() },
+        ]) {
+          const result = await solve(candidate, { now: () => 0 })
+          expect(result.status, 'trial ' + trial).toBe(expected.length ? 'exact' : 'no-solution')
+          expect(
+            result.results.map(({ build, targets, dataVersion, slotIds, ...scoring }) => {
+              expect(build.sourceSaveFingerprint).toBe(input.sourceSaveFingerprint)
+              expect(build.slotId).toBe(input.slotId)
+              expect(build.heroId).toBe(input.heroId)
+              expect(dataVersion).toBe(input.dataVersion)
+              expect(slotIds).toEqual(
+                input.mode === 'deep'
+                  ? ['normal0', 'normal1', 'normal2', 'deep0', 'deep1', 'deep2']
+                  : ['normal0', 'normal1', 'normal2'],
+              )
+              return {
+                vesselId: build.vesselId,
+                ids: build.orderedSlotAssignments,
+                targets: targets.map(({ target, ...counts }) => {
+                  expect(input.targets).toContain(target)
+                  return counts
+                }),
+                ...scoring,
+              }
+            }),
+            'trial ' + trial,
+          ).toEqual(expected)
+        }
+      }
+    },
+  )
+})
