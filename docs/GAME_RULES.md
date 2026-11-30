@@ -1,6 +1,6 @@
 # 游戏规则与数据版本
 
-P0 目标为 Steam 原版 App 1.03.2、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r1` 来源于公开资料交叉核对。它涵盖 73 个容器布局、31 个词条 ID 的释义或规则、840 个遗物模板 ID 的颜色和类别推导。当前项目尚未通过真实存档与该游戏版本的实机比对。 [官方 1.03.5 补丁公告](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-hotfix-1035)
+P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r2` 来源于公开资料交叉核对。它涵盖 73 个容器布局、31 个词条 ID、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。当前项目尚未通过真实存档与该游戏版本的实机比对。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
 
 ## 资料与分发范围
 
@@ -22,10 +22,11 @@ P0 目标为 Steam 原版 App 1.03.2、Regulation 1.03.5。规则修订 `nightre
 - 色序由容器定义提供。通配匹配四种已知颜色。未知颜色和类型保留原始物品 ID，并在槽位校验时返回对应未知状态。
 - `classifyRelic` 对 720 个密集模式 ID 使用算式。普通和深夜的 7 位随机模板分别核对颜色、品质、序列及变体边界。深夜的 36 个 30000–30035 模板在 Editor 中是深夜组的基础行，Browser 将其纳入深夜分类，已核实的 7 位深夜 ID 以排序字段引用这些基础行。基础行的生成来源保留未知。
 - 其余 120 个模板按颜色、普通类型、品质分组，逐个核对 Editor 的模板行与 Browser 的物品表。确认的候选效果池只有单一可能结果时标为固定模板。已有 45 个独特遗物的品质未知。其余异常模板继续透传原始 ID。
+- `getRelicSearchNames` 依据实际解析出的颜色、品质、类型和模板生成方式生成中英文检索词。45 个有资料交叉核对的独特身份采用项目编写的描述，模板和未知遗物均保留原始物品 ID。 [模板行](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv)、[身份映射](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/items.ts)
 - 74 个 Editor 原生容器中，73 个的六槽颜色可与 Browser 独立映射逐槽对应。10006 的最后一个深夜槽在 Editor 为通配，在 Browser 为绿色。它待目标版本实机核验。
 - `startingHeroIds` 对应官方所列六个可在开始时选择的角色。容器定义的 `starting` 由无额外容器解锁标志的本角色起始容器支持。其他英雄的起始容器仍取决于英雄是否可用。
 - Hero 4、6、9、10 的结构记录可预分配。原生当前容器 ID、空装备或记录存在本身无法证明英雄已解锁。非空且每条遗物引用和色序均校验成功的当前配装或原生预设是过去使用该组合的正面证据，适合标注后供只读规划。空记录与缺失证据一律保留未知。深夜解锁有游戏内进度门槛。已持有深夜遗物或历史深夜配装只支持过去使用的判断。
-- Editor 的 `UnlockStateManager` 对英雄与容器的标志检测均为返回真的占位逻辑。其容器可用性检查仍要求持有与容器对应的物品。要确认额外容器，应以经实机比对的当前存档解锁标志及关联物品为准。 [公开格式参考](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L336-L368)
+- Editor 的 `UnlockStateManager` 对英雄与容器的标志检测均为返回真的占位逻辑。其容器可用性检查仍要求持有与容器对应的物品。容器定义保留其原生 `goodsId` 和独立的 `unlockFlagId`。从已验证的持有物品表读取时，可对物品引用检查高四位为 `0xB`、数量为正、低 24 位精确匹配容器 `goodsId`。这些条件提供持有证据。解锁状态仍取决于独立的标志和角色资格。建议用购买前后备份配合游戏内配装界面，分别验证物品条目、进度标志与可用性。缺少该物品条目的判断保留未知。 [物品条目格式](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L259-L298)、[物品类型](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/globals.py#L19-L26)、[容器判断](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/vessel_handler.py#L18-L27)
 
 ## 叠加计算
 
@@ -33,8 +34,14 @@ P0 目标为 Steam 原版 App 1.03.2、Regulation 1.03.5。规则修订 `nightre
 
 `effective` 表示当前证据下可保证的下界。`possibleEffective` 表示同一范围下允许的上界。用于有效次数硬约束时，最低次数与下界比较，最高次数与上界比较。明确无效的角色与不满足的条件不会计入有效次数。缺失定义、待核证词条、未确认条件和同组冲突使区间保持开放。原始排除条件可直接使用 `raw`。顺序优先的族要求调用方传入真实原生槽位顺序。
 
+### 成员完整的词条族
+
+追踪者额外战技次数族覆盖正面词条 ID `11000` 和 `7033200`。在固定的附加效果表里反查被动、文本及覆盖引用，两行均指向同一被动效果和文本标识 `7033200`，均只对追踪者开放。再按带正权重的正面词条池连接遗物模板，`11000` 仅来自编号 `11001` 的固定遗物，`7033200` 可出现在 433 个普通模板对应的池中。该快照的深夜模板均未连接到这两个词条。Browser 也使用这两个 ID 表示同一词条。官方说明和公开叠加测试支持额外一次的上限。此族没有数值等级。 [附加效果表](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AttachEffectParam.csv)、[词条池](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AttachEffectTableParam.csv)、[Browser 词条映射](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts)、[官方指南](https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf)、[叠加测试记录](https://steamcommunity.com/app/2622380/discussions/0/597403287691469634/)
+
+附加表的 `compatibilityId` 同时用于部分不同效果。生命力、集中力和耐力三个兼容组还包括最大资源提升词条 `7000090`、`7000190`、`7000290`。其余基础属性等级仍待核对目标版本的实际叠加，继续支持按明确 ID 选择。
+
 当前数据覆盖基础属性的部分释义、额外战技次数与少量诅咒标签。多数词条的叠加证据仍待补齐。公开测量支持已标注的有效项，项目离线实机验收另记。目标版本还需验证同族不同等级、叠加上限、持有普通与深夜相同词条时的行为，以及触发型词条的可测量条件。游戏外评分表示用户目标满足程度。
 
 ## 更新与验证
 
-运行 `node scripts/update-data.mjs --check` 校验候选目录的字段、来源、ID 唯一性、色序和规则参数。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的目录，输入应先核对数字事实、来源、分发范围和新的数据修订。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。
+运行 `node scripts/update-data.mjs --check` 校验候选目录的字段、来源、ID 唯一性、色序、规则参数和词条族的完整声明。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的目录，输入应先核对数字事实、来源、分发范围和新的数据修订。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。

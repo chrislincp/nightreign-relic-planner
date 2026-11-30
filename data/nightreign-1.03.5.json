@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "nightreign-pc-steam-1.03.5-r1",
+  "dataVersion": "nightreign-pc-steam-1.03.5-r2",
   "gameVersion": {
-    "app": "1.03.2",
+    "app": "1.03.3",
     "regulation": "1.03.5"
   },
   "effects": [
@@ -576,7 +576,8 @@
       },
       "normalColors": ["red", "red", "blue"],
       "deepColors": ["red", "red", "blue"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9600
     },
     {
       "vesselId": 1001,
@@ -587,7 +588,9 @@
       },
       "normalColors": ["yellow", "green", "green"],
       "deepColors": ["yellow", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9601,
+      "unlockFlagId": 60010
     },
     {
       "vesselId": 1002,
@@ -598,7 +601,9 @@
       },
       "normalColors": ["red", "yellow", "any"],
       "deepColors": ["red", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9602,
+      "unlockFlagId": 60020
     },
     {
       "vesselId": 1003,
@@ -609,7 +614,9 @@
       },
       "normalColors": ["blue", "blue", "yellow"],
       "deepColors": ["blue", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9700,
+      "unlockFlagId": 60030
     },
     {
       "vesselId": 1004,
@@ -620,7 +627,9 @@
       },
       "normalColors": ["blue", "red", "red"],
       "deepColors": ["green", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9800,
+      "unlockFlagId": 60040
     },
     {
       "vesselId": 1005,
@@ -631,7 +640,9 @@
       },
       "normalColors": ["blue", "green", "yellow"],
       "deepColors": ["blue", "green", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9920,
+      "unlockFlagId": 60600
     },
     {
       "vesselId": 1006,
@@ -642,7 +653,9 @@
       },
       "normalColors": ["green", "green", "yellow"],
       "deepColors": ["red", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9921,
+      "unlockFlagId": 60610
     },
     {
       "vesselId": 2000,
@@ -653,7 +666,8 @@
       },
       "normalColors": ["red", "yellow", "yellow"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9603
     },
     {
       "vesselId": 2001,
@@ -664,7 +678,9 @@
       },
       "normalColors": ["blue", "blue", "green"],
       "deepColors": ["blue", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9604,
+      "unlockFlagId": 60060
     },
     {
       "vesselId": 2002,
@@ -675,7 +691,9 @@
       },
       "normalColors": ["blue", "yellow", "any"],
       "deepColors": ["red", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9605,
+      "unlockFlagId": 60070
     },
     {
       "vesselId": 2003,
@@ -686,7 +704,9 @@
       },
       "normalColors": ["red", "green", "green"],
       "deepColors": ["red", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9703,
+      "unlockFlagId": 60080
     },
     {
       "vesselId": 2004,
@@ -697,7 +717,9 @@
       },
       "normalColors": ["yellow", "yellow", "red"],
       "deepColors": ["green", "green", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9803,
+      "unlockFlagId": 60090
     },
     {
       "vesselId": 2005,
@@ -708,7 +730,9 @@
       },
       "normalColors": ["yellow", "green", "green"],
       "deepColors": ["yellow", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9925,
+      "unlockFlagId": 60620
     },
     {
       "vesselId": 2006,
@@ -719,7 +743,9 @@
       },
       "normalColors": ["green", "blue", "blue"],
       "deepColors": ["red", "blue", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9926,
+      "unlockFlagId": 60630
     },
     {
       "vesselId": 3000,
@@ -730,7 +756,8 @@
       },
       "normalColors": ["yellow", "green", "green"],
       "deepColors": ["yellow", "green", "green"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9606
     },
     {
       "vesselId": 3001,
@@ -741,7 +768,9 @@
       },
       "normalColors": ["red", "blue", "yellow"],
       "deepColors": ["red", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9607,
+      "unlockFlagId": 60110
     },
     {
       "vesselId": 3002,
@@ -752,7 +781,9 @@
       },
       "normalColors": ["red", "green", "any"],
       "deepColors": ["red", "red", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9608,
+      "unlockFlagId": 60120
     },
     {
       "vesselId": 3003,
@@ -763,7 +794,9 @@
       },
       "normalColors": ["blue", "yellow", "yellow"],
       "deepColors": ["blue", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9706,
+      "unlockFlagId": 60130
     },
     {
       "vesselId": 3004,
@@ -774,7 +807,9 @@
       },
       "normalColors": ["green", "green", "yellow"],
       "deepColors": ["blue", "blue", "red"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9806,
+      "unlockFlagId": 60140
     },
     {
       "vesselId": 3005,
@@ -785,7 +820,9 @@
       },
       "normalColors": ["blue", "blue", "green"],
       "deepColors": ["blue", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9930,
+      "unlockFlagId": 60640
     },
     {
       "vesselId": 3006,
@@ -796,7 +833,9 @@
       },
       "normalColors": ["yellow", "blue", "red"],
       "deepColors": ["yellow", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9931,
+      "unlockFlagId": 60650
     },
     {
       "vesselId": 4000,
@@ -807,7 +846,8 @@
       },
       "normalColors": ["red", "blue", "blue"],
       "deepColors": ["red", "blue", "blue"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9609
     },
     {
       "vesselId": 4001,
@@ -818,7 +858,9 @@
       },
       "normalColors": ["yellow", "yellow", "green"],
       "deepColors": ["yellow", "yellow", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9610,
+      "unlockFlagId": 60160
     },
     {
       "vesselId": 4002,
@@ -829,7 +871,9 @@
       },
       "normalColors": ["blue", "yellow", "any"],
       "deepColors": ["red", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9611,
+      "unlockFlagId": 60170
     },
     {
       "vesselId": 4003,
@@ -840,7 +884,9 @@
       },
       "normalColors": ["red", "red", "green"],
       "deepColors": ["red", "red", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9709,
+      "unlockFlagId": 60180
     },
     {
       "vesselId": 4004,
@@ -851,7 +897,9 @@
       },
       "normalColors": ["blue", "blue", "red"],
       "deepColors": ["green", "green", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9809,
+      "unlockFlagId": 60190
     },
     {
       "vesselId": 4005,
@@ -862,7 +910,9 @@
       },
       "normalColors": ["blue", "green", "green"],
       "deepColors": ["blue", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9935,
+      "unlockFlagId": 60660
     },
     {
       "vesselId": 4006,
@@ -873,7 +923,9 @@
       },
       "normalColors": ["green", "yellow", "yellow"],
       "deepColors": ["red", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9936,
+      "unlockFlagId": 60670
     },
     {
       "vesselId": 5000,
@@ -884,7 +936,8 @@
       },
       "normalColors": ["red", "green", "green"],
       "deepColors": ["red", "green", "green"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9612
     },
     {
       "vesselId": 5001,
@@ -895,7 +948,9 @@
       },
       "normalColors": ["red", "blue", "yellow"],
       "deepColors": ["red", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9613,
+      "unlockFlagId": 60210
     },
     {
       "vesselId": 5002,
@@ -906,7 +961,9 @@
       },
       "normalColors": ["red", "red", "any"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9614,
+      "unlockFlagId": 60220
     },
     {
       "vesselId": 5003,
@@ -917,7 +974,9 @@
       },
       "normalColors": ["blue", "blue", "green"],
       "deepColors": ["blue", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9712,
+      "unlockFlagId": 60230
     },
     {
       "vesselId": 5004,
@@ -928,7 +987,9 @@
       },
       "normalColors": ["green", "green", "red"],
       "deepColors": ["yellow", "blue", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9812,
+      "unlockFlagId": 60240
     },
     {
       "vesselId": 5005,
@@ -939,7 +1000,9 @@
       },
       "normalColors": ["yellow", "yellow", "green"],
       "deepColors": ["yellow", "yellow", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9940,
+      "unlockFlagId": 60680
     },
     {
       "vesselId": 5006,
@@ -950,7 +1013,9 @@
       },
       "normalColors": ["yellow", "blue", "red"],
       "deepColors": ["red", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9941,
+      "unlockFlagId": 60690
     },
     {
       "vesselId": 6000,
@@ -961,7 +1026,8 @@
       },
       "normalColors": ["blue", "blue", "yellow"],
       "deepColors": ["blue", "blue", "yellow"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9615
     },
     {
       "vesselId": 6001,
@@ -972,7 +1038,9 @@
       },
       "normalColors": ["red", "red", "green"],
       "deepColors": ["red", "red", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9616,
+      "unlockFlagId": 60260
     },
     {
       "vesselId": 6002,
@@ -983,7 +1051,9 @@
       },
       "normalColors": ["blue", "green", "any"],
       "deepColors": ["blue", "yellow", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9617,
+      "unlockFlagId": 60270
     },
     {
       "vesselId": 6003,
@@ -994,7 +1064,9 @@
       },
       "normalColors": ["red", "yellow", "yellow"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9715,
+      "unlockFlagId": 60280
     },
     {
       "vesselId": 6004,
@@ -1005,7 +1077,9 @@
       },
       "normalColors": ["yellow", "blue", "blue"],
       "deepColors": ["green", "green", "red"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9815,
+      "unlockFlagId": 60290
     },
     {
       "vesselId": 6005,
@@ -1016,7 +1090,9 @@
       },
       "normalColors": ["red", "red", "yellow"],
       "deepColors": ["red", "red", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9945,
+      "unlockFlagId": 60700
     },
     {
       "vesselId": 6006,
@@ -1027,7 +1103,9 @@
       },
       "normalColors": ["green", "red", "red"],
       "deepColors": ["yellow", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9946,
+      "unlockFlagId": 60710
     },
     {
       "vesselId": 7000,
@@ -1038,7 +1116,8 @@
       },
       "normalColors": ["blue", "blue", "green"],
       "deepColors": ["blue", "blue", "green"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9618
     },
     {
       "vesselId": 7001,
@@ -1049,7 +1128,9 @@
       },
       "normalColors": ["red", "blue", "yellow"],
       "deepColors": ["red", "blue", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9619,
+      "unlockFlagId": 60310
     },
     {
       "vesselId": 7002,
@@ -1060,7 +1141,9 @@
       },
       "normalColors": ["yellow", "green", "any"],
       "deepColors": ["blue", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9620,
+      "unlockFlagId": 60320
     },
     {
       "vesselId": 7003,
@@ -1071,7 +1154,9 @@
       },
       "normalColors": ["red", "red", "yellow"],
       "deepColors": ["red", "red", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9718,
+      "unlockFlagId": 60330
     },
     {
       "vesselId": 7004,
@@ -1082,7 +1167,9 @@
       },
       "normalColors": ["green", "blue", "blue"],
       "deepColors": ["yellow", "yellow", "red"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9818,
+      "unlockFlagId": 60340
     },
     {
       "vesselId": 7005,
@@ -1093,7 +1180,9 @@
       },
       "normalColors": ["red", "red", "blue"],
       "deepColors": ["red", "red", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9950,
+      "unlockFlagId": 60720
     },
     {
       "vesselId": 7006,
@@ -1104,7 +1193,9 @@
       },
       "normalColors": ["yellow", "blue", "red"],
       "deepColors": ["blue", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9951,
+      "unlockFlagId": 60730
     },
     {
       "vesselId": 8000,
@@ -1115,7 +1206,8 @@
       },
       "normalColors": ["red", "yellow", "yellow"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9621
     },
     {
       "vesselId": 8001,
@@ -1126,7 +1218,9 @@
       },
       "normalColors": ["red", "blue", "green"],
       "deepColors": ["red", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9622,
+      "unlockFlagId": 60360
     },
     {
       "vesselId": 8002,
@@ -1137,7 +1231,9 @@
       },
       "normalColors": ["blue", "yellow", "any"],
       "deepColors": ["yellow", "yellow", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9623,
+      "unlockFlagId": 60370
     },
     {
       "vesselId": 8003,
@@ -1148,7 +1244,9 @@
       },
       "normalColors": ["red", "red", "blue"],
       "deepColors": ["red", "red", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9721,
+      "unlockFlagId": 60380
     },
     {
       "vesselId": 8004,
@@ -1159,7 +1257,9 @@
       },
       "normalColors": ["yellow", "yellow", "red"],
       "deepColors": ["green", "green", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9821,
+      "unlockFlagId": 60390
     },
     {
       "vesselId": 8005,
@@ -1170,7 +1270,9 @@
       },
       "normalColors": ["red", "red", "yellow"],
       "deepColors": ["red", "red", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9955,
+      "unlockFlagId": 60740
     },
     {
       "vesselId": 8006,
@@ -1181,7 +1283,9 @@
       },
       "normalColors": ["green", "blue", "red"],
       "deepColors": ["yellow", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9956,
+      "unlockFlagId": 60750
     },
     {
       "vesselId": 9000,
@@ -1192,7 +1296,8 @@
       },
       "normalColors": ["red", "red", "yellow"],
       "deepColors": ["red", "red", "yellow"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9900
     },
     {
       "vesselId": 9001,
@@ -1203,7 +1308,9 @@
       },
       "normalColors": ["blue", "green", "yellow"],
       "deepColors": ["blue", "green", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9901,
+      "unlockFlagId": 60510
     },
     {
       "vesselId": 9002,
@@ -1214,7 +1321,9 @@
       },
       "normalColors": ["red", "blue", "any"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9902,
+      "unlockFlagId": 60520
     },
     {
       "vesselId": 9003,
@@ -1225,7 +1334,9 @@
       },
       "normalColors": ["blue", "green", "green"],
       "deepColors": ["blue", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9903,
+      "unlockFlagId": 60530
     },
     {
       "vesselId": 9004,
@@ -1236,7 +1347,9 @@
       },
       "normalColors": ["yellow", "red", "red"],
       "deepColors": ["green", "blue", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9904,
+      "unlockFlagId": 60540
     },
     {
       "vesselId": 9005,
@@ -1247,7 +1360,9 @@
       },
       "normalColors": ["blue", "blue", "green"],
       "deepColors": ["blue", "blue", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9905,
+      "unlockFlagId": 60760
     },
     {
       "vesselId": 9006,
@@ -1258,7 +1373,9 @@
       },
       "normalColors": ["yellow", "green", "blue"],
       "deepColors": ["red", "green", "any"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9906,
+      "unlockFlagId": 60770
     },
     {
       "vesselId": 10000,
@@ -1269,7 +1386,8 @@
       },
       "normalColors": ["blue", "green", "green"],
       "deepColors": ["blue", "green", "green"],
-      "starting": true
+      "starting": true,
+      "goodsId": 9910
     },
     {
       "vesselId": 10001,
@@ -1280,7 +1398,9 @@
       },
       "normalColors": ["red", "yellow", "yellow"],
       "deepColors": ["red", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9911,
+      "unlockFlagId": 60560
     },
     {
       "vesselId": 10002,
@@ -1291,7 +1411,9 @@
       },
       "normalColors": ["green", "yellow", "any"],
       "deepColors": ["blue", "green", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9912,
+      "unlockFlagId": 60570
     },
     {
       "vesselId": 10003,
@@ -1302,7 +1424,9 @@
       },
       "normalColors": ["red", "red", "blue"],
       "deepColors": ["red", "red", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9913,
+      "unlockFlagId": 60580
     },
     {
       "vesselId": 10004,
@@ -1313,7 +1437,9 @@
       },
       "normalColors": ["green", "green", "blue"],
       "deepColors": ["yellow", "red", "red"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9914,
+      "unlockFlagId": 60590
     },
     {
       "vesselId": 10005,
@@ -1324,7 +1450,9 @@
       },
       "normalColors": ["red", "blue", "blue"],
       "deepColors": ["red", "blue", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9915,
+      "unlockFlagId": 60780
     },
     {
       "vesselId": 19000,
@@ -1335,7 +1463,9 @@
       },
       "normalColors": ["yellow", "yellow", "yellow"],
       "deepColors": ["yellow", "yellow", "yellow"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9650,
+      "unlockFlagId": 60400
     },
     {
       "vesselId": 19001,
@@ -1346,7 +1476,9 @@
       },
       "normalColors": ["green", "green", "green"],
       "deepColors": ["green", "green", "green"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9651,
+      "unlockFlagId": 60410
     },
     {
       "vesselId": 19002,
@@ -1357,7 +1489,9 @@
       },
       "normalColors": ["blue", "blue", "blue"],
       "deepColors": ["blue", "blue", "blue"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9652,
+      "unlockFlagId": 60420
     },
     {
       "vesselId": 19010,
@@ -1368,11 +1502,353 @@
       },
       "normalColors": ["red", "red", "red"],
       "deepColors": ["red", "red", "red"],
-      "starting": false
+      "starting": false,
+      "goodsId": 9660,
+      "unlockFlagId": 60430
     }
   ],
   "vesselEvidence": [
     "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AntiqueStandParam.csv",
     "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/utils/Vessels.ts"
+  ],
+  "relicIdentityEvidence": [
+    "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv",
+    "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/items.ts"
+  ],
+  "relicIdentities": [
+    {
+      "itemId": 2000,
+      "localizations": {
+        "zh-CN": "野兽夜王击破纪念",
+        "en": "Beast Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2001,
+      "localizations": {
+        "zh-CN": "强化野兽夜王击破纪念",
+        "en": "Empowered Beast Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2010,
+      "localizations": {
+        "zh-CN": "男爵夜王击破纪念",
+        "en": "Baron Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2011,
+      "localizations": {
+        "zh-CN": "强化男爵夜王击破纪念",
+        "en": "Empowered Baron Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2020,
+      "localizations": {
+        "zh-CN": "智者夜王击破纪念",
+        "en": "Wise Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2021,
+      "localizations": {
+        "zh-CN": "强化智者夜王击破纪念",
+        "en": "Empowered Wise Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2030,
+      "localizations": {
+        "zh-CN": "深渊夜王击破纪念",
+        "en": "Abyssal Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2031,
+      "localizations": {
+        "zh-CN": "强化深渊夜王击破纪念",
+        "en": "Empowered Abyssal Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2040,
+      "localizations": {
+        "zh-CN": "恶魔夜王击破纪念",
+        "en": "Demon Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2041,
+      "localizations": {
+        "zh-CN": "强化恶魔夜王击破纪念",
+        "en": "Empowered Demon Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2050,
+      "localizations": {
+        "zh-CN": "勇士夜王击破纪念",
+        "en": "Champion Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2051,
+      "localizations": {
+        "zh-CN": "强化勇士夜王击破纪念",
+        "en": "Empowered Champion Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2060,
+      "localizations": {
+        "zh-CN": "瘴气夜王击破纪念",
+        "en": "Miasma Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2061,
+      "localizations": {
+        "zh-CN": "强化瘴气夜王击破纪念",
+        "en": "Empowered Miasma Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2070,
+      "localizations": {
+        "zh-CN": "平衡者纪念遗物",
+        "en": "Balancers victory keepsake"
+      }
+    },
+    {
+      "itemId": 2071,
+      "localizations": {
+        "zh-CN": "红色平衡纪念遗物",
+        "en": "Red balance keepsake"
+      }
+    },
+    {
+      "itemId": 2080,
+      "localizations": {
+        "zh-CN": "残渣夜王击破纪念",
+        "en": "Dregs Nightlord victory token"
+      }
+    },
+    {
+      "itemId": 2100,
+      "localizations": {
+        "zh-CN": "黑夜君王击破纪念",
+        "en": "Nightlord victory keepsake"
+      }
+    },
+    {
+      "itemId": 10000,
+      "localizations": {
+        "zh-CN": "旧式随身表",
+        "en": "Worn pocket timepiece"
+      }
+    },
+    {
+      "itemId": 10001,
+      "localizations": {
+        "zh-CN": "污损画框",
+        "en": "Grimy picture frame"
+      }
+    },
+    {
+      "itemId": 10002,
+      "localizations": {
+        "zh-CN": "恶兆护符",
+        "en": "Omen talisman"
+      }
+    },
+    {
+      "itemId": 11000,
+      "localizations": {
+        "zh-CN": "板岩磨石",
+        "en": "Slate sharpening stone"
+      }
+    },
+    {
+      "itemId": 11001,
+      "localizations": {
+        "zh-CN": "追踪者的耳饰",
+        "en": "Wylder ear ornament"
+      }
+    },
+    {
+      "itemId": 11002,
+      "localizations": {
+        "zh-CN": "银色泪滴",
+        "en": "Silvery droplet"
+      }
+    },
+    {
+      "itemId": 12000,
+      "localizations": {
+        "zh-CN": "卷三书册",
+        "en": "Volume-three book"
+      }
+    },
+    {
+      "itemId": 12001,
+      "localizations": {
+        "zh-CN": "石质木桩形遗物",
+        "en": "Stone peg keepsake"
+      }
+    },
+    {
+      "itemId": 12002,
+      "localizations": {
+        "zh-CN": "女巫饰针",
+        "en": "Witch pin"
+      }
+    },
+    {
+      "itemId": 12003,
+      "localizations": {
+        "zh-CN": "裂纹女巫饰针",
+        "en": "Fractured witch pin"
+      }
+    },
+    {
+      "itemId": 13001,
+      "localizations": {
+        "zh-CN": "破裂的蜡印",
+        "en": "Fractured wax seal"
+      }
+    },
+    {
+      "itemId": 13002,
+      "localizations": {
+        "zh-CN": "秩序之刃纪念",
+        "en": "Blade of order keepsake"
+      }
+    },
+    {
+      "itemId": 14000,
+      "localizations": {
+        "zh-CN": "金色水滴",
+        "en": "Gilded droplet"
+      }
+    },
+    {
+      "itemId": 14001,
+      "localizations": {
+        "zh-CN": "冠形徽章",
+        "en": "Crown insignia"
+      }
+    },
+    {
+      "itemId": 14002,
+      "localizations": {
+        "zh-CN": "受祝福的铁钱",
+        "en": "Blessed iron token"
+      }
+    },
+    {
+      "itemId": 15000,
+      "localizations": {
+        "zh-CN": "断裂的编绳",
+        "en": "Frayed woven cord"
+      }
+    },
+    {
+      "itemId": 15002,
+      "localizations": {
+        "zh-CN": "黑爪挂饰",
+        "en": "Black claw pendant"
+      }
+    },
+    {
+      "itemId": 16001,
+      "localizations": {
+        "zh-CN": "小型妆刷",
+        "en": "Small cosmetics brush"
+      }
+    },
+    {
+      "itemId": 16002,
+      "localizations": {
+        "zh-CN": "陈年肖像",
+        "en": "Aged portrait keepsake"
+      }
+    },
+    {
+      "itemId": 17001,
+      "localizations": {
+        "zh-CN": "夜色残迹",
+        "en": "Trace of the night"
+      }
+    },
+    {
+      "itemId": 17002,
+      "localizations": {
+        "zh-CN": "骨质状石块",
+        "en": "Bone-textured pebble"
+      }
+    },
+    {
+      "itemId": 18000,
+      "localizations": {
+        "zh-CN": "受祝福的花束",
+        "en": "Blessed bouquet"
+      }
+    },
+    {
+      "itemId": 18002,
+      "localizations": {
+        "zh-CN": "金色幼苗",
+        "en": "Golden seedling"
+      }
+    },
+    {
+      "itemId": 19000,
+      "localizations": {
+        "zh-CN": "净化泪滴",
+        "en": "Purifying droplet"
+      }
+    },
+    {
+      "itemId": 19001,
+      "localizations": {
+        "zh-CN": "留给继承者的字条",
+        "en": "Note to an heir"
+      }
+    },
+    {
+      "itemId": 19050,
+      "localizations": {
+        "zh-CN": "皮制单镜盒",
+        "en": "Leather eyepiece case"
+      }
+    },
+    {
+      "itemId": 19051,
+      "localizations": {
+        "zh-CN": "玻璃挂饰",
+        "en": "Glass pendant"
+      }
+    }
+  ],
+  "verifiedStackGroups": [
+    {
+      "polarity": "positive",
+      "stackGroup": "wylder-skill-charge",
+      "localizations": {
+        "zh-CN": "追踪者的额外战技次数",
+        "en": "Wylder extra skill charge"
+      },
+      "memberEffectIds": [11000, 7033200],
+      "evidence": [
+        "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AttachEffectParam.csv",
+        "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AttachEffectTableParam.csv",
+        "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv",
+        "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts",
+        "https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf",
+        "https://steamcommunity.com/app/2622380/discussions/0/597403287691469634/"
+      ]
+    }
   ]
 }

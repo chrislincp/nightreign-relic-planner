@@ -2,7 +2,7 @@ import catalogJson from '../../../data/nightreign-1.03.5.json'
 import type { KnownRelicKind } from '../relic/types'
 import type { VesselDefinition, VesselSlot } from '../vessel/types'
 import { type CatalogColor, parseGameRulesCatalog } from './catalog-schema'
-import type { EffectDefinition } from './types'
+import type { EffectDefinition, VerifiedEffectFamily } from './types'
 
 const catalog = parseGameRulesCatalog(catalogJson)
 
@@ -27,6 +27,8 @@ export interface GameRules {
     readonly regulation: string
   }
   readonly effects: ReadonlyMap<number, EffectDefinition>
+  readonly verifiedStackGroups: readonly VerifiedEffectFamily[]
+  readonly relicIdentities: ReadonlyMap<number, Readonly<Record<string, string>>>
   readonly vessels: ReadonlyMap<number, VesselDefinition>
 }
 
@@ -39,6 +41,10 @@ export const gameRules: GameRules = {
       { ...entry, dataVersion: catalog.dataVersion },
     ]),
   ),
+  verifiedStackGroups: catalog.verifiedStackGroups ?? [],
+  relicIdentities: new Map(
+    catalog.relicIdentities?.map(({ itemId, localizations }) => [itemId, localizations]),
+  ),
   vessels: new Map(
     catalog.vessels.map((entry) => [
       entry.vesselId,
@@ -49,6 +55,8 @@ export const gameRules: GameRules = {
         normalSlots: toVesselSlots(entry.normalColors, 'normal'),
         deepSlots: toVesselSlots(entry.deepColors, 'deep'),
         starting: entry.starting,
+        goodsId: entry.goodsId,
+        unlockFlagId: entry.unlockFlagId,
         evidence: catalog.vesselEvidence,
       },
     ]),

@@ -1,5 +1,5 @@
 import type { KnownRelicColor } from '../relic/types'
-import type { EffectDefinition } from './types'
+import type { EffectDefinition, VerifiedEffectFamily } from './types'
 
 export type CatalogColor = KnownRelicColor | 'any'
 
@@ -10,6 +10,13 @@ interface VesselRow {
   readonly normalColors: readonly CatalogColor[]
   readonly deepColors: readonly CatalogColor[]
   readonly starting: boolean
+  readonly goodsId?: number
+  readonly unlockFlagId?: number
+}
+
+interface RelicIdentity {
+  readonly itemId: number
+  readonly localizations: Readonly<Record<string, string>>
 }
 
 export interface GameRulesCatalog {
@@ -17,8 +24,32 @@ export interface GameRulesCatalog {
   readonly dataVersion: string
   readonly gameVersion: { readonly app: string; readonly regulation: string }
   readonly effects: readonly Omit<EffectDefinition, 'dataVersion'>[]
+  readonly verifiedStackGroups?: readonly VerifiedEffectFamily[]
+  readonly relicIdentities?: readonly RelicIdentity[]
+  readonly relicIdentityEvidence?: readonly string[]
   readonly vesselEvidence: readonly string[]
   readonly vessels: readonly VesselRow[]
+}
+
+function isEffectFamily(value: unknown): value is VerifiedEffectFamily {
+  return (
+    isRecord(value) &&
+    hasOnly(value, ['polarity', 'stackGroup', 'localizations', 'memberEffectIds', 'evidence']) &&
+    (value.polarity === 'positive' || value.polarity === 'negative') &&
+    isText(value.stackGroup) &&
+    isLocalized(value.localizations) &&
+    idList(value.memberEffectIds) &&
+    isEvidence(value.evidence)
+  )
+}
+
+function isRelicIdentity(value: unknown): value is RelicIdentity {
+  return (
+    isRecord(value) &&
+    hasOnly(value, ['itemId', 'localizations']) &&
+    isId(value.itemId) &&
+    isLocalized(value.localizations)
+  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,13 +136,13 @@ function isEffect(value: unknown): value is GameRulesCatalog['effects'][number] 
       value.applicableHeroes === 'any' ||
       idList(value.applicableHeroes)) &&
     (value.stackGroup === undefined || isText(value.stackGroup)) &&
-    ['additive', 'capped', 'capped-per-tier', 'strongest', 'first', 'unknown'].includes(
-      String(rule),
-    ) &&
+    typeof rule === 'string' &&
+    ['additive', 'capped', 'capped-per-tier', 'strongest', 'first', 'unknown'].includes(rule) &&
     (capped ? isId(value.cap) : value.cap === undefined) &&
     textList(value.conditions) &&
     isEvidence(value.evidence) &&
-    ['verified', 'provisional', 'unknown'].includes(String(value.confidence)) &&
+    typeof value.confidence === 'string' &&
+    ['verified', 'provisional', 'unknown'].includes(value.confidence) &&
     (value.confidence !== 'verified' || rule !== 'unknown')
   )
 }
@@ -136,13 +167,17 @@ function isVessel(value: unknown): value is VesselRow {
       'deepColors',
       'localizations',
       'starting',
+      'goodsId',
+      'unlockFlagId',
     ]) &&
     isId(value.vesselId) &&
     idList(value.heroEligibility) &&
     isLocalized(value.localizations) &&
     isSlotColors(value.normalColors) &&
     isSlotColors(value.deepColors) &&
-    typeof value.starting === 'boolean'
+    typeof value.starting === 'boolean' &&
+    (value.goodsId === undefined || isId(value.goodsId)) &&
+    (value.unlockFlagId === undefined || (!value.starting && isId(value.unlockFlagId)))
   )
 }
 
@@ -165,6 +200,9 @@ export function parseGameRulesCatalog(value: unknown): GameRulesCatalog {
       'dataVersion',
       'gameVersion',
       'effects',
+      'verifiedStackGroups',
+      'relicIdentities',
+      'relicIdentityEvidence',
       'vesselEvidence',
       'vessels',
     ]) ||
@@ -182,6 +220,50 @@ export function parseGameRulesCatalog(value: unknown): GameRulesCatalog {
   }
   if (!value.vessels.every(isVessel) || !unique(value.vessels.map((entry) => entry.vesselId))) {
     throw new TypeError('Invalid or repeated vessel definition')
+  }
+  if (!unique(value.vessels.flatMap(({ goodsId }) => (goodsId === undefined ? [] : [goodsId])))) {
+    throw new TypeError('Repeated vessel goods ID')
+  }
+  if (value.relicIdentities !== undefined || value.relicIdentityEvidence !== undefined) {
+    if (
+      !Array.isArray(value.relicIdentities) ||
+      !value.relicIdentities.every(isRelicIdentity) ||
+      !unique(value.relicIdentities.map((entry) => entry.itemId)) ||
+      !isEvidence(value.relicIdentityEvidence)
+    ) {
+      throw new TypeError('Invalid relic identity catalog')
+    }
+  }
+  if (value.verifiedStackGroups !== undefined) {
+    if (
+      !Array.isArray(value.verifiedStackGroups) ||
+      !value.verifiedStackGroups.every(isEffectFamily) ||
+      !unique(
+        value.verifiedStackGroups.map(({ polarity, stackGroup }) => `${polarity}:${stackGroup}`),
+      )
+    ) {
+      throw new TypeError('Invalid or repeated verified effect family')
+    }
+    const effects: readonly Omit<EffectDefinition, 'dataVersion'>[] = value.effects
+    for (const family of value.verifiedStackGroups) {
+      const members = effects.filter(
+        (rule) => rule.polarity === family.polarity && rule.stackGroup === family.stackGroup,
+      )
+      const first = members[0]
+      if (
+        !first ||
+        members.length !== family.memberEffectIds.length ||
+        !members.every(
+          (rule) =>
+            rule.confidence === 'verified' &&
+            family.memberEffectIds.includes(rule.effectId) &&
+            rule.stackRule === first.stackRule &&
+            rule.cap === first.cap,
+        )
+      ) {
+        throw new TypeError('Incomplete or inconsistent verified effect family')
+      }
+    }
   }
   return value as unknown as GameRulesCatalog
 }

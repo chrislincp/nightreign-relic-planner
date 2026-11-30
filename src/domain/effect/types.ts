@@ -25,6 +25,14 @@ export interface EffectOccurrence {
   readonly polarity: EffectPolarity
 }
 
+export interface VerifiedEffectFamily {
+  readonly polarity: EffectPolarity
+  readonly stackGroup: string
+  readonly localizations: Readonly<Record<string, string>>
+  readonly memberEffectIds: readonly number[]
+  readonly evidence: readonly string[]
+}
+
 export interface EvaluationContext {
   readonly heroId?: number
   readonly conditions?: Readonly<Record<string, boolean>>

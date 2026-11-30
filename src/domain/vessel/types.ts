@@ -27,4 +27,6 @@ export interface VesselDefinition extends Omit<
   readonly evidence?: readonly string[]
   /** This vessel is granted when its owning hero becomes available. */
   readonly starting?: boolean
+  readonly goodsId?: number
+  readonly unlockFlagId?: number
 }

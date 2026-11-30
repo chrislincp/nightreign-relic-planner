@@ -44,6 +44,6 @@ corepack pnpm test:e2e
 
 ## 开发状态
 
-数据规则注明游戏版本、来源与证据等级。PC Steam App 1.03.2 / Regulation 1.03.5 是当前研究目标，不表示已由真实玩家文件或游戏内操作完成兼容认证。未知字段、解锁状态及未核实叠加规则会显示未知或保留原始 ID。
+数据规则注明游戏版本、来源与证据等级。PC Steam App 1.03.3 / Regulation 1.03.5 是当前研究目标，不表示已由真实玩家文件或游戏内操作完成兼容认证。未知字段、解锁状态及未核实叠加规则会显示未知或保留原始 ID。
 
 本仓库遵循 feature/fix → develop → release → main 的 Git Flow。自动部署受主分支、CI、production 开关和仓库环境配置控制。未完成 P0 实机验收及用户首次发布授权前不得对外宣称正式上线。详见[兼容性说明](docs/COMPATIBILITY.md)与[部署手册](DEPLOYMENT.md)。
