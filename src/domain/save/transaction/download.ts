@@ -12,10 +12,9 @@ export async function exportVerifiedCopy(
 ): Promise<Blob> {
   if (file.size <= 0 || file.size > MAX_SAVE_BYTES) throw new Error('存档副本大小无效。')
   return withFileDeadline(signal, 60_000, '导出校验超时。', async (activeSignal) => {
-    const [bytes, comparatorModule] = await Promise.all([
-      readLocalFile(file, activeSignal),
-      loadComparatorModule(),
-    ])
+    const comparatorModule = await loadComparatorModule()
+    activeSignal.throwIfAborted()
+    const bytes = await readLocalFile(file, activeSignal)
     activeSignal.throwIfAborted()
     const requestId = crypto.randomUUID()
     const worker = new SaveWorker()
