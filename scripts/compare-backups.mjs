@@ -4,6 +4,7 @@ import { open } from 'node:fs/promises'
 import { createDecipheriv, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
+import { requireLocalBackupFiles } from './local-backup-files.mjs'
 
 const FORMAT_KEY = Buffer.from('18f6326605bd178a5524523ac0a0c609', 'hex')
 const LOADOUT_MARKER = Buffer.from('c2000300002c000003000a000400460064000000', 'hex')
@@ -179,6 +180,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       process.argv.length === 4,
       '用法：node scripts/compare-backups.mjs <第一份备份> <第二份备份>',
     )
+    requireLocalBackupFiles(process.argv.slice(2))
     const left = await readBackup(process.argv[2])
     const right = await readBackup(process.argv[3])
     process.stdout.write(JSON.stringify(compareBackups(left, right), null, 2) + '\n')

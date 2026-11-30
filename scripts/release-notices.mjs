@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 
 // pnpm run exposes its CLI entry point. On Windows the PATH command may be
 // a .cmd shim, which cannot be started directly with execFileSync.
@@ -12,6 +12,28 @@ const productionPackages = JSON.parse(
     encoding: 'utf8',
   }),
 )
+const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
+const root =
+  Array.isArray(productionPackages) && productionPackages.length === 1
+    ? productionPackages[0]
+    : undefined
+if (
+  root?.name !== manifest.name ||
+  root?.version !== manifest.version ||
+  typeof root?.path !== 'string' ||
+  !isAbsolute(root.path) ||
+  relative(process.cwd(), root.path) !== ''
+) {
+  throw new Error(`Expected pnpm list to report the project root ${manifest.name}@${manifest.version}`)
+}
+
+const missing = Object.keys(manifest.dependencies ?? {}).filter(
+  (name) => !Object.hasOwn(root.dependencies ?? {}, name),
+)
+if (missing.length > 0) {
+  throw new Error(`pnpm list is missing direct production dependencies: ${missing.join(', ')}`)
+}
+
 const notices = new Map()
 
 function collect(dependencies = {}) {
@@ -33,7 +55,7 @@ function collect(dependencies = {}) {
   }
 }
 
-for (const entry of productionPackages) collect(entry.dependencies)
+collect(root.dependencies)
 const libraryNotices = [...notices.keys()]
   .sort()
   .map((identity) => `${identity}\n\n${notices.get(identity)}`)

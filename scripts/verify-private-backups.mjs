@@ -5,12 +5,24 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { chromium } from '@playwright/test'
+import { requireLocalBackupFiles } from './local-backup-files.mjs'
 
 let browser
 try {
-  if (process.argv.length !== 3) throw new Error()
+  if (process.env.SELENIUM_REMOTE_URL) throw new Error('local-browser-required')
+  const args = process.argv.slice(2)
+  if (args.some((arg) => /^[\\/]{2}/.test(arg))) throw new Error('local-files-required')
+  const addTwice = args[0] === '--add-twice'
+  let files
+  if (addTwice && args.length === 5) {
+    files = args.slice(1).map((file) => resolve(file))
+  } else if (!addTwice && args.length === 1) {
+    files = ['expected.json', 'A.sl2', 'B.sl2', 'C.sl2'].map((file) => resolve(args[0], file))
+  } else {
+    throw new Error()
+  }
+  requireLocalBackupFiles(files)
   const root = fileURLToPath(new URL('../', import.meta.url))
-  const directory = resolve(process.argv[2])
   const result = await build({
     configFile: false,
     envFile: false,
@@ -41,18 +53,22 @@ try {
   const tab = await context.newPage()
   await tab.goto(url)
   await context.setOffline(true)
-  await tab.locator('#m').setInputFiles(join(directory, 'expected.json'))
-  for (const [i, stage] of ['A', 'B', 'C'].entries())
-    await tab.locator('#s' + i).setInputFiles(join(directory, stage + '.sl2'))
-  const report = await tab.evaluate(() => {
-    const files = (id) => document.getElementById(id).files[0]
-    return window.CheckLocalBackups.compareSelectedFiles(files('m'), ['s0', 's1', 's2'].map(files))
-  })
+  for (const [i, id] of ['m', 's0', 's1', 's2'].entries())
+    await tab.locator('#' + id).setInputFiles(files[i])
+  const report = await tab.evaluate((twoAdds) => {
+    const file = (id) => document.getElementById(id).files[0]
+    const compare = twoAdds
+      ? window.CheckLocalBackups.compareAddedFiles
+      : window.CheckLocalBackups.compareSelectedFiles
+    return compare(file('m'), ['s0', 's1', 's2'].map(file))
+  }, addTwice)
   process.stdout.write(JSON.stringify(report, null, 2) + '\n')
   process.exitCode = report.result === 'match' ? 0 : 1
-} catch {
+} catch (error) {
   process.stderr.write(
-    '本机对照未完成。请核对 Chromium、依赖、备份目录、expected.json 和 A/B/C 三份文件。\n',
+    error.message === 'local-browser-required'
+      ? '本机对照需要本地 Chromium。请清除远程浏览器配置。\n'
+      : '本机对照未完成。请核对 Chromium、依赖、命令参数和本地输入文件。\n',
   )
   process.exitCode = 2
 } finally {
