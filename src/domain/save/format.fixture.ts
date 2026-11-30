@@ -74,6 +74,11 @@ export function makeSyntheticContainer(slot = makeSyntheticSlot()) {
   const header = Buffer.alloc(64 + 32 * 14 + 32 * 14)
   header.write('BND4')
   header.writeUInt32LE(14, 12)
+  header.writeBigUInt64LE(64n, 16)
+  header.writeBigUInt64LE(32n, 32)
+  header.writeBigUInt64LE(BigInt(header.length), 40)
+  header[48] = 1
+  header[49] = 4
   let position = header.length
   const sections = [header]
   for (let i = 0; i < 14; i++) {

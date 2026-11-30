@@ -16,6 +16,21 @@ export async function openContainer(raw: Uint8Array<ArrayBuffer>) {
   requireSave(v.getUint32(0) === 0x424e4434, 'container', '缺少 PC Steam 存档的 BND4 签名。')
   requireSave(v.getUint32(12, true) === ENTRY_COUNT, 'unsupported', '此 BND4 条目数量尚未支持。')
 
+  requireSave(raw[9] === 0, 'unsupported', '暂不支持大端字节序的容器。')
+  requireSave(
+    v.getBigUint64(16, true) === 64n && v.getBigUint64(32, true) === 32n,
+    'unsupported',
+    '容器目录布局或记录长度未识别。',
+  )
+  requireSave(raw[48] === 0 || raw[48] === 1, 'unsupported', '未识别的目录名称编码。')
+  // Names1 is the BND4 schema with the observed 32-byte descriptor:
+  // uint32 data offset, uint32 name offset, and the save-specific 8-byte tail.
+  requireSave(
+    (raw[10] === 0 && raw[49] === 4) || (raw[10] === 1 && raw[49] === 32),
+    'unsupported',
+    '未识别的 BND4 目录字段布局。',
+  )
+  const names: number[] = []
   const ranges: { start: number; end: number }[] = []
   for (let i = 0; i < ENTRY_COUNT; i++) {
     const p = 64 + 32 * i
@@ -24,6 +39,9 @@ export async function openContainer(raw: Uint8Array<ArrayBuffer>) {
       'container',
       '条目签名无效。',
     )
+    // Binder sizes are signed 64-bit on disk. The resource limit admits only
+    // a zero high word; ignoring it can reinterpret a corrupt large length.
+    requireSave(v.getUint32(p + 12, true) === 0, 'container', '条目长度超过存档边界。')
     const size = v.getUint32(p + 8, true)
     const offset = v.getUint32(p + 16, true)
     const name = v.getUint32(p + 20, true)
@@ -38,7 +56,24 @@ export async function openContainer(raw: Uint8Array<ArrayBuffer>) {
       'container',
       '条目数据重叠。',
     )
+    names.push(name)
     ranges.push({ start: offset, end: offset + size })
+  }
+  const directoryEnd = Math.min(...ranges.map((range) => range.start))
+  const unicode = raw[48] === 1
+  const width = unicode ? 2 : 1
+  // Sources regenerate USERDATA names from indices. Validate directory
+  // boundaries and termination without assuming those synthetic spellings.
+  for (const name of names) {
+    let cursor = name
+    const limit = Math.min(name + 4096, directoryEnd)
+    while (cursor + width <= limit && (unicode ? v.getUint16(cursor, true) : raw[cursor]) !== 0)
+      cursor += width
+    requireSave(
+      cursor > name && cursor + width <= limit,
+      'container',
+      '目录名称为空、越界或缺少结束符。',
+    )
   }
   requireSave(globalThis.crypto?.subtle, 'runtime', '本地解密需要 HTTPS 或 localhost 安全上下文。')
   const key = await crypto.subtle.importKey('raw', FORMAT_KEY, 'AES-CBC', false, ['decrypt'])

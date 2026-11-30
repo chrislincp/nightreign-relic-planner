@@ -86,3 +86,38 @@ describe('read-only reference layout', () => {
     expect(result.parseDiagnostics.join('')).toContain('未持有')
   })
 })
+
+describe('BND4 directory and unknown fields', () => {
+  it('rejects incompatible endian, descriptor or header layouts and high length bits', async () => {
+    for (const [offset, value] of [
+      [9, 1],
+      [16, 32],
+      [32, 64],
+      [49, 8],
+      [64 + 12, 1],
+    ]) {
+      const raw = makeSyntheticContainer()
+      raw[offset] = value
+      await expect(parseSave(raw)).rejects.toHaveProperty('code')
+    }
+  })
+
+  it('checks encoded name bounds and termination before the first ciphertext', async () => {
+    const raw = makeSyntheticContainer()
+    const firstData = raw.readUInt32LE(64 + 16)
+    raw.writeUInt32LE(firstData - 2, 64 + 20)
+    raw.writeUInt16LE(0x5051, firstData - 2)
+    await expect(parseSave(raw)).rejects.toMatchObject({ code: 'container' })
+  })
+
+  it('treats the unverified four leading plaintext bytes as opaque data', async () => {
+    const raw = makeSyntheticContainer()
+    const target = raw.readUInt32LE(64 + 2 * 32 + 16)
+    const before = await parseSave(raw)
+    raw[target] ^= 0x55 // IV byte changes solely the first plaintext byte.
+    const after = await parseSave(raw)
+    expect(after.writeCapability).toBe('read-only')
+    expect(after.sourceHash).not.toBe(before.sourceHash)
+    expect(after.slots).toEqual(before.slots)
+  })
+})
