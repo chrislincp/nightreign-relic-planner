@@ -40,6 +40,9 @@ public static class LocalBackupFiles
         string root, StringBuilder name, uint capacity);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint QueryDosDeviceW(string name, StringBuilder target, uint capacity);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern SafeFileHandle CreateFileW(
         string path, uint access, uint share, IntPtr security, uint disposition,
         uint flags, IntPtr template);
@@ -60,7 +63,21 @@ public static class LocalBackupFiles
         var name = new StringBuilder(50);
         if (!GetVolumeNameForVolumeMountPointW(root, name, (uint)name.Capacity))
             throw new IOException();
-        return name.ToString();
+        string volume = name.ToString();
+        // Only a direct drive mapping can be replaced with a volume root
+        // without changing the meaning of the path relative to the root.
+        if (!String.Equals(DeviceTarget(root.TrimEnd('\\')),
+                DeviceTarget(volume.Substring(4).TrimEnd('\\')), StringComparison.OrdinalIgnoreCase))
+            throw new IOException();
+        return volume;
+    }
+
+    private static string DeviceTarget(string name)
+    {
+        var target = new StringBuilder(4096);
+        if (QueryDosDeviceW(name, target, (uint)target.Capacity) == 0)
+            throw new IOException();
+        return target.ToString();
     }
 
     public static SafeFileHandle Hold(string path, bool directory)
