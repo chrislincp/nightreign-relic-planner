@@ -96,3 +96,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |BUILD-R|spawn_agent /root/unlock_sources|explorer · gpt-6-luna / high|完成。对照原生容器行、物品号和上游占位实现，记录进度位证据边界。|
 
 基线为 `00d5ebb`。核对了各子线程 session_meta 角色和 turn_context 的模型与档位，均符合配置。Provider 后端未独立验证。
+
+## 三页角色图卡
+
+|任务|具名工具及路径|请求与客户端运行记录|结果|
+|---|---|---|---|
+|UI-H1|spawn_agent /root/portrait_controls|frontend · gpt-6.2-sol / high|完成。手动和智能配装采用原生单选组，预设沿用标签页，取消切换时恢复焦点。|
+|UI-H2|spawn_agent /root/portrait_checks|qa · gpt-6.2-sol / high|完成。Chromium 和 WebKit 分别通过 18 项 E2E，覆盖图像对应关系、窄屏、键盘、切换取消及离线加载。|
+
+基线 `54ee14e`。子线程角色、模型与档位符合项目配置，Provider 后端未独立验证。

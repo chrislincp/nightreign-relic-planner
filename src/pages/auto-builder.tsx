@@ -18,9 +18,10 @@ import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/r
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
+import { HeroPicker } from '@/features/heroes/hero-picker'
 import { observedLoadouts, planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
-import { heroLabel, vesselLabel } from '@/i18n/labels'
+import { vesselLabel } from '@/i18n/labels'
 
 interface AutoBuilderProps {
   slot: SaveSlot
@@ -383,50 +384,32 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           </div>
           <form onSubmit={start}>
             <fieldset className="solver-form" disabled={running}>
-              <div className="form-pair">
-                <label>
-                  出击角色
-                  <select
-                    value={heroId}
-                    onChange={(event) => {
-                      setHeroId(Number(event.target.value))
-                      setVesselScope('all')
-                      clearResult()
-                    }}
-                  >
-                    {heroOptions.map((id) => {
-                      if (id === 0)
-                        return (
-                          <option key={id} value={id}>
-                            选择角色
-                          </option>
-                        )
-                      const state = access.heroState(id)
-                      return (
-                        <option key={id} value={id}>
-                          {heroLabel(id)}
-                          {state === 'locked' && '（未解锁）'}
-                          {state === 'unknown' && '（解锁待确认）'}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </label>
-                <label>
-                  配装模式
-                  <select
-                    value={mode}
-                    onChange={(event) => {
-                      setMode(event.target.value === 'deep' ? 'deep' : 'normal')
-                      setVesselScope('all')
-                      clearResult()
-                    }}
-                  >
-                    <option value="normal">普通模式</option>
-                    <option value="deep">深夜模式</option>
-                  </select>
-                </label>
-              </div>
+              <HeroPicker
+                heroIds={heroOptions}
+                heroState={access.heroState}
+                value={heroId}
+                onChange={(id) => {
+                  setHeroId(id)
+                  setVesselScope('all')
+                  clearResult()
+                }}
+                emptyLabel="选择角色"
+                allowEmptySelection
+              />
+              <label>
+                配装模式
+                <select
+                  value={mode}
+                  onChange={(event) => {
+                    setMode(event.target.value === 'deep' ? 'deep' : 'normal')
+                    setVesselScope('all')
+                    clearResult()
+                  }}
+                >
+                  <option value="normal">普通模式</option>
+                  <option value="deep">深夜模式</option>
+                </select>
+              </label>
               {locksApply ? (
                 <p className="notice">
                   手动配装已锁定 {locks.length} 个槽位，搜索限于{vesselLabel(build.vesselId)}。

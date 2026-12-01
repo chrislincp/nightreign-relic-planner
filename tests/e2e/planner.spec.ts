@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import chineseLabels from '../../data/effect-labels-1.03.5.zh-CN.json' with { type: 'json' }
 import englishLabels from '../../data/relic-effect-labels-1.03.5.json' with { type: 'json' }
 import { parseEffectLabelCatalog } from '../../src/domain/effect/catalog-schema'
@@ -19,6 +19,18 @@ import {
 const fixture = plannerSave()
 const DRAFT_NAME = '合成离线草稿'
 const TEMPLATE_NAME = '不含测试诅咒'
+const portraits = [
+  ['追踪者', 'wylder'],
+  ['守护者', 'guardian'],
+  ['铁之眼', 'ironeye'],
+  ['女爵', 'duchess'],
+  ['无赖', 'raider'],
+  ['复仇者', 'revenant'],
+  ['隐士', 'recluse'],
+  ['执行者', 'executor'],
+  ['学者', 'scholar'],
+  ['送葬者', 'undertaker'],
+]
 
 interface WorkerTestWindow extends Window {
   duplicateSolverWorker?: Worker
@@ -26,6 +38,34 @@ interface WorkerTestWindow extends Window {
 
 async function navigate(page: Page, name: string) {
   await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+}
+
+function heroRadio(page: Page, name: string | RegExp) {
+  return page
+    .getByRole('radiogroup', { name: '出击角色' })
+    .getByRole('radio', { name, exact: true })
+}
+
+function heroChoice(page: Page, name: string | RegExp) {
+  return page.locator('label').filter({ has: page.getByRole('radio', { name, exact: true }) })
+}
+
+async function expectPortrait(card: Locator, name: string, asset: Buffer) {
+  const image = card.locator('img')
+  await expect(image).toHaveAttribute('alt', '')
+  const { source, width, height } = await image.evaluate(async (element: HTMLImageElement) => {
+    await element.decode()
+    return {
+      source: element.currentSrc,
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }
+  })
+  expect(width, name).toBeGreaterThan(0)
+  expect(height, name).toBeGreaterThan(0)
+  expect(source.startsWith('data:image/webp;base64,'), name).toBe(true)
+  const imageBytes = Buffer.from(source.slice(source.indexOf(',') + 1), 'base64')
+  expect(imageBytes.equals(asset), name).toBe(true)
 }
 
 function watchRequests(context: BrowserContext) {
@@ -268,6 +308,112 @@ test('shows and searches tracked Chinese labels on the static build @production'
   assertStaticOnly(requests, page.url())
 })
 
+test('shows the matching local portrait for all ten heroes across the three pages offline', async ({
+  page,
+  context,
+}) => {
+  const requests = watchRequests(context)
+  const assets = new Map(
+    await Promise.all(
+      portraits.map(async ([name, file]) => {
+        const asset = new URL(`../../src/assets/heroes/${file}.webp`, import.meta.url)
+        return [name, await readFile(asset)] as const
+      }),
+    ),
+  )
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await context.setOffline(true)
+  const offlineStart = requests.length
+  await importFixture(page)
+
+  await navigate(page, '预设管理')
+  const tabs = page.getByRole('tablist', { name: '出击角色' })
+  await expect(tabs.getByRole('tab')).toHaveCount(portraits.length)
+  for (const [name, asset] of assets) {
+    await expectPortrait(tabs.getByRole('tab', { name, exact: true }), name, asset)
+  }
+
+  for (const section of ['手动配装', '智能配装']) {
+    await navigate(page, section)
+    const choices = page.getByRole('radiogroup', { name: '出击角色' })
+    await expect(choices.getByRole('radio')).toHaveCount(portraits.length)
+    for (const [name, asset] of assets) {
+      const accessibleName = new RegExp(`^${name}(?: 解锁待确认)?$`)
+      await expectPortrait(heroChoice(page, accessibleName), name, asset)
+    }
+    await expect(heroRadio(page, '女爵 解锁待确认')).toBeVisible()
+    await expect(heroRadio(page, '追踪者')).toBeChecked()
+  }
+
+  expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  assertStaticOnly(requests, page.url())
+})
+
+test('keeps the portrait choices usable by keyboard and preserves planner state when switching is canceled', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '手动配装')
+  const wylder = heroRadio(page, '追踪者')
+  const guardian = heroRadio(page, '守护者')
+  const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
+  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  await page.getByRole('listbox', { name: '遗物列表' }).getByRole('option').first().click()
+  await page.getByRole('button', { name: '放入选定槽位', exact: true }).click()
+  await expect(firstSlot).not.toContainText('空槽位')
+  await expect(wylder).toBeChecked()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  let canceledPrompt = ''
+  page.once('dialog', async (dialog) => {
+    canceledPrompt = dialog.message()
+    await dialog.dismiss()
+  })
+  await wylder.press('ArrowRight')
+  expect(canceledPrompt).toContain('切换角色或容器将清空当前已填的 1 个槽位')
+  await expect(wylder).toBeChecked()
+  await expect(wylder).toBeFocused()
+  await expect(guardian).not.toBeChecked()
+  await expect(vessel).toHaveValue('1000')
+  await expect(firstSlot).not.toContainText('空槽位')
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await heroChoice(page, '守护者').click()
+  await expect(guardian).toBeChecked()
+  await expect(vessel).toHaveValue('2000')
+  await expect(firstSlot).toContainText('空槽位')
+
+  await navigate(page, '智能配装')
+  await expect(guardian).toBeChecked()
+  await guardian.press('ArrowLeft')
+  await expect(wylder).toBeFocused()
+  await expect(wylder).toBeChecked()
+  await expect(heroChoice(page, '追踪者')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await navigate(page, '预设管理')
+  const tabs = page.getByRole('tablist', { name: '出击角色' })
+  const wylderTab = tabs.getByRole('tab', { name: '追踪者', exact: true })
+  const undertakerTab = tabs.getByRole('tab', { name: '送葬者', exact: true })
+  await expect(wylderTab).toHaveAttribute('aria-selected', 'true')
+  await wylderTab.press('End')
+  await expect(undertakerTab).toHaveAttribute('aria-selected', 'true')
+  await expect(undertakerTab).toBeFocused()
+  await expect(undertakerTab).toBeInViewport()
+  await expect(page.getByRole('tabpanel', { name: '送葬者', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await navigate(page, '手动配装')
+  await expect(guardian).toBeChecked()
+  await navigate(page, '智能配装')
+  await expect(wylder).toBeChecked()
+  await navigate(page, '预设管理')
+  await expect(undertakerTab).toHaveAttribute('aria-selected', 'true')
+})
+
 test('switches the presets, equipped loadouts and local drafts by hero', async ({ page }) => {
   await page.goto('/')
   await importFixture(page, plannerPresetsSave())
@@ -285,7 +431,6 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   const template = page.getByRole('button', { name: `删除模板 ${TEMPLATE_NAME}`, exact: true })
   const loadout = page.getByRole('button', { name: '查看装备', exact: true })
   const loadoutToggle = page.getByText('当前装备', { exact: true })
-  const heroSelect = page.getByRole('combobox', { name: '出击角色', exact: true })
   const nativeButton = (name: string) =>
     page
       .getByRole('article')
@@ -301,10 +446,10 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await loadoutToggle.click()
   await expect(loadout).toHaveCount(1)
   await loadout.click()
-  await expect(heroSelect).toHaveValue('1')
+  await expect(heroRadio(page, '追踪者')).toBeChecked()
   await navigate(page, '预设管理')
   await nativeButton(WYLDER_SECOND_PRESET_NAME).click()
-  await expect(heroSelect).toHaveValue('1')
+  await expect(heroRadio(page, '追踪者')).toBeChecked()
   await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('追踪者测试草稿')
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await navigate(page, '预设管理')
@@ -323,11 +468,11 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await loadoutToggle.click()
   await expect(loadout).toHaveCount(1)
   await loadout.click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
   await navigate(page, '预设管理')
   await expect(guardian).toHaveAttribute('aria-selected', 'true')
   await nativeButton(GUARDIAN_PRESET_NAME).click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
   await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('守护者测试草稿')
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await navigate(page, '预设管理')
@@ -343,7 +488,7 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await expect(guardianDraft).toBeVisible()
   await expect(wylderDraft).toBeHidden()
   await page.getByRole('button', { name: '载入草稿', exact: true }).click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
 
   await navigate(page, '预设管理')
   await tabs.getByRole('tab', { name: '铁之眼', exact: true }).click()
@@ -595,7 +740,7 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
   await vessel.selectOption('1006')
   await expect(vessel).toHaveValue('1006')
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
-  await page.getByRole('combobox', { name: '出击角色', exact: true }).selectOption('2')
+  await heroChoice(page, '守护者').click()
   await expect(vessel.getByRole('option')).toHaveText(['守护者 · 初始容器', '红色通用容器'])
   await page.getByText('已持有，解锁待确认（1）', { exact: true }).click()
   await expect(page.getByText('守护者 · 破旧容器', { exact: true })).toBeVisible()

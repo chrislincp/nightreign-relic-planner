@@ -15,3 +15,5 @@
 ER Save Manager 固定版本的 2026-07-22 许可将阅读、个人构建和向上游贡献与对外分发分开规定。本工程只参考公开行为。Data Tools 固定树未找到代码／数据／美术的分发许可。SoulsFormats 和 sl2-analyzer 仅用于交叉核对容器与明文头部的行为。[ER Save Manager 许可](https://github.com/Hapfel1/er-save-manager/blob/d149e280be8f0c4ff7498529aecef886b4d1c2a2/LICENSE)
 
 浏览器产物附带解析参考实现的两份 MIT 原始声明和实际打包的运行时依赖声明。开发工具 wabt 仅用于从项目 WAT 源码复现比较器。目标版本按 Steam 平台公告区分，2026-07-02 的 PC 版列出 App 1.03.3 和 Regulation 1.03.5，9 月更新针对 PlayStation。存档写入能力仍需本地版本样本证明。[Steam 公告](https://nightreign.eldenring.jp/article/260702_1.html) [PlayStation 公告](https://nightreign.eldenring.jp/article/260918_1.html)
+
+角色选择使用用户提供的十张角色插画，按原稿文件名与游戏角色对应，项目保存 192 × 192 的透明 WebP 缩略图。

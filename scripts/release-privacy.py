@@ -21,6 +21,22 @@ PEM_PAYLOAD = re.compile(
 )
 
 
+# Exact reviewed blobs. Updating an illustration requires reviewing its new image bytes.
+REVIEWED_BINARIES = {
+    b"src/domain/integrity/compare.wasm": "50b2710872fb76d0b7ea525556756cb839db9f7af714585655ba700dbbfd1add",
+    b"src/assets/heroes/duchess.webp": "e15fbfc305e40a69bf79645f24f73273ebb9b2ee4f7f2b1e34f63f147f04c7b8",
+    b"src/assets/heroes/executor.webp": "1b1f4406302f577d8fd8fb3b65ad978278cd816d4297e7b92eb6f66b7e1e2b26",
+    b"src/assets/heroes/guardian.webp": "3745faf6f9cc55c84fbb021ee460f371b04c4f3a60deb69f51e2d516792deb8e",
+    b"src/assets/heroes/ironeye.webp": "3bcfc0e07b536284958f1861840526ec89f53d1a9285573bb478d6e031e58c70",
+    b"src/assets/heroes/raider.webp": "d97f64b7bbaabc5a509213508145d4418889108992349b51afca0ae48a19b404",
+    b"src/assets/heroes/recluse.webp": "ca0ad13dca37995f76a37c46c820df7d7a75cb427069231b170b78bca1c954db",
+    b"src/assets/heroes/revenant.webp": "771d7c5b8b5140f279c0f8bdf506f8b65fb925ef1e488812bf68b4e3b86c0396",
+    b"src/assets/heroes/scholar.webp": "ad47288ae5bac6b1752732acb3873ac4dd2e44b5373751d55dfd69773e009c58",
+    b"src/assets/heroes/undertaker.webp": "20992b0d7f8ec7d07e37a64990c8ffd9d3c6561b883003cdc6aada78b64441c4",
+    b"src/assets/heroes/wylder.webp": "f56a5a90c7ccaa13b3b36e115b62dc9b2768c8a9b25627dc1b4cb9fae8242d21",
+}
+
+
 def risky_name(name):
     parts = name.lower().split(b"/")
     return (
@@ -68,10 +84,7 @@ def scan_tracked(repository):
             findings["private path pattern"] += 1
             continue
         data = git(repository, "cat-file", "blob", object_id.decode("ascii"))
-        # Only this reproducibly compiled, reviewed module is allowed in binary form.
-        if name == b"src/domain/integrity/compare.wasm" and sha256(data).hexdigest() == (
-            "50b2710872fb76d0b7ea525556756cb839db9f7af714585655ba700dbbfd1add"
-        ):
+        if name in REVIEWED_BINARIES and sha256(data).hexdigest() == REVIEWED_BINARIES[name]:
             continue
         issue = content_issue(data)
         if issue:

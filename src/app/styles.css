@@ -744,19 +744,97 @@ main {
   gap: 0.35rem;
   margin: 0.9rem 0;
 }
-.segmented button[aria-pressed='true'],
-.preset-hero-tabs button[aria-selected='true'] {
+.segmented button[aria-pressed='true'] {
   color: var(--accent);
   border-color: #827cb2;
   background: var(--selected);
 }
-.preset-hero-tabs {
-  flex-wrap: wrap;
-  gap: 0.45rem;
+.hero-picker {
+  padding: 0;
   margin: 0 0 1rem;
+  border: 0;
 }
-.preset-hero-tabs button {
-  min-height: 2.75rem;
+.hero-picker legend {
+  padding: 0;
+  margin-bottom: 0.45rem;
+  color: var(--muted);
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.65rem), 1fr));
+  gap: 0.4rem;
+}
+.preset-hero-tabs {
+  margin-bottom: 1rem;
+}
+.hero-option,
+button.hero-tab {
+  display: grid;
+  justify-content: stretch;
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.hero-grid .hero-option + .hero-option {
+  margin: 0;
+}
+.hero-option > input.hero-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.hero-card {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.12rem;
+  padding: 0.35rem 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #202a42, #192136);
+  text-align: center;
+}
+.hero-portrait {
+  width: 3.7rem;
+  max-width: 100%;
+  height: 3.7rem;
+  object-fit: contain;
+}
+.hero-name {
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.hero-state {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+.hero-option:hover .hero-radio:enabled + .hero-card,
+.hero-tab:hover:enabled .hero-card {
+  border-color: var(--control-edge);
+}
+.hero-option .hero-radio:checked + .hero-card,
+.hero-tab[aria-selected='true'] .hero-card {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #39365b, #292a46);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.hero-option .hero-radio:focus-visible + .hero-card,
+.hero-tab:focus-visible .hero-card {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hero-radio:disabled + .hero-card {
+  opacity: 0.6;
 }
 .preset-filters {
   margin-top: 1rem;
@@ -1073,7 +1151,8 @@ main {
 @media (forced-colors: active) {
   .rail nav button[aria-current],
   .segmented button[aria-pressed='true'],
-  .preset-hero-tabs button[aria-selected='true'],
+  .hero-radio:checked + .hero-card,
+  .hero-tab[aria-selected='true'] .hero-card,
   .relic-row[aria-selected='true'],
   .slot[data-selected='true'] {
     outline: 2px solid Highlight;

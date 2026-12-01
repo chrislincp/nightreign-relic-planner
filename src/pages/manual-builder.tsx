@@ -7,6 +7,7 @@ import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
+import { HeroPicker } from '@/features/heroes/hero-picker'
 import { EffectPicker } from '@/features/inventory/effect-picker'
 import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
 import { indexRelicNames } from '@/features/inventory/relic-names'
@@ -18,7 +19,7 @@ import {
 } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { Summary } from '@/features/manual-builder/summary'
-import { colors, heroLabel, relicLabel, vesselLabel } from '@/i18n/labels'
+import { colors, relicLabel, vesselLabel } from '@/i18n/labels'
 
 const slotGroups = [
   { kind: 'normal', label: '普通槽', start: 0 },
@@ -131,7 +132,7 @@ export function ManualBuilder({
       existing > 0 &&
       !window.confirm(`切换角色或容器将清空当前已填的 ${existing} 个槽位。是否继续？`)
     )
-      return
+      return false
     setTargetIndex(0)
     setCandidateId(undefined)
     setQuery('')
@@ -257,54 +258,32 @@ export function ManualBuilder({
       <div className="builder-grid">
         <section className="panel">
           <h2>角色与容器</h2>
-          <div className="form-pair">
-            <label>
-              出击角色
-              <select
-                value={build.heroId}
-                onChange={(event) => {
-                  const id = Number(event.target.value)
-                  setup(id, vesselOptions(slot, id, 0)[0] ?? 0)
-                }}
-              >
-                {[...heroes]
-                  .sort((a, b) => a - b)
-                  .map((id) => {
-                    const state = heroState(id)
-                    return (
-                      <option key={id} value={id} disabled={id === 0}>
-                        {id === 0 ? '无已确认角色' : heroLabel(id)}
-                        {id !== 0 &&
-                          (state === 'locked'
-                            ? '（未解锁）'
-                            : state === 'unknown'
-                              ? '（解锁待确认）'
-                              : '')}
-                      </option>
-                    )
-                  })}
-              </select>
-            </label>
-            <label>
-              配装容器
-              <select
-                value={currentVesselAvailable ? build.vesselId : ''}
-                disabled={vessels.length === 0}
-                onChange={(event) => setup(build.heroId, Number(event.target.value))}
-              >
-                {!currentVesselAvailable && (
-                  <option value="" disabled>
-                    {vessels.length ? '选择已确认容器' : '无已确认容器'}
-                  </option>
-                )}
-                {vessels.map((id) => (
-                  <option key={id} value={id}>
-                    {vesselLabel(id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <HeroPicker
+            heroIds={[...heroes].sort((a, b) => a - b)}
+            heroState={heroState}
+            value={build.heroId}
+            onChange={(id) => setup(id, vesselOptions(slot, id, 0)[0] ?? 0)}
+            emptyLabel="无已确认角色"
+          />
+          <label>
+            配装容器
+            <select
+              value={currentVesselAvailable ? build.vesselId : ''}
+              disabled={vessels.length === 0}
+              onChange={(event) => setup(build.heroId, Number(event.target.value))}
+            >
+              {!currentVesselAvailable && (
+                <option value="" disabled>
+                  {vessels.length ? '选择已确认容器' : '无已确认容器'}
+                </option>
+              )}
+              {vessels.map((id) => (
+                <option key={id} value={id}>
+                  {vesselLabel(id)}
+                </option>
+              ))}
+            </select>
+          </label>
           {!currentVesselAvailable && build.vesselId !== 0 && (
             <p className="notice">
               {historicalVessels.has(build.vesselId) ? '来自已有配装' : '当前配装容器'} ·{' '}
