@@ -17,6 +17,9 @@
 |PRE-DELETE / save_engine|01a231c6-5745|6.2 Astra xhigh|23 个合成专项验证末尾未选中记录能撤销新增。尚缺游戏实际删除对照，字段候选未注册。已回收。|
 |PRE-NATIVE-E2E / qa|01a231ce-700d|6.2 Sol high|2 个独立浏览器测试通过，分别下载普通与深夜新增副本，独立检查加密条目、非目标字节及断网重导入。已回收。|
 |PRE-SIGN / security_reviewer|01a231b5-2bf4|6.2 Astra xhigh|复核编译进应用的结构识别、新增事务和下载链路，并独立评估改名、删除的适用范围。|
+|PRE-FIX / save_engine|01a231b0-76c5|6.2 Astra xhigh|修复另一角色的歧义供具作为深夜解锁依据，统一校验角色头保留字节。合成全量 212 项通过，已回收。|
+|PRE-RESIGN / security_reviewer|01a231b5-2bf4|6.2 Astra xhigh|复核双槽隔离和十位角色的 20 项保留字节对照。同意 c455854 的单条新增供正式站离线验收。已回收。|
+|PRE-DELTA / save_engine|01a231b0-76c5 → 01a231c6-5745|6.2 Astra xhigh|创建只读改名和删除对照入口后，原所有者转修新增门禁。通过 resume_agent 交由删除候选所有者接续。字段差分、模糊身份、原始引用重分配及脱敏输出的合成验证完成，已回收。|
 
 主线程以具名 spawn_agent 调度，最多四个子任务同时执行。首次正式调用已将项目角色 TOML 与子线程 session_meta.agent_role、agent_path 和 turn_context.model、effort 交叉核对，父线程记录为 gpt-6.2-astra / high。下表模型和档位均为请求及匹配的客户端记录，Provider 实际执行模型及推理强度没有独立回执。返回路径用于关联交接，私有对话记录保留在本机。已结束任务由运行时自动释放槽位，通过 list_agents 核对；本会话未提供独立 close_agent 工具。
 

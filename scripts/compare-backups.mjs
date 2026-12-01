@@ -5,6 +5,7 @@ import { createDecipheriv, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { withLocalBackupFiles } from './local-backup-files.mjs'
+import { classifyPresetSequence } from './preset-delta.mjs'
 
 const FORMAT_KEY = Buffer.from('18f6326605bd178a5524523ac0a0c609', 'hex')
 const LOADOUT_MARKER = Buffer.from('c2000300002c000003000a000400460064000000', 'hex')
@@ -211,16 +212,20 @@ export function compareBackups(a, b) {
   return { checkedEntries: before.length, envelopeChangedBytes, changedEntries }
 }
 
+function occupiedSlot(entries, slotIndex) {
+  const profile = entries[10].content
+  const marker = profile.indexOf(Buffer.from([39, 0, 0, 70, 65, 67, 69]))
+  if (marker < 65) return false
+  const flags = profile.subarray(marker - 61, marker - 51)
+  return flags.every((flag) => flag <= 1) && flags[slotIndex] === 1
+}
+
 // Compare two explicitly labelled backups locally. Equality alone cannot assign an App version.
 function versionClasses(a, b, slotIndex) {
   const before = decode(a)
   const after = decode(b)
   function slotWord(entries) {
-    const profile = entries[10].content
-    const marker = profile.indexOf(Buffer.from([39, 0, 0, 70, 65, 67, 69]))
-    if (marker < 65) return null
-    const flags = profile.subarray(marker - 61, marker - 51)
-    if (!flags.every((flag) => flag <= 1) || flags[slotIndex] !== 1) return null
+    if (!occupiedSlot(entries, slotIndex)) return null
     const slot = entries[slotIndex].content
     return slot.length >= 8 ? slot.readUInt32LE(4) : null
   }
@@ -256,18 +261,54 @@ async function readBackup(filename) {
   }
 }
 
+// All three inputs are decrypted with the local OpenSSL reader. The delta
+// reporter receives the normalized entries and emits only enumerated classes.
+export function comparePresetSequence(files, slotIndex) {
+  check(
+    files.length === 3 && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < 10,
+    '无效的核对请求。',
+  )
+  return classifyPresetSequence(
+    files.map((raw) => {
+      const entries = decode(raw)
+      const content = entries[slotIndex].content
+      const supported =
+        raw[9] === 0 &&
+        raw.readBigUInt64LE(16) === 64n &&
+        raw.readBigUInt64LE(32) === 32n &&
+        ((raw[10] === 0 && raw[49] === 4) || (raw[10] === 1 && raw[49] === 32)) &&
+        entries.every((_, i) => raw.readUInt32LE(64 + i * 32 + 12) === 0)
+      return {
+        raw,
+        entries,
+        content,
+        table: supported && occupiedSlot(entries, slotIndex) ? presetTable(content) : null,
+      }
+    }),
+    slotIndex,
+  )
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   try {
     const args = process.argv.slice(2)
     const versions = args[0] === '--version-classes'
+    const delta = args[0] === '--preset-delta'
     check(
-      versions ? args.length === 4 && /^(?:[1-9]|10)$/.test(args[1]) : args.length === 2,
-      '用法：node scripts/compare-backups.mjs [--version-classes 槽号1至10] <第一份备份> <第二份备份>',
+      versions || delta
+        ? args.length === (delta ? 5 : 4) && /^(?:[1-9]|10)$/.test(args[1])
+        : args.length === 2 && !args[0].startsWith('--'),
+      '参数无效。单改名单删除核对用 --preset-delta 槽号 E F G。',
     )
-    const files = versions ? args.slice(2) : args
-    const report = await withLocalBackupFiles(files, async ([first, second]) => {
-      const left = await readBackup(first)
-      const right = await readBackup(second)
+    const files = versions || delta ? args.slice(2) : args
+    const report = await withLocalBackupFiles(files, async (locked) => {
+      if (delta) {
+        const buffers = []
+        for (const path of locked) buffers.push(await readBackup(path))
+        return comparePresetSequence(buffers, Number(args[1]) - 1)
+      }
+      const left = await readBackup(locked[0])
+      const right = await readBackup(locked[1])
       return versions
         ? versionClasses(left, right, Number(args[1]) - 1)
         : compareBackups(left, right)
