@@ -65,13 +65,6 @@ export function ManualBuilder({
   )
   const { heroState } = useMemo(() => planningAccess(slot), [slot])
   const loadouts = observedLoadouts(slot)
-  const heroes = new Set([
-    ...Array.from({ length: 10 }, (_, index) => index + 1).filter(
-      (id) => heroState(id) === 'unlocked',
-    ),
-    ...loadouts.map((loadout) => loadout.heroId),
-    build.heroId,
-  ])
   const vessels = useMemo(
     () => vesselOptions(slot, build.heroId, build.vesselId),
     [slot, build.heroId, build.vesselId],
@@ -249,11 +242,9 @@ export function ManualBuilder({
         <section className="panel">
           <h2>角色与容器</h2>
           <HeroPicker
-            heroIds={[...heroes].sort((a, b) => a - b)}
             heroState={heroState}
             value={build.heroId}
             onChange={(id) => setup(id, vesselOptions(slot, id, 0)[0] ?? 0)}
-            emptyLabel="无已确认角色"
           />
           <label>
             配装容器

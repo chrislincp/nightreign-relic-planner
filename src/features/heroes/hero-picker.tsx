@@ -1,24 +1,15 @@
 import { useId, useRef } from 'react'
 import type { UnlockState } from '@/domain/vessel/types'
+import { heroIds } from '@/i18n/labels'
 import { HeroCard } from './hero-card'
 
 interface HeroPickerProps {
-  heroIds: readonly number[]
   heroState: (heroId: number) => UnlockState
   value: number
   onChange: (heroId: number) => void | false
-  emptyLabel: string
-  allowEmptySelection?: boolean
 }
 
-export function HeroPicker({
-  heroIds,
-  heroState,
-  value,
-  onChange,
-  emptyLabel,
-  allowEmptySelection = false,
-}: HeroPickerProps) {
+export function HeroPicker({ heroState, value, onChange }: HeroPickerProps) {
   const name = useId()
   const legendId = `${name}-legend`
   const selected = useRef<HTMLInputElement>(null)
@@ -36,16 +27,11 @@ export function HeroPicker({
               value={id}
               ref={value === id ? selected : undefined}
               checked={value === id}
-              disabled={id === 0 && !allowEmptySelection}
               onChange={() => {
                 if (onChange(id) === false) selected.current?.focus()
               }}
             />
-            <HeroCard
-              heroId={id}
-              name={id === 0 ? emptyLabel : undefined}
-              state={id === 0 ? undefined : heroState(id)}
-            />
+            <HeroCard heroId={id} state={heroState(id)} />
           </label>
         ))}
       </div>

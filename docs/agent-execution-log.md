@@ -139,3 +139,11 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | Worker 求解及基准 | /root/coverage_implementation | solver_worker · gpt-6.2-sol / high | 合成的 1000、2000、5000 件遗物各 30 次均精确返回 Top 20。 |
 | 配置与结果交互 | /root/configuration_results | frontend · gpt-6.2-sol / high | 两浏览器验证 390px 下的快捷跳转、输入焦点、单件命中及超时设置。 |
 | 独立验收与默认模式复验 | /root/coverage_checks | qa · gpt-6.2-sol / high | 穷举 oracle 7 项通过，Chromium、WebKit 各 20 项端到端通过。普通模式切换深夜六槽后保留任选目标，另在两浏览器定向复验。 |
+
+## 未出战角色选择
+
+| 基线与任务 | 具名工具及 Agent ID | 请求模型 / 客户端记录 | 结果与回收 |
+| --- | --- | --- | --- |
+| `c2bfb8e`，完整名册回归 | spawn_agent /root/unplayed_roster_qa | qa · gpt-6.2-sol / high，一致 | 已结束。旧版在缺少装备及预设记录的合成样本上只显示六位角色，修复后 Chromium 与 WebKit 均验证十人名册及学者切换。 |
+
+已核对子线程 session_meta 与 turn_context，Provider 后端未独立验证。

@@ -4,7 +4,6 @@ import { heroPortrait } from './portraits'
 
 interface HeroCardProps {
   heroId: number
-  name?: string
   state?: UnlockState
 }
 
@@ -13,7 +12,7 @@ const stateLabels = {
   unknown: '解锁待确认',
 }
 
-export function HeroCard({ heroId, name = heroLabel(heroId), state }: HeroCardProps) {
+export function HeroCard({ heroId, state }: HeroCardProps) {
   const portrait = heroPortrait(heroId)
   return (
     <span className="hero-card">
@@ -22,7 +21,7 @@ export function HeroCard({ heroId, name = heroLabel(heroId), state }: HeroCardPr
       ) : (
         <span className="hero-portrait" aria-hidden="true" />
       )}
-      <span className="hero-name">{name}</span>
+      <span className="hero-name">{heroLabel(heroId)}</span>
       {state && state !== 'unlocked' && <span className="hero-state">{stateLabels[state]}</span>}
     </span>
   )

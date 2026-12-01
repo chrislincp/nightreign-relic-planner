@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import type { SaveSlot, ActiveLoadout } from '@/domain/save'
 import { HeroCard } from '@/features/heroes/hero-card'
-import { heroes, vesselLabel } from '@/i18n/labels'
+import { heroIds as rosterIds, vesselLabel } from '@/i18n/labels'
 import type { Draft, FilterTemplate } from '@/storage/preferences'
 
 interface HeroPresetsProps {
@@ -33,7 +33,7 @@ function HeroPresets({
     slot?.activeLoadouts?.filter((record) => record.orderedSlotAssignments.some(Boolean)) ?? []
   const heroIds = [
     ...new Set([
-      ...heroes.map((_, index) => index + 1),
+      ...rosterIds,
       ...presets.map((preset) => preset.heroId),
       ...active.map((record) => record.heroId),
       ...drafts.map((draft) => draft.heroId),

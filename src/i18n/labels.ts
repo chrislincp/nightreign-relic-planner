@@ -29,6 +29,7 @@ export const heroes = [
   '学者',
   '送葬者',
 ]
+export const heroIds: readonly number[] = heroes.map((_, index) => index + 1)
 export const heroLabel = (id: number) => heroes[id - 1] ?? `角色 #${id}`
 export const vesselLabel = (id: number) =>
   gameRules.vessels.get(id)?.localizations?.['zh-CN'] ?? `容器 #${id}`

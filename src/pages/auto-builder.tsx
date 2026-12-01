@@ -19,7 +19,7 @@ import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
 import { HeroPicker } from '@/features/heroes/hero-picker'
-import { observedLoadouts, planningAccess } from '@/features/manual-builder/access'
+import { planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { vesselLabel } from '@/i18n/labels'
 import '@/features/auto-builder/page.css'
@@ -111,18 +111,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const manualVesselId = sameHero ? build.vesselId : 0
   const scope = locksApply ? String(build.vesselId) : vesselScope
   const hiddenDeepFilled = mode === 'normal' && build.orderedSlotAssignments.slice(3).some(Boolean)
-  const heroOptions = useMemo(() => {
-    const catalogHeroes = new Set(
-      [...gameRules.vessels.values()].flatMap((vessel) => vessel.heroEligibility),
-    )
-    const heroes = [
-      ...[...catalogHeroes].filter((id) => access.heroState(id) === 'unlocked'),
-      ...(slot.unlockedHeroes ?? []),
-      ...observedLoadouts(slot).map((loadout) => loadout.heroId),
-      build.heroId,
-    ]
-    return [...new Set(heroes)].sort((a, b) => a - b)
-  }, [access, build.heroId, slot])
   const allVessels = useMemo(
     () =>
       vesselOptions(slot, heroId, manualVesselId).flatMap((id) => {
@@ -464,7 +452,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           <form id={formId} onSubmit={start}>
             <fieldset className="solver-form" disabled={running}>
               <HeroPicker
-                heroIds={heroOptions}
                 heroState={access.heroState}
                 value={heroId}
                 onChange={(id) => {
@@ -472,8 +459,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   setVesselScope('all')
                   clearResult()
                 }}
-                emptyLabel="选择角色"
-                allowEmptySelection
               />
               {locksApply ? (
                 <p className="notice">

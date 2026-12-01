@@ -361,7 +361,8 @@ test('shows the matching local portrait for all ten heroes across the three page
   await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
   await context.setOffline(true)
   const offlineStart = requests.length
-  await importFixture(page)
+  // Only Wylder and Guardian have equipped relics or a preset in this fixture.
+  await importFixture(page, plannerPresetsSave())
 
   await navigate(page, '预设管理')
   const tabs = page.getByRole('tablist', { name: '出击角色' })
@@ -369,6 +370,11 @@ test('shows the matching local portrait for all ten heroes across the three page
   for (const [name, asset] of assets) {
     await expectPortrait(tabs.getByRole('tab', { name, exact: true }), name, asset)
   }
+
+  await tabs.getByRole('tab', { name: '学者', exact: true }).click()
+  const scholarPresets = page.getByRole('tabpanel', { name: '学者', exact: true })
+  await expect(scholarPresets).toContainText('此角色在当前存档槽没有预设。')
+  await expect(scholarPresets.getByText('当前装备', { exact: true })).toHaveCount(0)
 
   for (const section of ['手动配装', '智能配装']) {
     await navigate(page, section)
@@ -379,6 +385,20 @@ test('shows the matching local portrait for all ten heroes across the three page
       await expectPortrait(heroChoice(page, accessibleName), name, asset)
     }
     await expect(heroRadio(page, '女爵 解锁待确认')).toBeVisible()
+    await expect(heroRadio(page, '追踪者')).toBeChecked()
+    const scholar = '学者 解锁待确认'
+    await expect(heroRadio(page, scholar)).toBeEnabled()
+    await heroChoice(page, scholar).click()
+    await expect(heroRadio(page, scholar)).toBeChecked()
+    if (section === '手动配装') {
+      const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+      await expect(vessel).toBeDisabled()
+      await expect(vessel).toHaveValue('')
+    } else {
+      await expect(page.getByRole('button', { name: '生成方案', exact: true })).toBeDisabled()
+      await expect(page.getByText('所选角色尚未确认解锁。', { exact: true })).toBeVisible()
+    }
+    await heroChoice(page, '追踪者').click()
     await expect(heroRadio(page, '追踪者')).toBeChecked()
   }
 
