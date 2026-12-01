@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Build } from '@/domain/build/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Build, PresetPatch } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
-import type { ActiveLoadout } from '@/domain/save'
+import type { ActiveLoadout, NativePreset } from '@/domain/save'
+import { editPresetList, presetChanges } from '@/features/presets/session-edits'
 import { initialPlanner, type Planner } from '@/features/manual-builder/planner'
 import { downloadFile } from '@/features/presets/download-file'
 import { AutoBuilder } from '@/pages/auto-builder'
@@ -33,6 +34,7 @@ const currentPage = () => navigation.find((item) => item.path === location.pathn
 export function App() {
   const [path, updatePath] = useState(currentPage)
   const [session, setSession] = useState<SaveSession>()
+  const [presetEdits, setPresetEdits] = useState<ReadonlyMap<string, NativePreset[]>>(new Map())
   const [slotId, setSlotId] = useState('')
   const [planner, setPlanner] = useState<Planner>()
   const [dirty, setDirty] = useState(false)
@@ -44,6 +46,18 @@ export function App() {
   const main = useRef<HTMLElement>(null)
   const initial = useRef(true)
   const slot = session?.document.slots.find((record) => record.slotId === slotId)
+  const editedSlot =
+    slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
+  const patches = useMemo(
+    () => (session ? presetChanges(session.document, presetEdits) : []),
+    [session, presetEdits],
+  )
+  useEffect(() => {
+    if (!patches.length) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [patches.length])
   useEffect(() => {
     const onPopState = () => updatePath(currentPage())
     window.addEventListener('popstate', onPopState)
@@ -78,13 +92,23 @@ export function App() {
     setNotice('')
   }
   function openSession(next: SaveSession) {
-    if (!acceptChanges('重新导入会清除未保存的配装。是否替换当前会话？')) return false
+    if (
+      (dirty || patches.length) &&
+      !window.confirm('重新导入会清除本次会话的配装和预设变更。是否继续？')
+    )
+      return false
+    setPresetEdits(new Map())
     setSession(next)
     switchSlot(next.document.slots[0]?.slotId ?? '', next)
     return true
   }
   function closeSession() {
-    if (!acceptChanges('关闭存档会清除未保存的配装。是否继续？')) return
+    if (
+      (dirty || patches.length) &&
+      !window.confirm('关闭存档会清除本次会话的配装和预设变更。是否继续？')
+    )
+      return
+    setPresetEdits(new Map())
     setSession(undefined)
     setWorkbenchKey((key) => key + 1)
     switchSlot('')
@@ -99,6 +123,31 @@ export function App() {
       setNotice('浏览器存储不可用或空间不足。本次更改未保存。')
       return false
     }
+  }
+  function editPreset(patch: PresetPatch) {
+    if (!editedSlot || !session) return
+    try {
+      const rows = editPresetList(session.document, editedSlot, patch)
+      setPresetEdits(new Map(presetEdits).set(slotId, rows))
+      setNotice('预设列表已更新。')
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '无法更新预设。')
+    }
+  }
+  function editExisting(recordIndex: number, name?: string) {
+    const expected = editedSlot?.presets?.find((row) => row.recordIndex === recordIndex)
+    if (!expected || !session) return
+    const target = {
+      recordIndex,
+      expected,
+      slotId,
+      sourceSaveFingerprint: session.document.sourceHash,
+    }
+    editPreset(
+      name === undefined
+        ? { ...target, action: 'delete', confirmed: true }
+        : { ...target, action: 'rename', name },
+    )
   }
   function saveFilter(name: string, filter: InventoryFilter) {
     const template: FilterTemplate = { id: crypto.randomUUID(), name, filter }
@@ -333,7 +382,19 @@ export function App() {
           )}
           <div hidden={path !== '/presets'}>
             <Presets
-              slot={slot}
+              slot={editedSlot}
+              build={planner?.build}
+              onAddPreset={(name) => {
+                if (planner && session)
+                  editPreset({
+                    action: 'add',
+                    name,
+                    build: planner.build,
+                    sourceSaveFingerprint: session.document.sourceHash,
+                  })
+              }}
+              onRenamePreset={editExisting}
+              onDeletePreset={(index) => editExisting(index)}
               fingerprint={session?.document.sourceHash}
               drafts={preferences.drafts}
               filters={preferences.filters}
@@ -359,7 +420,7 @@ export function App() {
           </div>
           {session && (
             <div hidden={path !== '/export'} key={contextKey}>
-              <ExportSave session={session} active={path === '/export'} />
+              <ExportSave session={session} active={path === '/export'} patches={patches} />
             </div>
           )}
           <footer className="build-footer">

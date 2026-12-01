@@ -2,6 +2,7 @@ import { withFileDeadline, readLocalFile } from '../../../services/file-operatio
 import SaveWorker from '../../../workers/save.worker?worker&inline'
 import { loadComparatorModule } from '../../integrity/first-difference'
 import { MAX_SAVE_BYTES } from '../container'
+import type { TransactionRequest } from './plan'
 
 /** Re-read an immutable File and compare its content with the imported session.
  * The caller owns the download gesture and may cancel on navigation/reimport. */
@@ -10,6 +11,15 @@ export async function exportVerifiedCopy(
   sourceHash: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
+  return exportVerifiedTransaction(file, { sourceHash, patches: [] }, signal)
+}
+
+export async function exportVerifiedTransaction(
+  file: File,
+  request: TransactionRequest,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const transaction = structuredClone(request)
   if (file.size <= 0 || file.size > MAX_SAVE_BYTES) throw new Error('存档副本大小无效。')
   return withFileDeadline(signal, 60_000, '导出校验超时。', async (activeSignal) => {
     const comparatorModule = await loadComparatorModule()
@@ -37,13 +47,13 @@ export async function exportVerifiedCopy(
         if (data?.requestId !== requestId) return
         if (data.type === 'error') return fail(new Error(data.message))
         if (
-          data.type !== 'export-unchanged' ||
-          data.sourceHash !== sourceHash ||
-          data.changes !== 0 ||
+          data.type !== (transaction.patches.length ? 'export-modified' : 'export-unchanged') ||
+          data.sourceHash !== transaction.sourceHash ||
+          data.changes !== transaction.patches.length ||
           !(data.bytes instanceof ArrayBuffer) ||
           data.bytes.byteLength !== file.size
         )
-          return fail(new Error('原样导出校验失败。'))
+          return fail(new Error('导出结果与请求的变更不一致。'))
         finish()
         resolve(new Blob([data.bytes], { type: 'application/octet-stream' }))
       }
@@ -54,7 +64,7 @@ export async function exportVerifiedCopy(
             requestId,
             bytes,
             comparatorModule,
-            transaction: { sourceHash, patches: [] },
+            transaction,
           },
           [bytes],
         )

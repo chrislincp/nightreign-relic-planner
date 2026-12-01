@@ -1,16 +1,35 @@
-import { useId, useState, type KeyboardEvent } from 'react'
-import type { SaveSlot, ActiveLoadout } from '@/domain/save'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import type { Build } from '@/domain/build/types'
+import type { SaveSlot, ActiveLoadout, NativePreset } from '@/domain/save'
+import {
+  PRESET_LIMIT,
+  PRESET_NAME_HINT,
+  PRESET_NAME_LIMIT,
+  presetNameError,
+} from '@/domain/save/preset-limits'
 import { HeroCard } from '@/features/heroes/hero-card'
-import { heroIds as rosterIds, vesselLabel } from '@/i18n/labels'
+import { heroIds as rosterIds, heroLabel, vesselLabel } from '@/i18n/labels'
 import type { Draft, FilterTemplate } from '@/storage/preferences'
 
 interface HeroPresetsProps {
   slot?: SaveSlot
   fingerprint?: string
+  build?: Build
   drafts: Draft[]
   onLoadDraft: (draft: Draft) => void
   onLoadNative: (loadout: ActiveLoadout, name?: string) => void
   onDeleteDraft: (id: string) => void
+  onAddPreset: (name: string) => void
+  onRenamePreset: (recordIndex: number, name: string) => void
+  onDeletePreset: (recordIndex: number) => void
 }
 
 interface PresetsProps extends HeroPresetsProps {
@@ -19,13 +38,196 @@ interface PresetsProps extends HeroPresetsProps {
   onClear: () => void
 }
 
+interface PresetNameFormProps {
+  initialName?: string
+  onSubmit: (name: string) => void
+  onCancel?: () => void
+}
+
+function PresetNameForm({ initialName = '', onSubmit, onCancel }: PresetNameFormProps) {
+  const id = useId()
+  const [name, setName] = useState(initialName)
+  const [invalidPaste, setInvalidPaste] = useState(false)
+  const error = invalidPaste ? '预设名称须为单行文本，请重新粘贴或编辑。' : presetNameError(name)
+  const showError = !!error && (invalidPaste || name.length > 0)
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (invalidPaste || presetNameError(name)) return
+    onSubmit(name)
+    setName('')
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <label>
+        {onCancel ? '预设名称' : '原生预设名称'}
+        <input
+          autoComplete="off"
+          spellCheck={false}
+          value={name}
+          aria-describedby={`${id}-hint ${id}-length`}
+          aria-invalid={showError || undefined}
+          onChange={(event) => {
+            setName(event.currentTarget.value)
+            setInvalidPaste(false)
+          }}
+          onPaste={(event) => {
+            if (/[\r\n]/.test(event.clipboardData.getData('text'))) {
+              event.preventDefault()
+              setInvalidPaste(true)
+            } else {
+              setInvalidPaste(false)
+            }
+          }}
+        />
+      </label>
+      <div id={`${id}-hint`} className="muted" role={showError ? 'alert' : undefined}>
+        {showError ? error : PRESET_NAME_HINT}
+      </div>
+      <div id={`${id}-length`} className="muted">
+        名称长度 {name.length}/{PRESET_NAME_LIMIT}
+      </div>
+      <div className="actions">
+        <button type="submit" className="primary" disabled={!!error}>
+          {onCancel ? '保存' : '新增原生预设'}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            取消
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+function PresetDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: (close: () => void) => ReactNode
+}) {
+  const heading = useId()
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      className="panel"
+      aria-labelledby={heading}
+      onClose={onClose}
+      style={{ width: 'min(32rem, calc(100% - 2rem))', color: 'var(--text)' }}
+    >
+      <h3 id={heading}>{title}</h3>
+      {children(() => dialog.current?.close())}
+    </dialog>
+  )
+}
+
+function PresetRecord({
+  preset,
+  onLoadNative,
+  onRenamePreset,
+  onDeletePreset,
+}: Pick<HeroPresetsProps, 'onLoadNative' | 'onRenamePreset' | 'onDeletePreset'> & {
+  preset: NativePreset
+}) {
+  const [action, setAction] = useState<'rename' | 'delete'>()
+  const details = useId()
+  const name = preset.name || '未命名预设'
+  const title = `${name}（记录 #${preset.recordIndex}）`
+
+  return (
+    <article className="record" aria-labelledby={details}>
+      <div id={details}>
+        <strong>{name}</strong>
+        <p>
+          {vesselLabel(preset.vesselId)} · 已填{' '}
+          {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
+        </p>
+      </div>
+      <div className="actions">
+        <button type="button" onClick={() => onLoadNative(preset, preset.name)}>
+          载入配装
+        </button>
+        <button
+          type="button"
+          aria-describedby={details}
+          aria-haspopup="dialog"
+          onClick={() => setAction('rename')}
+        >
+          编辑名称
+        </button>
+        <button
+          type="button"
+          aria-describedby={details}
+          aria-haspopup="dialog"
+          onClick={() => setAction('delete')}
+        >
+          删除
+        </button>
+      </div>
+      {action === 'rename' && (
+        <PresetDialog title={`编辑「${title}」的名称`} onClose={() => setAction(undefined)}>
+          {(close) => (
+            <PresetNameForm
+              initialName={preset.name}
+              onSubmit={(name) => {
+                onRenamePreset(preset.recordIndex, name)
+                close()
+              }}
+              onCancel={close}
+            />
+          )}
+        </PresetDialog>
+      )}
+      {action === 'delete' && (
+        <PresetDialog title={`删除「${title}」？`} onClose={() => setAction(undefined)}>
+          {(close) => (
+            <>
+              <p>此操作仅从本次会话移除此预设。</p>
+              <div className="actions">
+                <button type="button" onClick={close}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    close()
+                    onDeletePreset(preset.recordIndex)
+                  }}
+                >
+                  确认删除
+                </button>
+              </div>
+            </>
+          )}
+        </PresetDialog>
+      )}
+    </article>
+  )
+}
+
 function HeroPresets({
   slot,
   fingerprint,
+  build,
   drafts,
   onLoadDraft,
   onLoadNative,
   onDeleteDraft,
+  onAddPreset,
+  onRenamePreset,
+  onDeletePreset,
 }: HeroPresetsProps) {
   const id = useId()
   const presets = slot?.presets ?? []
@@ -54,6 +256,16 @@ function HeroPresets({
     .sort((a, b) => a.vesselId - b.vesselId || a.recordIndex - b.recordIndex)
   const heroActive = active.filter((record) => record.heroId === heroId)
   const heroDrafts = drafts.filter((draft) => draft.heroId === heroId)
+  const currentBuild =
+    build &&
+    build.slotId === slot?.slotId &&
+    build.sourceSaveFingerprint === fingerprint &&
+    build.heroId !== 0 &&
+    build.vesselId !== 0
+      ? build
+      : undefined
+  const canAddPreset =
+    !!currentBuild && Array.isArray(slot?.presets) && presets.length < PRESET_LIMIT
 
   function tabId(heroId: number) {
     return `${id}-tab-${heroId}`
@@ -121,7 +333,38 @@ function HeroPresets({
           {id === heroId && (
             <>
               <section className="panel">
-                <h2>游戏原生预设</h2>
+                <div className="section-heading">
+                  <h2>游戏原生预设</h2>
+                  {Array.isArray(slot?.presets) && (
+                    <span>
+                      此存档槽全部角色 {presets.length}/{PRESET_LIMIT}
+                    </span>
+                  )}
+                </div>
+                <p className="muted">修改仅在本次会话中生效。原样导出不包含这些修改。</p>
+                {Array.isArray(slot?.presets) && (
+                  <div className="effect-section">
+                    {canAddPreset ? (
+                      <>
+                        <p className="muted">
+                          将当前配装新增为原生预设 · {heroLabel(currentBuild.heroId)} ·{' '}
+                          {vesselLabel(currentBuild.vesselId)}
+                        </p>
+                        <PresetNameForm
+                          onSubmit={(name) => {
+                            if (canAddPreset) onAddPreset(name)
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <p className="muted">
+                        {presets.length >= PRESET_LIMIT
+                          ? '此存档槽的预设已达上限。删除一条预设后可以新增。'
+                          : '请先在手动配装中选择角色和容器，或应用智能配装结果。'}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {!slot ? (
                   <p className="empty">导入存档后显示原生预设。</p>
                 ) : slot.presets === null ? (
@@ -132,16 +375,16 @@ function HeroPresets({
                   <p className="empty">此角色在当前存档槽没有预设。</p>
                 ) : (
                   heroPresets.map((preset) => (
-                    <article key={preset.recordIndex} className="record">
-                      <div>
-                        <strong>{preset.name || '未命名预设'}</strong>
-                        <p>
-                          {vesselLabel(preset.vesselId)} · 已填{' '}
-                          {preset.orderedSlotAssignments.filter(Boolean).length} 槽
-                        </p>
-                      </div>
-                      <button onClick={() => onLoadNative(preset, preset.name)}>载入配装</button>
-                    </article>
+                    <PresetRecord
+                      key={preset.recordIndex}
+                      preset={preset}
+                      onLoadNative={onLoadNative}
+                      onRenamePreset={onRenamePreset}
+                      onDeletePreset={(recordIndex) => {
+                        onDeletePreset(recordIndex)
+                        document.getElementById(panelId(id))?.focus({ preventScroll: true })
+                      }}
+                    />
                   ))
                 )}
                 {!!heroActive.length && (
@@ -155,9 +398,6 @@ function HeroPresets({
                     ))}
                   </details>
                 )}
-                <p className="muted">
-                  原生预设目前只读。修改功能将在格式、名称、容量与独立校验得到验证后开放。
-                </p>
               </section>
               <section className="panel">
                 <h2>网站草稿</h2>
@@ -207,7 +447,7 @@ export function Presets({ filters, onDeleteFilter, onClear, ...heroPresets }: Pr
       <header className="page-header">
         <p className="eyebrow">配装管理</p>
         <h1>预设管理</h1>
-        <p>查看游戏配装、载入本地编辑器，并管理已保存的草稿。</p>
+        <p>管理本次会话的原生预设，并查看游戏配装和网站草稿。</p>
       </header>
       <HeroPresets key={`${fingerprint ?? ''}/${slot?.slotId ?? ''}`} {...heroPresets} />
       <section className="panel preset-filters">
