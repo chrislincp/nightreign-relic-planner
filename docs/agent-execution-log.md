@@ -46,3 +46,13 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |WIN-Q3 / qa|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22cfe-2cc3-78c1-87f4-53b17d54f07f|新具名客户端角色与 turn_context 匹配。|完成并回收。47 项专项测试及 7 项补测通过，主线程已补充 v2 报告与退出码说明。|
 |WIN-D2 / devops|gpt-6.2-sol / high|spawn_agent、close_agent，ID 01a22d01-76a1-7ef3-a4af-ac3d37572a9a|客户端角色、注入职责和 turn_context 模型档位匹配。|完成、已回收。持有本机输入与父目录句柄，绑定盘符和卷设备。Windows PowerShell 5.1 固定命令启动，经合成正负例、异常释放和 115 项全量测试验证。|
 |WIN-SR3 / security_reviewer|gpt-6.2-astra / xhigh|send_input、close_agent，沿用 WIN-SR1 ID|具名客户端记录与首选模型档位匹配，服务端未独立验证。|完成、已回收。复核至 cb4cb12，确认 SR2 三项残项关闭，通过固定本机备份的非生产只读复核。另发现 Windows CI 启动时间波动，由主线程在 1740781 修复测试时限。|
+
+## 遗物词条释义与预设角色标签修复
+
+基线为 `834f5dd`。三项任务均由 `spawn_agent` 的具名角色执行。客户端子线程的角色、路径与 turn_context 模型和档位已经核对，Provider 后端未独立验证。
+
+|任务|角色及请求模型 / 档位|Agent ID|结果|
+|---|---|---|---|
+|FIX-D1|game_data · gpt-6.2-sol / high|/root/effect_text|已返回终态。核对两个固定版本的三张参数表、可达 ID、版本化中英文释义及未知 ID 回退，验证读取规则与显示独立。|
+|FIX-F1|frontend · gpt-6.2-sol / high|/root/presets_by_hero|已返回终态。实现角色标签、草稿及当前装备的筛选，验证键盘、窄屏与存档切换。|
+|FIX-Q1|qa · gpt-6.2-sol / high|/root/fix_regression|已返回终态。两项新增回归在基线上复现，修复后静态产物的 Chromium 全套及 WebKit 两项专项通过。|

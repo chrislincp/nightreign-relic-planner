@@ -1,10 +1,18 @@
+import effectLabelsJson from '../../../data/relic-effect-labels-1.03.5.json'
 import catalogJson from '../../../data/nightreign-1.03.5.json'
 import type { KnownRelicKind } from '../relic/types'
 import type { VesselDefinition, VesselSlot } from '../vessel/types'
-import { type CatalogColor, parseGameRulesCatalog } from './catalog-schema'
+import { type CatalogColor, parseEffectLabelCatalog, parseGameRulesCatalog } from './catalog-schema'
 import type { EffectDefinition, VerifiedEffectFamily } from './types'
 
 const catalog = parseGameRulesCatalog(catalogJson)
+const effectLabelCatalog = parseEffectLabelCatalog(effectLabelsJson, catalog.gameVersion)
+const effectLabels = new Map(
+  effectLabelCatalog.labels.flatMap(([ids, zh, en]) => {
+    const localizations: Readonly<Record<string, string>> = { 'zh-CN': zh, en }
+    return ids.map((id) => [id, localizations] as const)
+  }),
+)
 
 function toVesselSlots(
   colors: readonly CatalogColor[],
@@ -64,6 +72,16 @@ export const gameRules: GameRules = {
 }
 
 export function getEffectLabel(effectId: number, language = 'zh-CN'): string {
-  const labels = gameRules.effects.get(effectId)?.localizations
-  return labels?.[language] ?? labels?.en ?? `#${effectId}`
+  const labels = getEffectLocalizations(effectId)
+  if (labels && Object.hasOwn(labels, language)) return labels[language]!
+  return labels?.en ?? `#${effectId}`
+}
+
+export function getEffectSearchTerms(effectId: number): readonly string[] {
+  const labels = getEffectLocalizations(effectId)
+  return labels ? Object.values(labels) : []
+}
+
+function getEffectLocalizations(effectId: number) {
+  return gameRules.effects.get(effectId)?.localizations ?? effectLabels.get(effectId)
 }

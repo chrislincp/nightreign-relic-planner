@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../../../data/nightreign-1.03.5.json'
-import { gameRules, getEffectLabel, startingHeroIds } from './catalog'
-import { parseGameRulesCatalog } from './catalog-schema'
+import labelFixture from '../../../data/relic-effect-labels-1.03.5.json'
+import { gameRules, getEffectLabel, getEffectSearchTerms, startingHeroIds } from './catalog'
+import { parseEffectLabelCatalog, parseGameRulesCatalog } from './catalog-schema'
 import { evaluateEffects } from './evaluate'
 
 describe('game rules catalog', () => {
@@ -70,6 +71,31 @@ describe('game rules catalog', () => {
     expect(getEffectLabel(7_000_002)).toBe('生命力 +3')
     expect(getEffectLabel(7_000_002, 'de')).toBe('Vigor +3')
     expect(getEffectLabel(12345)).toBe('#12345')
+    expect(getEffectSearchTerms(12345)).toEqual([])
+  })
+
+  it('labels regular effects, deep tiers, curses and aliases without conferring rule evidence', () => {
+    expect(getEffectSearchTerms(7_001_000)).toEqual(['强韧度 +1', 'Poise +1'])
+    expect(getEffectLabel(7_001_000, 'constructor')).toBe('Poise +1')
+    expect(getEffectLabel(6_001_400)).toBe('物理攻击力 +3')
+    expect(getEffectLabel(6_001_401)).toBe('物理攻击力 +4')
+    expect(getEffectLabel(6_820_000)).toBe('受伤时积累中毒')
+    expect(getEffectLabel(7_001_409)).toBe(getEffectLabel(7_001_402))
+    const curse = { effectId: 6_820_000, polarity: 'negative' } as const
+    const evaluation = evaluateEffects([curse], gameRules.effects, { heroId: 1 })
+    expect(evaluation.count(curse)).toEqual({ raw: 1, effective: 0, possibleEffective: 1 })
+  })
+
+  it('validates the display catalog game version and rejects repeated IDs across label rows', () => {
+    expect(() =>
+      parseEffectLabelCatalog(labelFixture, { ...gameRules.gameVersion, app: '1.0.0' }),
+    ).toThrow('Invalid or repeated effect label')
+    expect(() =>
+      parseEffectLabelCatalog(
+        { ...labelFixture, labels: [...labelFixture.labels, labelFixture.labels[0]] },
+        gameRules.gameVersion,
+      ),
+    ).toThrow('Invalid or repeated effect label')
   })
 
   it('rejects duplicates, unsupported fields, and invalid colors', () => {

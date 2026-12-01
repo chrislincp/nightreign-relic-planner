@@ -49,7 +49,7 @@ export const effectStatuses: Record<EffectOccurrenceEvaluation['status'], string
   'inapplicable-hero': '不适用于当前角色',
   'condition-unmet': '条件未触发',
   'stack-limit': '叠加受限',
-  'unknown-definition': '词条未识别',
+  'unknown-definition': '生效规则待确认',
   'unknown-rule': '叠加规则待确认',
   'unknown-context': '触发条件待确认',
   'uncertain-stack': '存在叠加冲突',
