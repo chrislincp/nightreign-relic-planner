@@ -81,9 +81,16 @@ export function readLoadouts(
     extras.set(vessel.vesselId, vessel.assignments)
   }
   const activeLoadouts: ActiveLoadout[] = []
+  let ambiguousActiveVessel = false
   for (const [heroId, vesselId] of active) {
     if (vesselId === 0) continue
-    const assignments = byHero.get(heroId)?.get(vesselId) ?? extras.get(vesselId)
+    const local = byHero.get(heroId)?.get(vesselId)
+    const extra = extras.get(vesselId)
+    if (local && extra) {
+      ambiguousActiveVessel = true
+      continue
+    }
+    const assignments = local ?? extra
     requireSave(assignments, 'presets', '无法识别当前装备的容器。')
     activeLoadouts.push({ heroId, vesselId, orderedSlotAssignments: assignments })
   }
@@ -119,5 +126,7 @@ export function readLoadouts(
     ),
     extra: [...extras.keys()],
   }
-  return { presets, activeLoadouts, vesselTable }
+  // Current equipment supplies slot-wide unlock evidence. A partial or
+  // arbitrarily resolved list must never reach planning or export.
+  return { presets, activeLoadouts: ambiguousActiveVessel ? null : activeLoadouts, vesselTable }
 }

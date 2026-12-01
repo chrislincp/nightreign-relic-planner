@@ -37,6 +37,7 @@ function checkRows(
   }
   for (let i = 0; i < 10; i++) {
     const hero = heroStart + 120 * i
+    check(view.getUint16(hero + 2, true) === 0, 'profile', '角色选择器的保留字节未知。')
     const selected = data[hero + 1]
     check(
       selected === 0xff ||

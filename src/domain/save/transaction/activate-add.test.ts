@@ -295,6 +295,70 @@ describe('native single-add export', () => {
     })
   })
 
+  it('rejects the whole slot when a different hero has two sources for their current vessel', async () => {
+    const data = makePresetAddSlot()
+    const extras = heroes + 1200
+    const guardianLocal = heroes + 120 + 8
+    const guardianExtra = extras + 7 * 28
+    // The Guardian's local cup is the sole evidence for Wylder's deep slot.
+    data.writeUInt32LE(0, extras + 16)
+    data.writeUInt32LE(2000, guardianLocal)
+    data.writeUInt32LE(HANDLE + 2, guardianLocal + 16)
+    data.writeUInt32LE(26000, guardianExtra)
+    const control = makeSyntheticContainer(data)
+    const before = await parseSave(control)
+    const positive = request(before, add(before))
+    expect(presetAddError(before, positive)).toBeNull()
+    await expect(exportPresetTransaction(control, positive)).resolves.toMatchObject({
+      kind: 'modified',
+    })
+
+    data.writeUInt32LE(2000, guardianExtra)
+    for (const extraDeep of [0, HANDLE + 2]) {
+      data.writeUInt32LE(extraDeep, guardianExtra + 16)
+      const raw = makeSyntheticContainer(data)
+      const doc = await parseSave(raw)
+      const slot = doc.slots[0]
+      expect(doc.writeCapability).toBe('read-only')
+      expect(slot.nativePresetExport).toBeUndefined()
+      expect(slot.nativePresetLayout).toBeUndefined()
+      expect(slot.activeLoadouts).toBeNull()
+      expect(slot.presets).toEqual(before.slots[0].presets)
+      expect(doc.parseDiagnostics.join('')).toContain('角色表与附加表')
+      const patch = add(doc)
+      const empty = {
+        ...patch,
+        build: { ...patch.build, orderedSlotAssignments: Array(6).fill(null) },
+      }
+      for (const candidate of [patch, empty]) {
+        const req = request(doc, candidate)
+        const reason = presetAddError(doc, req)
+        expect(reason).toBeTruthy()
+        await expect(exportPresetTransaction(raw, req)).rejects.toThrow(reason!)
+      }
+      expect(hash(raw)).toBe(doc.sourceHash)
+    }
+  })
+
+  it.each([
+    [0, 2],
+    [9, 3],
+  ])('rejects nonzero hero header padding at hero %i byte %i', async (hero, byte) => {
+    const data = makePresetAddSlot()
+    data[heroes + hero * 120 + byte] = 1
+    const raw = makeSyntheticContainer(data)
+    const doc = await parseSave(raw)
+    expect(doc.writeCapability).toBe('read-only')
+    expect(doc.slots[0].nativePresetExport).toBeUndefined()
+    expect(doc.slots[0].presets).toHaveLength(2)
+    expect(doc.parseDiagnostics.join('')).toContain('选择器的保留字节')
+    const req = request(doc, add(doc))
+    const reason = presetAddError(doc, req)
+    expect(reason).toBeTruthy()
+    await expect(exportPresetTransaction(raw, req)).rejects.toThrow(reason!)
+    expect(hash(raw)).toBe(doc.sourceHash)
+  })
+
   it('independently rejects re-encrypted candidates with valid digests and incorrect field values', async () => {
     const input = makePresetAddContainer()
     const doc = await parseSave(input)

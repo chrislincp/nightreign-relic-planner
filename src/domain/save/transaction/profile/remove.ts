@@ -54,7 +54,8 @@ export function planRemoveFields(content: Uint8Array, document: SaveDocument, pa
     new Set(owned.keys()),
   )
   check(
-    name === slot.name &&
+    activeLoadouts !== null &&
+      name === slot.name &&
       JSON.stringify(relics) === JSON.stringify(slot.relics) &&
       (!slot.ownedVesselIds ||
         JSON.stringify(ownedVesselIds) === JSON.stringify(slot.ownedVesselIds)) &&
@@ -69,7 +70,6 @@ export function planRemoveFields(content: Uint8Array, document: SaveDocument, pa
   )
   for (let i = 0; i < 10; i++) {
     const hero = heroStart + 120 * i
-    check(view.getUint16(hero + 2, true) === 0, 'profile', '角色选择器的保留字节未知。')
     const selected = copy[hero + 1]
     check(
       selected !== patch.recordIndex,

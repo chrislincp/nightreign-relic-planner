@@ -188,7 +188,7 @@ test('rejects overlong names and unsupported characters without changing the nat
   for (const invalid of [`${maxLengthName}A`, 'E2E 🙂']) {
     await name.fill(invalid)
     await name.press('Enter')
-    await expect(name).toHaveValue(invalid)
+    await expect(name).toHaveValue(PRESET_NAME)
     await expect(name).toHaveAttribute('aria-invalid', 'true')
     await expect(dialog.getByRole('alert')).toBeVisible()
     await expect(save).toBeDisabled()

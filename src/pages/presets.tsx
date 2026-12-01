@@ -13,6 +13,7 @@ import {
   PRESET_LIMIT,
   PRESET_NAME_HINT,
   PRESET_NAME_LIMIT,
+  fitsPresetNameInput,
   presetNameError,
 } from '@/domain/save/preset-limits'
 import { HeroCard } from '@/features/heroes/hero-card'
@@ -47,13 +48,13 @@ interface PresetNameFormProps {
 function PresetNameForm({ initialName = '', onSubmit, onCancel }: PresetNameFormProps) {
   const id = useId()
   const [name, setName] = useState(initialName)
-  const [invalidPaste, setInvalidPaste] = useState(false)
-  const error = invalidPaste ? '预设名称须为单行文本，请重新粘贴或编辑。' : presetNameError(name)
-  const showError = !!error && (invalidPaste || name.length > 0)
+  const [inputError, setInputError] = useState('')
+  const error = inputError || presetNameError(name)
+  const showError = !!error && (!!inputError || name.length > 0)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (invalidPaste || presetNameError(name)) return
+    if (error) return
     onSubmit(name)
     setName('')
   }
@@ -69,15 +70,21 @@ function PresetNameForm({ initialName = '', onSubmit, onCancel }: PresetNameForm
           aria-describedby={`${id}-hint ${id}-length`}
           aria-invalid={showError || undefined}
           onChange={(event) => {
-            setName(event.currentTarget.value)
-            setInvalidPaste(false)
+            const next = event.currentTarget.value
+            if (
+              fitsPresetNameInput(next) ||
+              (!fitsPresetNameInput(name) && next.length < name.length)
+            ) {
+              setName(next)
+              setInputError('')
+            } else {
+              setInputError(PRESET_NAME_HINT)
+            }
           }}
           onPaste={(event) => {
             if (/[\r\n]/.test(event.clipboardData.getData('text'))) {
               event.preventDefault()
-              setInvalidPaste(true)
-            } else {
-              setInvalidPaste(false)
+              setInputError('预设名称须为单行文本，请重新粘贴或编辑。')
             }
           }}
         />

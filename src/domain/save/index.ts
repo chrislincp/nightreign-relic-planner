@@ -89,7 +89,9 @@ export async function parseSave(
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
       }
       let nativePresetLayout: SaveSlot['nativePresetLayout']
-      if (layouts) {
+      if (layouts && !layouts.activeLoadouts) {
+        parseDiagnostics.push('存档槽 ' + (i + 1) + '：当前装备的容器同时出现在角色表与附加表。')
+      } else if (layouts) {
         try {
           inspectAddLayout(bytes, tableEnd, layouts.presets.length)
           nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable }
