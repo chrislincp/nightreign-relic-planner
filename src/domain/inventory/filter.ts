@@ -60,13 +60,17 @@ function matchesGroup(
   return group.match === 'all' ? group.include.every(has) : group.include.some(has)
 }
 
+function searchableText(text: string): string {
+  return text.toLowerCase().replace(/[\r\n]+/g, '')
+}
+
 export function filterInventory(
   relics: readonly Relic[],
   filter: InventoryFilter,
   context: FilterContext,
 ) {
   const { definitions, referenced, target } = context
-  const query = filter.query.trim().toLowerCase()
+  const query = searchableText(filter.query.trim())
   const selected = relics.flatMap((relic, index) => {
     if (
       (filter.color && relic.color !== filter.color) ||
@@ -105,7 +109,7 @@ export function filterInventory(
           return [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
         }),
       ]
-      if (!terms.some((term) => term.toLowerCase().includes(query))) return []
+      if (!terms.some((term) => searchableText(term).includes(query))) return []
     }
     const rank =
       filter.order === 'effects'

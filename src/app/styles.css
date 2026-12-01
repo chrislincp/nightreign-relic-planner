@@ -681,6 +681,10 @@ main {
 .effect-section li {
   padding-bottom: 0.35rem;
 }
+.effect-section li > span,
+.summary-list strong {
+  white-space: pre-wrap;
+}
 .effect-section small,
 .summary-list small {
   display: block;

@@ -5,12 +5,19 @@ import type { VesselDefinition, VesselSlot } from '../vessel/types'
 import { type CatalogColor, parseEffectLabelCatalog, parseGameRulesCatalog } from './catalog-schema'
 import type { EffectDefinition, VerifiedEffectFamily } from './types'
 
+declare const __LOCAL_EFFECT_LABELS__: Readonly<Record<number, string>>
+
+function localizedEffectText(effectId: number, labels: Readonly<Record<string, string>>) {
+  const zh = __LOCAL_EFFECT_LABELS__[effectId]
+  return zh === undefined ? labels : { ...labels, 'zh-CN': zh }
+}
+
 const catalog = parseGameRulesCatalog(catalogJson)
 const effectLabelCatalog = parseEffectLabelCatalog(effectLabelsJson, catalog.gameVersion)
 const effectLabels = new Map(
   effectLabelCatalog.labels.flatMap(([ids, zh, en]) => {
     const localizations: Readonly<Record<string, string>> = { 'zh-CN': zh, en }
-    return ids.map((id) => [id, localizations] as const)
+    return ids.map((id) => [id, localizedEffectText(id, localizations)] as const)
   }),
 )
 
@@ -46,7 +53,11 @@ export const gameRules: GameRules = {
   effects: new Map(
     catalog.effects.map((entry) => [
       entry.effectId,
-      { ...entry, dataVersion: catalog.dataVersion },
+      {
+        ...entry,
+        localizations: localizedEffectText(entry.effectId, entry.localizations),
+        dataVersion: catalog.dataVersion,
+      },
     ]),
   ),
   verifiedStackGroups: catalog.verifiedStackGroups ?? [],
