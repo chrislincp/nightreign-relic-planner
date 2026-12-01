@@ -304,8 +304,6 @@ export function App() {
                   key={editorKey}
                   slot={slot}
                   planner={planner}
-                  conditions={conditions}
-                  onConditions={setConditions}
                   onPlanner={(value) => {
                     setPlanner(value)
                     setDirty(true)

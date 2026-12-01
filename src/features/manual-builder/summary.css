@@ -13,3 +13,19 @@
   margin: 0.25rem 0 0;
   font-size: 0.8rem;
 }
+
+.summary-relic-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.summary-relic-heading > span:last-child {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.summary-relic-heading .relic-swatch {
+  width: 1.75rem;
+}

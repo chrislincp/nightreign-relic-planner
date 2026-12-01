@@ -11,6 +11,17 @@
   font-size: 0.82rem;
 }
 
+.target-max {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block-start: 0.65rem;
+}
+
+.target-max > input {
+  max-width: 5rem;
+}
+
 .target-block .effect-picker {
   position: relative;
 }

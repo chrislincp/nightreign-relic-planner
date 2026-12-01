@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import { collectRelicEffects } from '@/domain/effect/evaluate'
 import type { EffectOccurrence, EffectSelector } from '@/domain/effect/types'
@@ -6,6 +7,7 @@ import type { SolvedBuild, TargetBreakdown } from '@/domain/solver/types'
 import { vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
 import { RelicEffects } from '@/features/inventory/relic-effects'
+import { RelicSwatch } from '@/features/inventory/relic-list'
 import { colors, effectLabel, kinds, relicLabel, vesselLabel } from '@/i18n/labels'
 import './solution-card.css'
 
@@ -102,67 +104,102 @@ export function SolutionCard({
   disabled,
   onApply,
 }: SolutionCardProps) {
-  const { build } = solution
+  const { build, slotTargetHits } = solution
+  const maximumHits = Math.max(0, ...slotTargetHits)
+  const [showDetails, setShowDetails] = useState(false)
   const positions = vessel ? vesselSlots(vessel, build.mode) : []
-  const equippedRelics = build.orderedSlotAssignments.map((id) =>
-    id === null ? undefined : instanceById.get(id),
-  )
+  const rows = build.orderedSlotAssignments.map((id, index) => {
+    const relic = id === null ? undefined : instanceById.get(id)
+    const position = positions[index]
+    const slotNumber = position?.kind === 'deep' ? index - 2 : index + 1
+    const slotLabel = position ? `${kinds[position.kind]}槽 ${slotNumber}` : `槽 ${index + 1}`
+    const allowedColors = position?.colors
+    const slotColors =
+      allowedColors === 'any'
+        ? '任意颜色'
+        : allowedColors?.map((color) => `${colors[color]}色`).join(' / ')
+    return {
+      id,
+      relic,
+      slotLabel,
+      slotColors,
+      slotId: solution.slotIds[index],
+      hits: slotTargetHits[index],
+    }
+  })
   return (
     <article className="result">
       <div className="section-heading">
         <h3>
           {rank}. {vesselLabel(build.vesselId)}
         </h3>
-        <span className="tag">评分 {solution.score}</span>
+        {maximumHits > 0 && <span className="tag">单件最高命中 {maximumHits} 组</span>}
       </div>
-      {solution.targets.length > 0 && (
-        <TargetMatches
-          occurrences={collectRelicEffects(equippedRelics.filter((relic) => relic !== undefined))}
-          targets={solution.targets}
-        />
-      )}
-      <ol>
-        {build.orderedSlotAssignments.map((id, index) => {
-          const relic = equippedRelics[index]
-          const position = positions[index]
-          const slotNumber = position?.kind === 'deep' ? index - 2 : index + 1
-          const allowedColors = position?.colors
-          const slotColors =
-            allowedColors === 'any'
-              ? '任意颜色'
-              : allowedColors?.map((color) => `${colors[color]}色`).join(' / ')
-          return (
-            <li key={solution.slotIds[index]}>
-              {position && (
-                <strong>
-                  {kinds[position.kind]}槽 {slotNumber} · {slotColors}
-                  {' · '}
-                </strong>
-              )}
-              {relic ? `${relicLabel(relic)}（${colors[relic.color]}）` : '未识别实例'}
+      <ol className="solution-relics" role="list" aria-label="配装遗物">
+        {rows.map(({ id, relic, slotLabel, hits, slotId }) => (
+          <li key={slotId}>
+            <span className="solution-slot-label">{slotLabel}</span>
+            <div className="solution-relic-name">
+              {relic && <RelicSwatch relic={relic} />}
+              <span>{relic ? relicLabel(relic) : '未识别实例'}</span>
+              {relic && <small className="muted">{colors[relic.color]}</small>}
               {id && requiredIds.includes(id) && (
-                <small className="muted"> · 必带遗物 #{id.split('/').at(-1)}</small>
+                <small className="muted">必带遗物 #{id.split('/').at(-1)}</small>
               )}
-              {relic && <RelicEffects relic={relic} />}
-            </li>
-          )
-        })}
+            </div>
+            {hits > 0 && <span className="solution-hit-count">命中 {hits} 组</span>}
+          </li>
+        ))}
       </ol>
-      <details>
+      <details
+        className="solution-details"
+        onToggle={(event) => setShowDetails(event.currentTarget.open)}
+      >
+        <summary>命中词条与遗物</summary>
+        {showDetails && (
+          <>
+            {solution.targets.length > 0 && (
+              <TargetMatches
+                occurrences={collectRelicEffects(
+                  rows.flatMap(({ relic }) => (relic ? [relic] : [])),
+                )}
+                targets={solution.targets}
+              />
+            )}
+            <ul className="solution-relic-details" role="list" aria-label="各槽位词条">
+              {rows.map(
+                ({ relic, slotLabel, slotColors, slotId }) =>
+                  relic && (
+                    <li key={slotId}>
+                      <strong>
+                        {slotLabel} · {relicLabel(relic)}
+                      </strong>
+                      {slotColors && <small className="muted"> · {slotColors}</small>}
+                      <RelicEffects relic={relic} />
+                    </li>
+                  ),
+              )}
+            </ul>
+          </>
+        )}
+      </details>
+      <details className="solution-details">
         <summary>评分明细</summary>
         <p>
-          诅咒 {solution.curseCount} 次（−{solution.cursePenalty}），确认浪费 {solution.wastedCount}{' '}
-          次（−{solution.wastePenalty}）
+          评分 {solution.score} · 诅咒 {solution.curseCount} 次（−{solution.cursePenalty}
+          ），确认浪费 {solution.wastedCount} 次（−{solution.wastePenalty}）
         </p>
-        <ul>
-          {solution.targets.map((target, index) => (
-            <li key={index}>
-              {effectLabel(target.target.selector)} · 原始 {target.raw} · 有效 {target.effective}
-              {target.possibleEffective > target.effective && `–${target.possibleEffective}`} · +
-              {target.preferenceScore} / −{target.avoidancePenalty}
-            </li>
-          ))}
-        </ul>
+        {solution.targets.length > 0 && (
+          <ul>
+            {solution.targets.map((target, index) => (
+              <li key={index}>
+                {effectLabel(target.target.selector)} · 原始 {target.raw} · 有效 {target.effective}
+                {target.possibleEffective > target.effective && `–${target.possibleEffective}`} · +
+                {target.preferenceScore} / −{target.avoidancePenalty}
+              </li>
+            ))}
+          </ul>
+        )}
       </details>
       {replacingHiddenDeep && <p className="muted">应用此普通方案时会清空当前配装的深夜槽。</p>}
       <button disabled={disabled} onClick={() => onApply(solution)}>

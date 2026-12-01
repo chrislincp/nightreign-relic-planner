@@ -706,6 +706,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
+  await result.getByText('命中词条与遗物', { exact: true }).click()
   const matches = result.getByRole('list', { name: '目标匹配', exact: true })
   await expect(matches).toContainText('强韧度＋１')
   await expect(matches).toContainText('生效次数待确认')

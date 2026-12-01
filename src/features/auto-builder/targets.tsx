@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import { evaluateEffects } from '@/domain/effect/evaluate'
 import type { EffectPolarity } from '@/domain/effect/types'
@@ -41,9 +41,20 @@ interface TargetEditorProps {
   options: readonly number[]
   onChange: (target: SearchTarget) => void
   onDelete?: () => void
+  focusOnMount?: boolean
 }
-export function TargetEditor({ value, index, options, onChange, onDelete }: TargetEditorProps) {
+export function TargetEditor({
+  value,
+  index,
+  options,
+  onChange,
+  onDelete,
+  focusOnMount,
+}: TargetEditorProps) {
   const picker = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (focusOnMount) picker.current?.querySelector<HTMLInputElement>('input')?.focus()
+  }, [focusOnMount])
   const change = (updates: Partial<SearchTarget>) => onChange({ ...value, ...updates })
   const remainingOptions = useMemo(
     () => options.filter((id) => !value.effects.includes(id)),
@@ -133,6 +144,19 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
       {unknownRule && value.basis === 'raw' && !value.exclude && (
         <p className="target-note">按出现次数匹配，生效次数待确认。</p>
       )}
+      {(value.effects.length > 0 || value.max) && (
+        <label className="target-max">
+          最多次数
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={value.max}
+            placeholder="不限"
+            onChange={(event) => change({ max: event.target.value })}
+          />
+        </label>
+      )}
       <details
         className="target-advanced"
         onInvalid={(event) => {
@@ -182,16 +206,6 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
               disabled={value.exclude}
               value={value.min}
               onChange={(event) => change({ min: event.target.value })}
-            />
-          </label>
-          <label>
-            最多次数
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={value.max}
-              onChange={(event) => change({ max: event.target.value })}
             />
           </label>
           <label>

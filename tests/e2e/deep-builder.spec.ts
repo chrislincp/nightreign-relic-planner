@@ -39,6 +39,7 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await expect(mode).toBeHidden()
   await page.getByText('高级设置', { exact: true }).click()
   await expect(mode).toHaveValue('deep')
+  await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
   await page.getByText('高级设置', { exact: true }).click()
 
   const target = page.getByRole('group', { name: '目标 1', exact: true })
@@ -70,13 +71,14 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   const result = page.locator('article.result').first()
-  await expect(result.getByText('评分 5', { exact: true })).toBeVisible()
+  await result.getByText('命中词条与遗物', { exact: true }).click()
   const matches = result.getByRole('list', { name: '目标匹配', exact: true })
   await expect(matches).toContainText('已装备 2 次 · 生效 1 次')
   await expect(matches).toContainText('11000')
   await expect(matches).toContainText('7033200')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await result.getByText('评分明细', { exact: true }).click()
+  await expect(result.getByText(/^评分 5 ·/)).toBeVisible()
   await expect(result.getByText(/原始 2 · 有效 1/)).toBeVisible()
   await result.getByRole('button', { name: '应用方案', exact: true }).click()
   await expect(page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })).toHaveCount(6)
@@ -121,6 +123,8 @@ test('matches either selected effect within one target and requires both target 
   const plus4 = results.filter({ hasText: '深夜遗物 #30010' })
   await expect(plus3).toHaveCount(4)
   await expect(plus4).toHaveCount(4)
+  await plus3.first().getByText('命中词条与遗物', { exact: true }).click()
+  await plus4.first().getByText('命中词条与遗物', { exact: true }).click()
   const plus3Matches = plus3.first().getByRole('list', { name: '目标匹配', exact: true })
   const plus4Matches = plus4.first().getByRole('list', { name: '目标匹配', exact: true })
   await expect(plus3Matches).toContainText('提升物理攻击力＋３')
@@ -130,9 +134,9 @@ test('matches either selected effect within one target and requires both target 
   await expect(plus4Matches).not.toContainText('提升物理攻击力＋３')
   await expect(plus4Matches).toContainText('已装备 1 次 · 生效次数待确认')
   await plus3.first().getByText('评分明细', { exact: true }).click()
-  await expect(plus3.first().locator('details li')).toContainText(
-    '提升物理攻击力＋３ 或 提升物理攻击力＋４ · 原始 1',
-  )
+  await expect(
+    plus3.first().locator('details').filter({ hasText: '评分明细' }).locator('li'),
+  ).toContainText('提升物理攻击力＋３ 或 提升物理攻击力＋４ · 原始 1')
 
   await addTarget.click()
   const another = page.getByRole('group', { name: '目标 2', exact: true })
@@ -142,6 +146,7 @@ test('matches either selected effect within one target and requires both target 
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(plus3).toHaveCount(0)
   await expect(plus4).toHaveCount(4)
+  await plus4.first().getByText('命中词条与遗物', { exact: true }).click()
   await expect(plus4Matches.getByRole('listitem').filter({ hasText: '目标 2' })).toContainText(
     '强韧度＋１',
   )
@@ -151,4 +156,115 @@ test('matches either selected effect within one target and requires both target 
   await expect(removePlus3).toBeVisible()
   await start.click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案')).toBeVisible()
+})
+
+test('ranks the most concentrated four-target build first and keeps each hard limit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html?scenario=coverage')
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+
+  const switchToDeep = page.getByRole('button', { name: '切换到深夜六槽', exact: true })
+  await expect(switchToDeep).toBeHidden()
+  const conditionsHeading = page.getByRole('heading', { name: '配装条件', exact: true })
+  const resultsHeading = page.getByRole('heading', { name: '求解结果', exact: true })
+  const toolbar = page.getByRole('group', { name: '智能配装操作' })
+  const viewResults = toolbar.getByRole('button', { name: /^查看方案/ })
+  const editConditions = toolbar.getByRole('button', { name: '编辑条件', exact: true })
+  await viewResults.click()
+  await expect(resultsHeading).toBeFocused()
+  await editConditions.click()
+  await expect(conditionsHeading).toBeFocused()
+
+  const advanced = page.getByText('高级设置', { exact: true })
+  const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
+  await advanced.click()
+  await expect(mode).toHaveValue('normal')
+  const scenario = page.getByRole('combobox', { name: '已击败黑夜入侵者', exact: true })
+  await expect(scenario).toBeVisible()
+  await expect(page.getByText('night-invader-defeated', { exact: true })).toHaveCount(0)
+  await advanced.click()
+
+  for (const [index, ids] of [
+    [7090000, 6090000],
+    [6001400, 6001401],
+    [7060200],
+    [6610400],
+  ].entries()) {
+    const target = page.getByRole('group', { name: '目标 ' + (index + 1), exact: true })
+    const input = target.getByRole('combobox', { name: '目标词条', exact: true })
+    if (index > 0) {
+      await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
+      await expect(input).toBeFocused()
+    }
+    for (const id of ids) {
+      await input.fill('#' + id)
+      await target.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
+    }
+    if (index === 0) {
+      await expect(switchToDeep).toBeVisible()
+      await switchToDeep.click()
+      await expect(switchToDeep).toBeHidden()
+      await expect(target.getByRole('button', { name: /移除词条.*#7090000/ })).toBeVisible()
+      await expect(target.getByRole('button', { name: /移除词条.*#6090000/ })).toBeVisible()
+      await advanced.click()
+      await expect(mode).toHaveValue('deep')
+      await advanced.click()
+    }
+    if (index === 2) {
+      await target.getByText('目标高级设置', { exact: true }).click()
+      await expect(target.getByRole('combobox', { name: '次数口径' })).toHaveValue('raw')
+      await target.getByRole('spinbutton', { name: '最多次数' }).fill('1')
+    }
+  }
+
+  await toolbar.getByRole('button', { name: '生成方案', exact: true }).click()
+  await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+  await expect(viewResults).toHaveAccessibleName(/^查看方案（\d+）$/)
+  await viewResults.click()
+  await expect(resultsHeading).toBeFocused()
+  await expect(page.getByText('按单件命中的目标组数排序', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  const results = page.locator('article.result')
+  const concentrated = results.filter({ hasText: '单件最高命中 3 组' })
+  const spread = results.filter({ hasText: '单件最高命中 2 组' })
+  await expect(concentrated.first()).toBeVisible()
+  await expect(spread.first()).toBeVisible()
+  await expect(results.first()).toContainText('单件最高命中 3 组')
+  await expect(results.last()).toContainText('单件最高命中 2 组')
+  await expect(results.filter({ hasText: '深夜遗物 #30011' })).toHaveCount(0)
+  const first = results.first()
+  const equip = first.getByRole('list', { name: '配装遗物' })
+  await expect(equip.getByRole('listitem').filter({ hasText: '深夜遗物 #30009' })).toContainText(
+    '命中 3 组',
+  )
+  await expect(first.getByRole('list', { name: '目标匹配' })).toBeHidden()
+  await first.getByText('命中词条与遗物', { exact: true }).click()
+  const hits = first.getByRole('list', { name: '目标匹配' })
+  await expect(hits).toContainText('提升物理攻击力＋４')
+  await expect(hits).toContainText('提升血量上限')
+  await expect(hits).toContainText('打倒敌人时，能累积绝招量表＋１')
+  await expect(hits.getByRole('listitem').filter({ hasText: '目标 3' })).toContainText(
+    '已装备 1 次',
+  )
+
+  await first.getByRole('button', { name: '应用方案', exact: true }).click()
+  const summary = page.getByRole('region', { name: '词条汇总' })
+  const equippedRelic = summary.getByRole('heading', { name: '深夜遗物 #30009', exact: true })
+  const headingRow = equippedRelic.locator('..')
+  const relicGroup = headingRow.locator('..')
+  await expect(headingRow).toContainText('蓝色')
+  await expect(headingRow.locator('.relic-swatch')).toHaveAttribute('data-color', 'blue')
+  await expect(headingRow.locator('.relic-swatch')).toHaveCSS(
+    'border-top-color',
+    'rgb(82, 125, 185)',
+  )
+  await expect(relicGroup.locator('[data-polarity="positive"]')).toHaveCount(3)
+  await expect(relicGroup.locator('[data-polarity="negative"]')).toContainText('持续减少血量')
+  await expect(summary.locator('.relic-effect-meta')).toHaveCount(0)
+  await expect(
+    summary.getByText(/night-invader-defeated|触发条件|整套原始|已验证生效/),
+  ).toHaveCount(0)
 })

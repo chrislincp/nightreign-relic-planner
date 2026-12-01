@@ -39,8 +39,6 @@ function otherAssignments(assignments: Build['orderedSlotAssignments'], targetIn
 interface ManualBuilderProps {
   slot: SaveSlot
   planner: Planner
-  conditions: Record<string, boolean>
-  onConditions: (conditions: Record<string, boolean>) => void
   onPlanner: (planner: Planner) => void
   onSaveDraft: (name: string, build: Build) => boolean
   onSolve: () => void
@@ -49,8 +47,6 @@ interface ManualBuilderProps {
 export function ManualBuilder({
   slot,
   planner,
-  conditions,
-  onConditions,
   onPlanner,
   onSaveDraft,
   onSolve,
@@ -495,13 +491,7 @@ export function ManualBuilder({
           {notice && <p role="status">{notice}</p>}
         </section>
         <div className="stack">
-          <Summary
-            slots={equippedSlots}
-            selectedSlot={targetIndex}
-            heroId={build.heroId}
-            conditions={conditions}
-            onConditions={onConditions}
-          />
+          <Summary slots={equippedSlots} selectedSlot={targetIndex} />
           <section className="panel">
             <h2>保存配装</h2>
             <form

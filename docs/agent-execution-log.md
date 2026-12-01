@@ -128,3 +128,14 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | 实际命中与叠加解释 | /root/result_matches | frontend · gpt-6.2-sol / high | 实装版本、同名 ID、组级计数及排除显示通过双浏览器验证。 |
 | 主题与遗物色板 | /root/specified_palette | ui_designer · gpt-6.2-astra / high | 核对主题及六组标识、背景色，浏览器实算色值通过。 |
 | 独立回归 | /root/simpler_flow_qa | qa · gpt-6.2-sol / high | 发现鼠标提交时收起搜索结果造成按钮位移，主 Agent 改为浮层后双浏览器各 19 项通过。 |
+
+## 单件命中优先及配置体验
+
+基线 `95f929e`。以下任务通过具名 spawn_agent 路由，均已结束。子线程 session_meta 与最后的 turn_context 对应所列角色、模型及档位。Provider 后端未独立验证。
+
+| 任务 | 工具中的 Agent 路径 | 请求与客户端记录 | 验证结果 |
+| --- | --- | --- | --- |
+| 单件命中排序与剪枝证明 | /root/coverage_design | solver · gpt-6.2-astra / high | 独立复核多组、两容器的枚举与乐观上界，见求解规格。 |
+| Worker 求解及基准 | /root/coverage_implementation | solver_worker · gpt-6.2-sol / high | 合成的 1000、2000、5000 件遗物各 30 次均精确返回 Top 20。 |
+| 配置与结果交互 | /root/configuration_results | frontend · gpt-6.2-sol / high | 两浏览器验证 390px 下的快捷跳转、输入焦点、单件命中及超时设置。 |
+| 独立验收与默认模式复验 | /root/coverage_checks | qa · gpt-6.2-sol / high | 穷举 oracle 7 项通过，Chromium、WebKit 各 20 项端到端通过。普通模式切换深夜六槽后保留任选目标，另在两浏览器定向复验。 |

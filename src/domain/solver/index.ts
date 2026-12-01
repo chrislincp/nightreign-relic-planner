@@ -33,6 +33,7 @@ interface SearchControl {
 interface Candidate {
   readonly relic: Relic
   readonly raw: readonly number[]
+  readonly targetHits: number
   readonly utility: number
   readonly excluded: boolean
 }
@@ -43,7 +44,8 @@ interface CandidatesBySlot {
   readonly candidateIds: ReadonlySet<string>
   readonly minId: string
   readonly maxRaw: readonly number[]
-  readonly maxUtility: number
+  readonly maxHits: number
+  readonly maxHitUtility: number
 }
 
 const COLORS = ['red', 'green', 'blue', 'yellow', 'unknown']
@@ -76,6 +78,10 @@ function rawCount(
       raw++
   }
   return raw
+}
+
+function rankHits(hits: readonly number[]): number[] {
+  return [...hits].sort((left, right) => right - left)
 }
 
 export async function solve(
@@ -209,12 +215,19 @@ export async function solve(
 
       const prepared: Candidate[] = []
       const allowedIds = new Set<string>()
+      const desiredTargets = targets.map(
+        (target) => !target.excludeRaw && ((target.min ?? 0) > 0 || (target.preferWeight ?? 0) > 0),
+      )
       for (const [index, relic] of localRelics.entries()) {
         if (index % 128 === 0) yield
         const raw = targets.map((target) => rawCount(target, relic, definitions))
         const excluded =
           (input.banCurses && relic.negativeEffects.length > 0) ||
           targets.some(({ excludeRaw }, i) => excludeRaw && raw[i] > 0)
+        const targetHits = desiredTargets.reduce(
+          (hits, desired, i) => hits + Number(desired && raw[i] > 0),
+          0,
+        )
         const utility = targets.reduce(
           (sum, target, i) =>
             sum +
@@ -224,7 +237,7 @@ export async function solve(
           -input.curseWeight * relic.negativeEffects.length,
         )
         if (!excluded) allowedIds.add(relic.stableInstanceId)
-        prepared.push({ relic, raw, utility, excluded })
+        prepared.push({ relic, raw, targetHits, utility, excluded })
       }
 
       for (const id of required) {
@@ -237,6 +250,7 @@ export async function solve(
       }
 
       const candidateOrder = (left: Candidate, right: Candidate) =>
+        right.targetHits - left.targetHits ||
         right.utility - left.utility ||
         compareId(left.relic.stableInstanceId, right.relic.stableInstanceId)
       prepared.sort(candidateOrder)
@@ -334,7 +348,8 @@ export async function solve(
             candidateIds,
             minId,
             maxRaw,
-            maxUtility: candidates[0].utility,
+            maxHits: candidates[0].targetHits,
+            maxHitUtility: candidates[0].utility,
           })
         }
         if (bySlot.length !== slotCount) continue
@@ -342,13 +357,13 @@ export async function solve(
         const order = bySlot
           .map((_, index) => index)
           .sort((left, right) => bySlot[left].candidates.length - bySlot[right].candidates.length)
-        const remainingUtility = Array<number>(slotCount + 1).fill(0)
+        const remainingHitUtility = Array<number>(slotCount + 1).fill(0)
         const remainingRaw: number[][] = Array.from({ length: slotCount + 1 }, () =>
           targets.map(() => 0),
         )
         for (let depth = slotCount - 1; depth >= 0; depth--) {
           const entry = bySlot[order[depth]]
-          remainingUtility[depth] = remainingUtility[depth + 1] + entry.maxUtility
+          remainingHitUtility[depth] = remainingHitUtility[depth + 1] + entry.maxHitUtility
           remainingRaw[depth] = entry.maxRaw.map((value, i) => remainingRaw[depth + 1][i] + value)
         }
 
@@ -375,12 +390,19 @@ export async function solve(
 
         const current: Candidate[] = []
         const bestPossibleIds = bySlot.map((slot) => slot.minId)
+        const bestPossibleHits = bySlot.map((slot) => slot.maxHits)
         const runningRaw = targets.map(() => 0)
         const used = new Set<string>()
-        yield* visit(0, 0, required.size)
+        yield* visit(0, 0, required.size, rankHits(bestPossibleHits))
 
-        function* visit(depth: number, utility: number, unmetRequired: number): Generator<void> {
-          const upper = utility + remainingUtility[depth]
+        function* visit(
+          depth: number,
+          utility: number,
+          unmetRequired: number,
+          hitRank: readonly number[],
+        ): Generator<void> {
+          // Reaching the optimistic hit vector requires attaining each remaining slot's maximum.
+          const upper = utility + remainingHitUtility[depth]
           const threshold = top.threshold
           statistics.nodes++
           if (statistics.nodes % 256 === 0) yield
@@ -399,26 +421,33 @@ export async function solve(
             )
           if (
             insufficient ||
-            (threshold && compareRank(upper, vesselId, bestPossibleIds, threshold) >= 0)
+            (threshold && compareRank(hitRank, upper, vesselId, bestPossibleIds, threshold) >= 0)
           ) {
             statistics.pruned++
             return
           }
           if (depth === slotCount) {
             statistics.leaves++
-            addLeaf()
+            addLeaf(hitRank)
             return
           }
           const index = order[depth]
+          let branchRank = hitRank
           for (const candidate of bySlot[index].candidates) {
             const id = candidate.relic.stableInstanceId
+            if (used.has(id)) continue
             const threshold = top.threshold
             bestPossibleIds[index] = id
-            // Remaining candidates have lower utility, or equal utility and higher IDs.
+            if (candidate.targetHits !== bestPossibleHits[index]) {
+              bestPossibleHits[index] = candidate.targetHits
+              branchRank = rankHits(bestPossibleHits)
+            }
+            // Each subsequent candidate's hit rank, score bound, and ID can only worsen in order.
             if (
               threshold &&
               compareRank(
-                utility + candidate.utility + remainingUtility[depth + 1],
+                branchRank,
+                utility + candidate.utility + remainingHitUtility[depth + 1],
                 vesselId,
                 bestPossibleIds,
                 threshold,
@@ -427,7 +456,6 @@ export async function solve(
               statistics.pruned++
               break
             }
-            if (used.has(id)) continue
             used.add(id)
             current[index] = candidate
             candidate.raw.forEach((count, i) => {
@@ -437,6 +465,7 @@ export async function solve(
               depth + 1,
               utility + candidate.utility,
               unmetRequired - Number(required.has(id)),
+              branchRank,
             )
             candidate.raw.forEach((count, i) => {
               runningRaw[i] -= count
@@ -444,9 +473,10 @@ export async function solve(
             used.delete(id)
           }
           bestPossibleIds[index] = bySlot[index].minId
+          bestPossibleHits[index] = bySlot[index].maxHits
         }
 
-        function addLeaf() {
+        function addLeaf(hitRank: readonly number[]) {
           const relics = current.map((candidate) => candidate.relic)
           const evaluation = evaluateEffects(collectRelicEffects(relics), definitions, context)
           const breakdown: TargetBreakdown[] = []
@@ -484,24 +514,28 @@ export async function solve(
             (sum, row) => sum + row.preferenceScore - row.avoidancePenalty,
             -cursePenalty - wastePenalty,
           )
-          top.add({
-            build: {
-              sourceSaveFingerprint: input.sourceSaveFingerprint,
-              slotId,
-              heroId: input.heroId,
-              vesselId,
-              mode,
-              orderedSlotAssignments: [...bestPossibleIds],
+          top.add(
+            {
+              build: {
+                sourceSaveFingerprint: input.sourceSaveFingerprint,
+                slotId,
+                heroId: input.heroId,
+                vesselId,
+                mode,
+                orderedSlotAssignments: [...bestPossibleIds],
+              },
+              slotIds: bySlot.map((slot) => slot.id),
+              slotTargetHits: current.map(({ targetHits }) => targetHits),
+              dataVersion: input.dataVersion,
+              score: score || 0,
+              targets: breakdown,
+              curseCount,
+              cursePenalty,
+              wastedCount,
+              wastePenalty,
             },
-            slotIds: bySlot.map((slot) => slot.id),
-            dataVersion: input.dataVersion,
-            score: score || 0,
-            targets: breakdown,
-            curseCount,
-            cursePenalty,
-            wastedCount,
-            wastePenalty,
-          })
+            hitRank,
+          )
         }
       }
     }

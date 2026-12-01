@@ -1,3 +1,56 @@
+.solution-relics,
+.solution-relic-details {
+  list-style: none;
+  padding: 0;
+}
+
+.solution-relics {
+  margin: 0.65rem 0;
+}
+
+.solution-relics > li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.15rem 0.5rem;
+  padding: 0.3rem 0;
+}
+
+.solution-relics > li + li,
+.solution-relic-details > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.solution-relic-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  align-items: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.solution-relic-name .relic-swatch {
+  width: 1rem;
+}
+
+.solution-relic-name .relic-swatch span {
+  width: 0.4rem;
+}
+
+.solution-hit-count {
+  color: var(--highlight);
+  white-space: nowrap;
+}
+
+.solution-relic-details > li {
+  padding: 0.4rem 0;
+}
+
+.solution-details {
+  margin-bottom: 0.55rem;
+}
+
 .solution-targets,
 .solution-target-hits {
   list-style: none;

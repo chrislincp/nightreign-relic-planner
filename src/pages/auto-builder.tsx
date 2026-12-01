@@ -1,5 +1,5 @@
 import SolverWorker from '../workers/solver.worker?worker&inline'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
@@ -22,6 +22,7 @@ import { HeroPicker } from '@/features/heroes/hero-picker'
 import { observedLoadouts, planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { vesselLabel } from '@/i18n/labels'
+import '@/features/auto-builder/page.css'
 
 interface AutoBuilderProps {
   slot: SaveSlot
@@ -46,6 +47,9 @@ const resultTone: Record<SolveResult['status'], string> = {
   cancelled: 'warning',
   invalid: 'error',
   error: 'error',
+}
+const conditionLabels: Readonly<Record<string, string>> = {
+  'night-invader-defeated': '已击败黑夜入侵者',
 }
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
 
@@ -73,13 +77,17 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [curseWeight, setCurseWeight] = useState('1')
   const [wasteWeight, setWasteWeight] = useState('0')
   const [k, setK] = useState<SolveInput['k']>(20)
-  const [budgetSeconds, setBudgetSeconds] = useState('10')
+  const [budgetSeconds, setBudgetSeconds] = useState('60')
   const [running, setRunning] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [outcome, setOutcome] = useState<SolveResult>()
   const [progress, setProgress] = useState<SolveProgress>()
   const [notice, setNotice] = useState('')
-  const startButton = useRef<HTMLButtonElement>(null)
+  const [newTargetId, setNewTargetId] = useState<string>()
+  const formId = useId()
+  const conditionsHeading = useRef<HTMLHeadingElement>(null)
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
+  const results = (outcome ?? progress)?.results ?? []
   const active = useRef<
     { worker: Worker; requestId: string; timer: ReturnType<typeof setTimeout> } | undefined
   >(undefined)
@@ -159,6 +167,29 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     }),
     [slot.relics],
   )
+  const deepOnlyEffects = useMemo(() => {
+    const ordinary = { positive: new Set<number>(), negative: new Set<number>() }
+    const deep = { positive: new Set<number>(), negative: new Set<number>() }
+    for (const relic of slot.relics) {
+      if (relic.kind === 'unknown') continue
+      const sets = relic.kind === 'deep' ? deep : ordinary
+      relic.positiveEffects.forEach((id) => sets.positive.add(id))
+      relic.negativeEffects.forEach((id) => sets.negative.add(id))
+    }
+    for (const polarity of ['positive', 'negative'] as const)
+      for (const id of ordinary[polarity]) deep[polarity].delete(id)
+    return deep
+  }, [slot.relics])
+  const deepOnlyTarget =
+    mode === 'normal'
+      ? targets.findIndex(
+          (target) =>
+            !target.exclude &&
+            Number(target.min) > 0 &&
+            target.effects.length > 0 &&
+            target.effects.every((id) => deepOnlyEffects[target.polarity].has(id)),
+        )
+      : -1
   const scenarioOptions = useMemo(
     () => [
       ...new Set(
@@ -169,6 +200,11 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     ],
     [effectOptions],
   )
+
+  function jumpTo(heading: HTMLHeadingElement | null) {
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView({ block: 'start' })
+  }
 
   function clearResult() {
     setOutcome(undefined)
@@ -200,7 +236,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     }
     clearResult()
     setNotice('已调整条件，请重新生成方案。')
-    startButton.current?.focus()
+    jumpTo(conditionsHeading.current)
   }
 
   function start(event: FormEvent) {
@@ -315,6 +351,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     setRunning(true)
     try {
       worker.postMessage({ type: 'solve', requestId, input } satisfies SolverRequest)
+      jumpTo(resultsHeading.current)
     } catch {
       fail('error')
     }
@@ -387,13 +424,44 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
         <h1>智能配装</h1>
         <p>选择角色、目标词条或必带遗物，从已解锁的容器中搜索配装。</p>
       </header>
+      <div className="solver-toolbar">
+        <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
+          <button type="button" onClick={() => jumpTo(conditionsHeading.current)}>
+            编辑条件
+          </button>
+          <button type="button" onClick={() => jumpTo(resultsHeading.current)}>
+            {results.length > 0 ? `查看方案（${results.length}）` : '查看方案'}
+          </button>
+          {running ? (
+            <button type="button" disabled={cancelling} onClick={cancel}>
+              {cancelling ? '正在取消' : '取消求解'}
+            </button>
+          ) : (
+            <button
+              type="submit"
+              form={formId}
+              className="primary"
+              disabled={heroState !== 'unlocked' || !searched.length || !slot.relics.length}
+            >
+              生成方案
+            </button>
+          )}
+        </div>
+        {notice && (
+          <p role="alert" className="notice solver-notice">
+            {notice}
+          </p>
+        )}
+      </div>
       <div className="builder-grid">
         <section className="panel">
           <div className="section-heading">
-            <h2>配装条件</h2>
+            <h2 className="solver-section-heading" ref={conditionsHeading} tabIndex={-1}>
+              配装条件
+            </h2>
             <button onClick={onManual}>前往手动配装</button>
           </div>
-          <form onSubmit={start}>
+          <form id={formId} onSubmit={start}>
             <fieldset className="solver-form" disabled={running}>
               <HeroPicker
                 heroIds={heroOptions}
@@ -422,6 +490,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   value={target}
                   index={index}
                   options={effectOptions[target.polarity]}
+                  focusOnMount={target.id === newTargetId}
                   onChange={(value) => {
                     setTargets((items) =>
                       items.map((item) => (item.id === target.id ? value : item)),
@@ -445,13 +514,35 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               <button
                 type="button"
                 onClick={() => {
-                  setTargets([...targets, emptyTarget()])
+                  const target = emptyTarget()
+                  setTargets((items) => [...items, target])
+                  setNewTargetId(target.id)
                   clearResult()
                 }}
               >
                 添加目标词条
               </button>
               <p className="muted">同一目标内任选一个，不同目标须同时满足。</p>
+              {deepOnlyTarget >= 0 && (
+                <div className="notice">
+                  目标 {deepOnlyTarget + 1} 的备选词条只见于当前持有的深夜遗物。
+                  {access.deepState === 'unlocked' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('deep')
+                        clearResult()
+                      }}
+                    >
+                      切换到深夜六槽
+                    </button>
+                  ) : access.deepState === 'locked' ? (
+                    '当前深夜槽尚未解锁。'
+                  ) : (
+                    '当前存档的深夜槽解锁状态待确认。'
+                  )}
+                </div>
+              )}
               <RequiredRelics
                 instanceById={instanceById}
                 ids={requiredIds}
@@ -555,7 +646,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 </label>
                 {scenarioOptions.map((condition) => (
                   <label key={condition}>
-                    {condition}
+                    {conditionLabels[condition] ?? condition}
                     <select
                       value={condition in scenario ? String(scenario[condition]) : ''}
                       onChange={(event) => {
@@ -573,22 +664,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 ))}
               </details>
             </fieldset>
-            <div className="actions">
-              <button
-                className="primary"
-                ref={startButton}
-                disabled={
-                  running || heroState !== 'unlocked' || !searched.length || !slot.relics.length
-                }
-              >
-                生成方案
-              </button>
-              {running && (
-                <button type="button" disabled={cancelling} onClick={cancel}>
-                  {cancelling ? '正在取消' : '取消求解'}
-                </button>
-              )}
-            </div>
           </form>
           {(!searched.length || heroState !== 'unlocked') && (
             <p className="notice">
@@ -600,10 +675,11 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             </p>
           )}
           {!slot.relics.length && <p className="notice">此存档槽没有可用于配装的遗物。</p>}
-          {notice && <p role="alert">{notice}</p>}
         </section>
         <section className="panel solution-panel">
-          <h2>求解结果</h2>
+          <h2 className="solver-section-heading" ref={resultsHeading} tabIndex={-1}>
+            求解结果
+          </h2>
           <p
             role="status"
             data-status={outcome && !running ? resultTone[outcome.status] : undefined}
@@ -617,8 +693,9 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           {running && <progress aria-label="求解正在运行" />}
           {stats && (
             <p className="muted">
-              {Math.round(stats.elapsedMs)} ms · 已检查 {stats.examinedVessels} /{' '}
-              {stats.plannedVessels} 个容器 · {stats.nodes} 个节点
+              已用 {Math.round(stats.elapsedMs / 1000)} 秒 · 已检查 {stats.examinedVessels} /{' '}
+              {stats.plannedVessels} 个容器
+              {results[0]?.slotTargetHits.some(Boolean) && ' · 按单件命中的目标组数排序'}
             </p>
           )}
           {outcome?.diagnostics.map((diagnostic, index) => {
@@ -659,7 +736,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           {outcome &&
             (outcome.status === 'timeout' || outcome.status === 'cancelled') &&
             !outcome.results.length && <p>搜索结束前尚未找到方案。</p>}
-          {(outcome ?? progress)?.results.map((solution, index) => {
+          {results.map((solution, index) => {
             const { vesselId, orderedSlotAssignments } = solution.build
             return (
               <SolutionCard

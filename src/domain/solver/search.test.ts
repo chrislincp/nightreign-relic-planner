@@ -150,7 +150,12 @@ describe('solve', () => {
         { now: () => 0 },
       )
 
-      const expected: Array<{ vesselId: number; ids: string[]; score: number }> = []
+      const expected: Array<{
+        vesselId: number
+        ids: string[]
+        score: number
+        slotTargetHits: number[]
+      }> = []
       for (const { vesselId } of vessels) {
         if (locks.length && vesselId !== 2) continue
         const current: Relic[] = []
@@ -176,6 +181,10 @@ describe('solve', () => {
               vesselId,
               ids: current.map((item) => item.stableInstanceId),
               score: 4 * additive + 2 * cap - 2 * lowEffective - curses - wasted,
+              slotTargetHits: current.map(
+                ({ positiveEffects }) =>
+                  Number(positiveEffects.includes(1)) + Number(positiveEffects.includes(2)),
+              ),
             })
             return
           }
@@ -190,17 +199,24 @@ describe('solve', () => {
         }
         enumerate(0)
       }
-      expected.sort(
-        (a, b) =>
+      expected.sort((a, b) => {
+        const aHits = [...a.slotTargetHits].sort((left, right) => right - left)
+        const bHits = [...b.slotTargetHits].sort((left, right) => right - left)
+        for (let index = 0; index < aHits.length; index++) {
+          if (aHits[index] !== bHits[index]) return bHits[index] - aHits[index]
+        }
+        return (
           b.score - a.score ||
           a.vesselId - b.vesselId ||
-          (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0),
-      )
+          (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0)
+        )
+      })
       const rank = ({ results }: SolveResult) =>
-        results.map(({ build, score }) => ({
+        results.map(({ build, score, slotTargetHits }) => ({
           vesselId: build.vesselId,
           ids: build.orderedSlotAssignments,
           score,
+          slotTargetHits,
         }))
       expect(solution.status, 'trial ' + trial).toBe(expected.length ? 'exact' : 'no-solution')
       expect(rank(solution), 'trial ' + trial).toEqual(expected.slice(0, k))
@@ -292,6 +308,32 @@ describe('solve', () => {
       )
       expect(result.status).toBe('invalid')
     }
+  })
+
+  it('keeps a wide target hit count in native slot order and prioritizes it over the score', async () => {
+    const result = await solve(
+      input({
+        relics: [relic('a', [2]), relic('b'), relic('c'), relic('z', [1, 3], [4])],
+        locks: [{ vesselId: 1, slotId: 'n0', stableInstanceId: 'b' }],
+        targets: Array.from({ length: 300 }, () => ({
+          selector: { effectIds: [1, 2, 3], polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+        })),
+        curseWeight: 1,
+      }),
+    )
+    expect(result.status).toBe('exact')
+    expect(result.results[0]).toMatchObject({
+      build: { orderedSlotAssignments: ['b', 'a', 'z'] },
+      slotTargetHits: [0, 300, 300],
+      score: -1,
+    })
+    expect(result.results[2]).toMatchObject({
+      build: { orderedSlotAssignments: ['b', 'a', 'c'] },
+      slotTargetHits: [0, 300, 0],
+      score: 0,
+    })
   })
 
   it('rejects unverified group coverage and mixed rule versions', async () => {
