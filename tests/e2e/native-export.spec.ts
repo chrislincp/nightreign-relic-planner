@@ -490,6 +490,108 @@ test('exports one delete, rename and add batch from a full slot and reimports al
   expectPrivate()
 })
 
+test('user action order determines the physical row for a dense add and an original deletion', async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  const original = nativeExportSave(6)
+  const added = 'Ordered Add'
+  for (const sequence of ['delete then add', 'add then delete'] as const) {
+    await test.step(sequence, async () => {
+      const page = await browser.newPage({ baseURL, serviceWorkers: 'block' })
+      try {
+        const { input, expectPrivate } = await importOfflineFixture(
+          page,
+          page.context(),
+          testInfo,
+          original,
+        )
+        await navigate(page, '预设管理')
+        await selectHero(page, '追踪者')
+        await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+        const addFirst = sequence === 'add then delete'
+        if (addFirst) await addPreset(page, added)
+        await deletePreset(page, 2, NATIVE_DUPLICATE_NAME)
+        if (!addFirst) await addPreset(page, added)
+        await expectTotal(page, 6)
+
+        await navigate(page, '备份与导出')
+        const output = testInfo.outputPath(`${sequence}.sl2`)
+        const startedAt = Date.now()
+        const exported = await downloadSave(page, '导出游戏存档', output)
+        const addedIndex = addFirst ? 6 : 2
+        verifyNativeExport(original, exported, (expected, decrypted) => {
+          expect(
+            [decrypted[rowOffset(2)], decrypted[rowOffset(6)]],
+            `occupied flags at the original row and the first unused tail row after ${sequence}`,
+          ).toEqual(addFirst ? [0, 1] : [1, 0])
+          if (!addFirst) writeExpectedDeletion(expected, 2)
+          writeExpectedAddition(
+            expected,
+            decrypted,
+            addedIndex,
+            added,
+            NATIVE_TWIN,
+            startedAt,
+            Date.now(),
+          )
+          if (addFirst) writeExpectedDeletion(expected, 2)
+        })
+        await expectOriginalBackup(
+          page,
+          input,
+          original,
+          testInfo.outputPath(`${sequence}-backup.sl2`),
+        )
+        await reimportSave(page, output, exported)
+        await expectTotal(page, 6)
+        await expectPresetLoadout(page, addedIndex, added, NATIVE_TWIN)
+        await expect(preset(page, NATIVE_DUPLICATE_NAME, 3)).toBeVisible()
+        expectPrivate()
+      } finally {
+        await page.close()
+      }
+    })
+  }
+})
+
+test('user action order preserves the renamed UTF-16 name in the deleted physical row', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { original, input, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(6),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  const renamed = 'QA-2'
+  await renamePreset(page, 2, NATIVE_DUPLICATE_NAME, renamed)
+  await deletePreset(page, 2, renamed)
+  await expectTotal(page, 5)
+
+  await navigate(page, '备份与导出')
+  const output = testInfo.outputPath('synthetic-renamed-then-deleted.sl2')
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedName(expected, 2, renamed)
+    writeExpectedDeletion(expected, 2)
+    const start = rowOffset(2) + 4
+    expect(decrypted.subarray(start, start + 36), 'complete name buffer in the tombstone').toEqual(
+      expected.subarray(start, start + 36),
+    )
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+  await reimportSave(page, output, exported)
+  await expectTotal(page, 5)
+  await expect(preset(page, renamed)).toHaveCount(0)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(1)
+  await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+  expectPrivate()
+})
+
 test('reuses an exact trailing tombstone to restore the dense layout', async ({
   page,
   context,
