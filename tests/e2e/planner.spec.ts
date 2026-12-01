@@ -115,7 +115,7 @@ async function importFixture(page: Page, buffer = fixture) {
 
 async function applyBasicSolution(page: Page) {
   await navigate(page, '智能配装')
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: '手动配装' })).toBeVisible()
 }
@@ -239,6 +239,13 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await page.goto('/')
   await importFixture(page, plannerEffectsSave())
   await navigate(page, '遗物仓库')
+  await page.mouse.move(0, 0)
+
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 20, 31)')
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(20, 25, 35)')
+  const currentPage = page.getByRole('navigation').locator('[aria-current="page"]')
+  await expect(currentPage).toHaveCSS('background-color', 'rgb(41, 54, 77)')
+  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(113, 137, 178)')
 
   const list = page.getByRole('listbox', { name: '遗物列表' })
   const detail = page.getByRole('complementary', { name: '遗物详情' })
@@ -277,6 +284,14 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await expect(results).toContainText(curseLabel)
   await results.click()
 
+  await expect(detail).toHaveCSS('background-color', 'rgb(26, 33, 48)')
+  const swatch = results.locator('.relic-swatch[data-color="red"]')
+  await expect(swatch).toHaveCSS('border-top-color', 'rgb(184, 77, 80)')
+  await expect(swatch).toHaveCSS('background-color', 'rgb(50, 31, 40)')
+  const deepBadge = results.locator('.relic-row-kind[data-kind="deep"]')
+  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
+  await expect(deepBadge).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+
   for (const view of [results, detail]) {
     const rows = view.locator('.relic-effect-slot')
     await expect(rows).toHaveCount(3)
@@ -298,6 +313,14 @@ test('shows and searches tracked Chinese labels on the static build @production'
   }
   const positive = detail.locator('.relic-effect[data-polarity="positive"]')
   const negative = detail.locator('.relic-effect[data-polarity="negative"]')
+  await expect(positive.first().locator('.relic-effect-text')).toHaveCSS(
+    'color',
+    'rgb(183, 201, 230)',
+  )
+  await expect(negative.first().locator('.relic-effect-text')).toHaveCSS(
+    'color',
+    'rgb(199, 118, 118)',
+  )
   await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
     'ID 6001400 · 等级待确认',
   )
@@ -557,7 +580,7 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(options).toHaveCount(1)
   await expect(options).toContainText('1 负')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
 
   await expect(first).toContainText('普通遗物 #100')
@@ -578,9 +601,10 @@ test('retains the equipped deep relic and its lock when solving ordinary slots',
   await expect(deepSlot).toContainText('深夜遗物 #30009')
   await page.getByRole('button', { name: '锁定深夜槽 3', exact: true }).click()
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByText('高级设置', { exact: true }).click()
   await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
   await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
   await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
@@ -635,13 +659,38 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await page.getByRole('option', { name: /安定者的遗志 #2070/ }).click()
   await page.getByRole('button', { name: '添加为必带遗物' }).click()
   await expect(page.getByRole('button', { name: /移除必带遗物.*c0800013/ })).toBeVisible()
-  await page.getByRole('button', { name: '添加目标词条' }).click()
-  const effect = page.getByRole('combobox', { name: '目标词条', exact: true })
+  const start = page.getByRole('button', { name: '生成方案', exact: true })
+  const results = page.locator('article.result')
+  const addTarget = page.getByRole('button', { name: '添加目标词条', exact: true })
+  const firstTarget = page.getByRole('group', { name: '目标 1', exact: true })
+  const effect = firstTarget.getByRole('combobox', { name: '目标词条', exact: true })
+  await expect(effect).toBeVisible()
+  await expect(start).toHaveCSS('background-color', 'rgb(130, 155, 196)')
+  await start.hover()
+  await expect(start).toHaveCSS('background-color', 'rgb(155, 178, 214)')
+  await page.mouse.down()
+  await expect(start).toHaveCSS('background-color', 'rgb(98, 125, 168)')
+  await page.mouse.up()
+  await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+  await expect(results).not.toHaveCount(0)
+  for (const result of await results.all()) {
+    await expect(result).toContainText('必带遗物 #c0800013')
+  }
+
   await effect.fill('强韧 1')
+  await start.click()
+  await expect(effect).toBeFocused()
+  expect(await effect.evaluate((input: HTMLInputElement) => input.validity.customError)).toBe(true)
   await expect(page.getByRole('option', { name: /#7001000/ })).toBeVisible()
   await effect.press('ArrowDown')
   await effect.press('Enter')
-  const start = page.getByRole('button', { name: '开始求解', exact: true })
+  await addTarget.click()
+  const secondTarget = page.getByRole('group', { name: '目标 2', exact: true })
+  await expect(secondTarget).toBeVisible()
+  await start.click()
+  await expect(page.getByRole('alert')).toContainText('目标 2')
+  await expect(results).toHaveCount(0)
+  await secondTarget.getByRole('button', { name: '移除目标 2', exact: true }).click()
   await page.getByText('高级设置', { exact: true }).click()
   const scope = page.getByRole('combobox', { name: '候选容器', exact: true })
   await scope.selectOption('1000')
@@ -649,7 +698,6 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(page.getByRole('status')).toHaveText('当前规则和范围内没有符合条件的方案')
   await scope.selectOption('all')
   await start.click()
-  const results = page.locator('article.result')
   await expect(results).toHaveCount(2)
   await expect(results.getByRole('heading')).toHaveText([
     '1. 追踪者 · 追忆容器',
@@ -658,6 +706,9 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
+  const matches = result.getByRole('list', { name: '目标匹配', exact: true })
+  await expect(matches).toContainText('强韧度＋１')
+  await expect(matches).toContainText('生效次数待确认')
   await result.getByText('评分明细', { exact: true }).click()
   await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
   await result.getByRole('button', { name: '应用方案' }).click()
@@ -666,20 +717,28 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
   await expect(slots).toHaveCount(6)
   const slotColors = [
-    ['red', '红色'],
-    ['yellow', '黄色'],
-    ['any', '通配'],
-    ['red', '红色'],
-    ['blue', '蓝色'],
-    ['green', '绿色'],
+    ['red', '红色', '184, 77, 80', '50, 31, 40'],
+    ['yellow', '黄色', '186, 152, 77', '48, 42, 29'],
+    ['any', '通配', '173, 183, 201', '38, 44, 55'],
+    ['red', '红色', '184, 77, 80', '50, 31, 40'],
+    ['blue', '蓝色', '82, 125, 185', '28, 41, 63'],
+    ['green', '绿色', '77, 152, 127', '28, 48, 45'],
   ]
-  for (const [index, [color, label]] of slotColors.entries()) {
+  for (const [index, [color, label, border, background]] of slotColors.entries()) {
     const slot = slots.nth(index)
-    await expect(slot.locator('..')).toHaveAttribute('data-slot-color', color)
+    const card = slot.locator('..')
+    await expect(card).toHaveAttribute('data-slot-color', color)
+    await expect(card).toHaveCSS('border-top-color', `rgb(${border})`)
+    await expect(card).toHaveCSS('background-color', `rgb(${background})`)
     await expect(slot).toHaveAccessibleDescription(new RegExp(`^${label} · `))
   }
+  const deepHeading = page.getByRole('heading', { name: '深夜槽', exact: true })
+  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
+  await expect(deepHeading).toHaveCSS('background-color', 'rgb(41, 36, 61)')
   const wild = slots.nth(2)
   await expect(wild).toContainText('安定者的遗志 #2070')
+  const summary = page.getByRole('region', { name: '词条汇总' })
+  await expect(summary.getByRole('heading', { name: '安定者的遗志', exact: true })).toBeVisible()
   await expect(wild.locator('..')).toHaveCSS('border-top-style', 'double')
   await expect(page.getByText('当前容器的深夜槽解锁状态待确认。')).toBeVisible()
   await slots.nth(3).click()
@@ -768,12 +827,12 @@ test('reports exhausted search without silently dropping the curse restriction',
   await page.getByText('高级设置', { exact: true }).click()
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)
 
   await ban.uncheck()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
 })

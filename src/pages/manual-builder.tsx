@@ -316,7 +316,7 @@ export function ManualBuilder({
             </button>
           </div>
           {slotGroups.map(({ kind, label, start }) => (
-            <section key={kind} className="slot-group" aria-label={label}>
+            <section key={kind} className="slot-group" data-kind={kind} aria-label={label}>
               <h3>{label}</h3>
               {kind === 'deep' && !depthKnown && (
                 <p className="muted">

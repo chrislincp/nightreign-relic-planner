@@ -14,7 +14,7 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
   const request = useRef<AbortController | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
   const [progress, setProgress] = useState<{ completed: number; total: number }>()
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => () => request.current?.abort(), [])
@@ -23,7 +23,7 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    setMessage('')
+    setMessage(undefined)
     setProgress({ completed: 0, total: 0 })
     try {
       const document = await importSave(file, {
@@ -34,15 +34,15 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
       })
       if (request.current !== controller || controller.signal.aborted) return
       const opened = onImport({ file, document })
-      setMessage(opened ? '存档导入成功。' : '已保留当前存档。')
+      setMessage(
+        opened ? { text: '存档导入成功。', status: 'success' } : { text: '已保留当前存档。' },
+      )
     } catch (error) {
       if (request.current !== controller) return
       setMessage(
         controller.signal.aborted
-          ? '已取消导入。'
-          : error instanceof Error
-            ? error.message
-            : '解析失败。',
+          ? { text: '已取消导入。' }
+          : { text: error instanceof Error ? error.message : '解析失败。', status: 'error' },
       )
     } finally {
       if (request.current === controller) {
@@ -115,7 +115,11 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
               </span>
             </div>
           )}
-          {message && <p role="status">{message}</p>}
+          {message && (
+            <p role="status" data-status={message.status}>
+              {message.text}
+            </p>
+          )}
         </div>
         <aside className="panel privacy">
           <p className="eyebrow">本地处理</p>

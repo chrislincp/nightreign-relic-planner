@@ -10,7 +10,7 @@ import '@/app/styles.css'
 const slotId = 'USERDATA_00'
 const fingerprint = 'a'.repeat(64)
 const items = [
-  { itemId: 100, effects: [11000] },
+  { itemId: 2071, effects: [11000] },
   { itemId: 101, effects: [] },
   { itemId: 109, effects: [] },
   { itemId: 30000, effects: [7033200] },

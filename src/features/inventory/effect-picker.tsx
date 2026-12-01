@@ -7,13 +7,23 @@ interface EffectPickerProps {
   value: string
   onChange: (id: string) => void
   required?: boolean
+  openOnFocus?: boolean
+  validateQuery?: boolean
 }
 
 function searchText(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 }
 
-export function EffectPicker({ label, options, value, onChange, required }: EffectPickerProps) {
+export function EffectPicker({
+  label,
+  options,
+  value,
+  onChange,
+  required,
+  openOnFocus = true,
+  validateQuery = false,
+}: EffectPickerProps) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -41,10 +51,11 @@ export function EffectPicker({ label, options, value, onChange, required }: Effe
     ),
   )
   const selection = choices.find(({ id }) => String(id) === value)
+  const missingSelection = !selection && (required || (validateQuery && query.trim() !== ''))
 
   useEffect(() => {
-    input.current?.setCustomValidity(required && !selection ? '请从列表中选择一个词条。' : '')
-  }, [required, selection])
+    input.current?.setCustomValidity(missingSelection ? '请从列表中选择一个词条。' : '')
+  }, [missingSelection])
 
   function choose(id: number) {
     onChange(String(id))
@@ -76,7 +87,7 @@ export function EffectPicker({ label, options, value, onChange, required }: Effe
         placeholder="输入词条名称或 ID"
         value={selection ? selection.label.replace(/[\r\n]+/g, ' ') : query}
         onFocus={(event) => {
-          setOpen(true)
+          if (openOnFocus) setOpen(true)
           if (selection) event.currentTarget.select()
         }}
         onClick={() => setOpen(true)}
@@ -86,6 +97,9 @@ export function EffectPicker({ label, options, value, onChange, required }: Effe
           setQuery(event.target.value)
           setOpen(true)
           setActive(-1)
+        }}
+        onInvalid={() => {
+          if (validateQuery) setOpen(true)
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return

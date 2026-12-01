@@ -14,11 +14,15 @@
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: baseline;
   gap: 0.4rem;
-  color: var(--ice);
+  color: var(--highlight);
   line-height: 1.45;
 }
 .relic-effect[data-polarity='negative'] {
-  color: var(--red-stone);
+  color: var(--error);
+}
+.relic-row:hover .relic-effect[data-polarity='negative'],
+.relic-row[aria-selected='true'] .relic-effect[data-polarity='negative'] {
+  color: color-mix(in srgb, var(--error), var(--text) 26%);
 }
 .relic-effect[data-polarity='positive'] + .relic-effect[data-polarity='negative'] {
   margin: 0.15rem 0 0 0.45rem;

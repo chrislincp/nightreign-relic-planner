@@ -43,39 +43,47 @@ export function Summary({ slots, selectedSlot, heroId, conditions, onConditions 
   return (
     <section className="panel" aria-labelledby={headingId}>
       <h2 id={headingId}>词条汇总</h2>
+      {selectedSlot === undefined && !slots.some((slot) => slot.occupied) && (
+        <p className="muted">尚未装备遗物。</p>
+      )}
       {slots.map(({ label, occupied, relic }, slotIndex) => {
-        if (selectedSlot !== undefined && selectedSlot !== slotIndex) return null
+        if (selectedSlot === undefined ? !occupied : selectedSlot !== slotIndex) return null
         return (
           <div className="relic-summary-group" key={label}>
-            <h3>{label}</h3>
+            <h3>
+              {relic
+                ? (gameRules.relicIdentities.get(relic.itemId)?.['zh-CN'] ?? relicLabel(relic))
+                : label}
+            </h3>
             {relic ? (
-              <>
-                <p className="relic-summary-name">{relicLabel(relic)}</p>
-                {effects[slotIndex].length ? (
-                  <RelicEffects
-                    relic={relic}
-                    renderMeta={({ effectId, polarity, index }) => {
-                      const polarityOffset =
-                        polarity === 'negative' ? relic.positiveEffects.length : 0
-                      const item =
-                        evaluation.occurrences[offsets[slotIndex] + polarityOffset + index]
-                      const count = evaluation.count({ effectId, polarity })
-                      return (
-                        <>
-                          {item && effectStatuses[item.status]}
-                          {count.raw > 1 &&
-                            ` · 整套原始 ${count.raw}，已验证生效 ${count.effective}`}
-                          {count.raw > 1 &&
-                            count.possibleEffective > count.effective &&
-                            `（最多可能 ${count.possibleEffective}）`}
-                        </>
-                      )
-                    }}
-                  />
-                ) : (
-                  <p className="muted">无词条</p>
-                )}
-              </>
+              effects[slotIndex].length ? (
+                <RelicEffects
+                  relic={relic}
+                  renderMeta={({ effectId, polarity, index }) => {
+                    const polarityOffset =
+                      polarity === 'negative' ? relic.positiveEffects.length : 0
+                    const item = evaluation.occurrences[offsets[slotIndex] + polarityOffset + index]
+                    const count = evaluation.count({ effectId, polarity })
+                    const notes: string[] = []
+                    if (
+                      item &&
+                      item.status !== 'unknown-rule' &&
+                      item.status !== 'unknown-definition'
+                    )
+                      notes.push(effectStatuses[item.status])
+                    if (count.raw > 1) {
+                      const range =
+                        count.possibleEffective > count.effective
+                          ? `（最多可能 ${count.possibleEffective}）`
+                          : ''
+                      notes.push(`整套原始 ${count.raw}，已验证生效 ${count.effective}${range}`)
+                    }
+                    return notes.length ? notes.join(' · ') : null
+                  }}
+                />
+              ) : (
+                <p className="muted">无词条</p>
+              )
             ) : (
               <p className="muted">{occupied ? '实例待核对' : '空槽位'}</p>
             )}

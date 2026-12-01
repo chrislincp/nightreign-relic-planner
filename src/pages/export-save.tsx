@@ -6,7 +6,7 @@ import { downloadFile } from '@/features/presets/download-file'
 export function ExportSave({ session, active }: { session: SaveSession; active: boolean }) {
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
@@ -15,7 +15,7 @@ export function ExportSave({ session, active }: { session: SaveSession; active: 
     const controller = new AbortController()
     task.current = controller
     setValidating(true)
-    setMessage('')
+    setMessage(undefined)
     try {
       const copy = await exportVerifiedCopy(
         session.file,
@@ -24,14 +24,15 @@ export function ExportSave({ session, active }: { session: SaveSession; active: 
       )
       controller.signal.throwIfAborted()
       downloadFile(copy, 'NR0000-已校验副本.sl2')
-      setMessage('校验通过 · 容器与来源 SHA-256 一致，变更 0 项。')
+      setMessage({ text: '校验通过 · 容器与来源 SHA-256 一致，变更 0 项。', status: 'success' })
     } catch (error) {
       setMessage(
         controller.signal.aborted
-          ? '已取消导出校验。'
-          : error instanceof Error
-            ? error.message
-            : '原样导出校验失败。',
+          ? { text: '已取消导出校验。' }
+          : {
+              text: error instanceof Error ? error.message : '原样导出校验失败。',
+              status: 'error',
+            },
       )
     } finally {
       task.current = undefined
@@ -83,7 +84,11 @@ export function ExportSave({ session, active }: { session: SaveSession; active: 
             </button>
             {validating && <button onClick={() => task.current?.abort()}>取消校验</button>}
           </div>
-          {message && <p role="status">{message}</p>}
+          {message && (
+            <p role="status" data-status={message.status}>
+              {message.text}
+            </p>
+          )}
           <h3>恢复副本</h3>
           <ol className="recovery-list">
             <li>先退出游戏，再在独立目录保留原始存档的备份。</li>

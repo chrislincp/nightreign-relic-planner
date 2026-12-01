@@ -162,7 +162,7 @@ function VirtualRelicList({ relics, selectedId, onSelect, drag }: RelicListProps
               / {relic.negativeEffects.length} 负
             </small>
           </div>
-          <span className="relic-row-kind">
+          <span className="relic-row-kind" data-kind={relic.kind}>
             {kinds[relic.kind]}
             {relic.favorite ? ' ★' : ''}
           </span>

@@ -117,3 +117,14 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | 任选目标求解 | /root/alternative_targets | solver_worker · gpt-6.2-sol / high，一致 | 已结束。支持跨 ID 计数、约束和评分，领域与独立穷举对照通过。 |
 | 独立回归 | /root/grouped_effects_qa | qa · gpt-6.2-sol / high，一致 | 已结束。Chromium、WebKit 各 19 项 E2E 通过。WebKit 改用可正常处理 SPA 回退的本地预览后复验通过。 |
 | 计数与剪枝复核 | /root/verify_union | solver · gpt-6.2-astra / high，一致 | 已结束。独立复跑领域和穷举对照 22 项，确认组内只计一次及剪枝上界有效。 |
+
+## 配装交互简化与双配色体系
+
+基线 `37dbcb0`。下列具名任务均结束，已核对子线程 session_meta 和最后的 turn_context 与 TOML 配置，均为客户端运行记录。Provider 后端未独立验证。
+
+| 任务 | spawn_agent 路径 | 请求与客户端记录 | 验证结果 |
+| --- | --- | --- | --- |
+| 目标词条输入及关联版本 | /root/simple_targets | frontend · gpt-6.2-sol / high | 关联版本限定持有数据与已核验映射，键盘与窄屏浏览器操作通过。 |
+| 实际命中与叠加解释 | /root/result_matches | frontend · gpt-6.2-sol / high | 实装版本、同名 ID、组级计数及排除显示通过双浏览器验证。 |
+| 主题与遗物色板 | /root/specified_palette | ui_designer · gpt-6.2-astra / high | 核对主题及六组标识、背景色，浏览器实算色值通过。 |
+| 独立回归 | /root/simpler_flow_qa | qa · gpt-6.2-sol / high | 发现鼠标提交时收起搜索结果造成按钮位移，主 Agent 改为浮层后双浏览器各 19 项通过。 |

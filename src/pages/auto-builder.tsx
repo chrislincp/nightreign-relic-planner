@@ -39,6 +39,14 @@ const stateLabels: Record<SolveResult['status'], string> = {
   invalid: '请检查求解条件',
   error: '求解出错',
 }
+const resultTone: Record<SolveResult['status'], string> = {
+  exact: 'success',
+  'no-solution': 'warning',
+  timeout: 'warning',
+  cancelled: 'warning',
+  invalid: 'error',
+  error: 'error',
+}
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
 
 export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: AutoBuilderProps) {
@@ -46,7 +54,19 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [heroId, setHeroId] = useState(build.heroId)
   const [mode, setMode] = useState(build.mode)
   const [vesselScope, setVesselScope] = useState('all')
-  const [targets, setTargets] = useState<SearchTarget[]>([])
+  const [targets, setTargets] = useState<SearchTarget[]>(() => [emptyTarget()])
+  const first = targets[0]
+  const onlyBlankTarget =
+    targets.length === 1 &&
+    first.effects.length === 0 &&
+    first.polarity === 'positive' &&
+    !first.explicitBasis &&
+    !first.exclude &&
+    first.min === '1' &&
+    !first.max &&
+    !first.prefer &&
+    !first.avoid
+  const activeTargets = onlyBlankTarget ? [] : targets
   const [requiredIds, setRequiredIds] = useState<string[]>([])
   const [scenario, setScenario] = useState(conditions)
   const [banCurses, setBanCurses] = useState(false)
@@ -179,7 +199,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       )
     }
     clearResult()
-    setNotice('已调整这一项条件。请重新开始求解。')
+    setNotice('已调整条件，请重新生成方案。')
     startButton.current?.focus()
   }
 
@@ -188,22 +208,13 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     if (!searched.length || !slot.relics.length || heroState !== 'unlocked' || active.current)
       return
     clearResult()
-    const missingTarget = targets.findIndex((target) =>
-      target.scope === 'effect' ? target.effects.length === 0 : !target.family,
-    )
+    const missingTarget = activeTargets.findIndex((target) => !target.effects.length)
     if (missingTarget !== -1) {
       setNotice(`请选择目标 ${missingTarget + 1} 的词条。`)
       return
     }
-    const constraints: SolveTarget[] = targets.map((target) => ({
-      selector:
-        target.scope === 'family'
-          ? {
-              polarity: target.polarity,
-              stackGroup: target.family,
-              tiers: target.tier === '' ? undefined : [Number(target.tier)],
-            }
-          : { polarity: target.polarity, effectIds: target.effects },
+    const constraints: SolveTarget[] = activeTargets.map((target) => ({
+      selector: { polarity: target.polarity, effectIds: target.effects },
       basis: target.basis,
       min: optionalInteger(target.min),
       max: optionalInteger(target.max),
@@ -364,7 +375,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     outcome?.status === 'no-solution'
       ? suggestedRelaxations({
           diagnostics: outcome.diagnostics,
-          targets,
+          targets: activeTargets,
           banCurses,
           requiredIds,
           canSearchMoreVessels: !locksApply && allVessels.length > searched.length,
@@ -379,7 +390,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       <div className="builder-grid">
         <section className="panel">
           <div className="section-heading">
-            <h2>目标与范围</h2>
+            <h2>配装条件</h2>
             <button onClick={onManual}>前往手动配装</button>
           </div>
           <form onSubmit={start}>
@@ -396,20 +407,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 emptyLabel="选择角色"
                 allowEmptySelection
               />
-              <label>
-                配装模式
-                <select
-                  value={mode}
-                  onChange={(event) => {
-                    setMode(event.target.value === 'deep' ? 'deep' : 'normal')
-                    setVesselScope('all')
-                    clearResult()
-                  }}
-                >
-                  <option value="normal">普通模式</option>
-                  <option value="deep">深夜模式</option>
-                </select>
-              </label>
               {locksApply ? (
                 <p className="notice">
                   手动配装已锁定 {locks.length} 个槽位，搜索限于{vesselLabel(build.vesselId)}。
@@ -431,10 +428,18 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                     )
                     clearResult()
                   }}
-                  onDelete={() => {
-                    setTargets((items) => items.filter((item) => item.id !== target.id))
-                    clearResult()
-                  }}
+                  onDelete={
+                    onlyBlankTarget
+                      ? undefined
+                      : () => {
+                          setTargets((items) =>
+                            items.length === 1
+                              ? [emptyTarget()]
+                              : items.filter((item) => item.id !== target.id),
+                          )
+                          clearResult()
+                        }
+                  }
                 />
               ))}
               <button
@@ -446,9 +451,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               >
                 添加目标词条
               </button>
-              <p className="muted">
-                同一目标里的词条任选其一，默认至少命中 1 次。添加多个目标时，每组都须满足。
-              </p>
+              <p className="muted">同一目标内任选一个，不同目标须同时满足。</p>
               <RequiredRelics
                 instanceById={instanceById}
                 ids={requiredIds}
@@ -457,9 +460,28 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 disabled={running}
                 onChange={updateRequired}
               />
-              <details onChange={clearResult}>
+              <details
+                onChange={clearResult}
+                onInvalid={(event) => {
+                  event.currentTarget.open = true
+                }}
+              >
                 <summary>高级设置</summary>
                 <div className="form-pair">
+                  <label>
+                    配装模式
+                    <select
+                      value={mode}
+                      onChange={(event) => {
+                        setMode(event.target.value === 'deep' ? 'deep' : 'normal')
+                        setVesselScope('all')
+                        clearResult()
+                      }}
+                    >
+                      <option value="normal">普通模式</option>
+                      <option value="deep">深夜模式</option>
+                    </select>
+                  </label>
                   {!locksApply && (
                     <label>
                       候选容器
@@ -559,7 +581,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   running || heroState !== 'unlocked' || !searched.length || !slot.relics.length
                 }
               >
-                开始求解
+                生成方案
               </button>
               {running && (
                 <button type="button" disabled={cancelling} onClick={cancel}>
@@ -582,8 +604,15 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
         </section>
         <section className="panel solution-panel">
           <h2>求解结果</h2>
-          <p role="status">
-            {running ? '正在搜索' : outcome ? stateLabels[outcome.status] : '设置目标后开始求解。'}
+          <p
+            role="status"
+            data-status={outcome && !running ? resultTone[outcome.status] : undefined}
+          >
+            {running
+              ? '正在搜索'
+              : outcome
+                ? stateLabels[outcome.status]
+                : '生成后可在这里查看并应用方案。'}
           </p>
           {running && <progress aria-label="求解正在运行" />}
           {stats && (
