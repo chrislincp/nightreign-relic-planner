@@ -182,6 +182,7 @@ class NoRedirect(HTTPRedirectHandler):
 def smoke(directory, revision, url, require_wasm):
     _, samples = inspect_dist(directory, revision, require_wasm)
     opener = build_opener(ProxyHandler({}), NoRedirect())
+    opener.addheaders = [("User-Agent", "Nightreign-Relic-Planner-Release-Check/1.0 (+https://github.com/chrislincp/nightreign-relic-planner)")]
 
     def check(path, file, media_types, cache_control=None):
         with opener.open(url + path, timeout=8) as response:
