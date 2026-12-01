@@ -34,6 +34,7 @@ self.onmessage = async ({ data }: MessageEvent<SaveRequest>) => {
           requestId,
           changes: output.changes,
           sourceHash: output.sourceHash,
+          verifiedHash: output.verifiedHash,
           bytes: buffer,
         },
         { transfer: [buffer] },

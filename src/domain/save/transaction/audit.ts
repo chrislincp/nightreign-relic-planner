@@ -86,7 +86,8 @@ export function auditReread(
   check(
     before.format === after.format &&
       before.supportedVersion === after.supportedVersion &&
-      before.slots.length === after.slots.length,
+      before.slots.length === after.slots.length &&
+      before.writeCapability === after.writeCapability,
     'verification',
     '导出文件重读后的格式或角色槽发生变化。',
   )
@@ -95,14 +96,17 @@ export function auditReread(
     check(other, 'verification', '导出文件缺少原存档槽。')
     // Confirm all known domain fields other than presets. Unknown fields are
     // protected by auditBytes; structured equality alone cannot protect them.
-    const { presets, ...context } = slot
-    const { presets: received, ...reloaded } = other
+    const target = plan.get(slot.slotId)
+    const { presets, nativePresetLayout: layout, ...context } = slot
+    const { presets: received, nativePresetLayout: rereadLayout, ...reloaded } = other
+    const expectedLayout =
+      layout && target?.nativeRows ? { ...layout, rows: target.nativeRows } : layout
     check(
-      JSON.stringify(context) === JSON.stringify(reloaded),
+      JSON.stringify(context) === JSON.stringify(reloaded) &&
+        JSON.stringify(expectedLayout) === JSON.stringify(rereadLayout),
       'verification',
       '遗物、解锁状态或当前装备发生变化。',
     )
-    const target = plan.get(slot.slotId)
     if (!target) {
       check(
         JSON.stringify(presets) === JSON.stringify(received),
@@ -117,11 +121,17 @@ export function auditReread(
       '导出预设总数不符。',
     )
     const additions = [...target.additions]
+    const selected = new Set(presets?.filter((p) => p.selected).map((p) => p.recordIndex))
     const ids = new Set<number>()
     for (const preset of received) {
       check(!ids.has(preset.recordIndex), 'verification', '预设物理记录重复。')
       ids.add(preset.recordIndex)
       const expected = target.existing.get(preset.recordIndex)
+      check(
+        Boolean(preset.selected) === (expected !== undefined && selected.has(preset.recordIndex)),
+        'verification',
+        '导出后的角色预设选择发生变化。',
+      )
       if (expected)
         check(samePreset(preset, expected), 'verification', '原生预设重读内容与变更清单不符。')
       else {

@@ -1,5 +1,9 @@
 # 里程碑记录
 
+## Windows 预设管理与导出候选
+
+当前候选分支已完成名称输入、跨角色容量、编辑及单条新增 .sl2 的浏览器下载。两组游戏新增样本提供布局和排序证据。真实备份的本机只读预检确认，唯一布局的槽可通过新增资格检查，双候选样本维持只读。合成浏览器测试覆盖普通及深夜配装，下载后逐字节检查原文件、其他条目、既有装备与预设，再离线重导入。实际游戏的删除及改名字段差分、GitHub 配置确认和正式站离线验收待完成。当前提交与远端检查见[功能 PR](https://github.com/chrislincp/nightreign-relic-planner/pull/9)。
+
 远程从空库初始化为 eb8db1b。开发集成 PR 为 [#1](https://github.com/chrislincp/nightreign-relic-planner/pull/1)，目标 develop。以下为相应检查时的证据。
 
 |阶段|已交付|待验收|

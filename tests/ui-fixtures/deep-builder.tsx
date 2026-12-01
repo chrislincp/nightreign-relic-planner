@@ -92,6 +92,7 @@ function DeepBuilderFixture() {
           planner={planner}
           onPlanner={setPlanner}
           onSaveDraft={() => false}
+          onPresets={() => {}}
           onSolve={() => setSolve(true)}
         />
       )}

@@ -5,6 +5,7 @@ import { createDecipheriv, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { withLocalBackupFiles } from './local-backup-files.mjs'
+import { classifyPresetSequence } from './preset-delta.mjs'
 
 const FORMAT_KEY = Buffer.from('18f6326605bd178a5524523ac0a0c609', 'hex')
 const LOADOUT_MARKER = Buffer.from('c2000300002c000003000a000400460064000000', 'hex')
@@ -87,7 +88,7 @@ function presetTable(content) {
       if (record[1] !== 0 && !heroes.has(record[1])) return null
       records.push(record)
     }
-    return { base, records }
+    return { base, records, heroStart: anchor + LOADOUT_MARKER.length }
   }
   return null
 }
@@ -95,7 +96,8 @@ function presetTable(content) {
 function comparePresets(a, b) {
   const before = presetTable(a)
   const after = presetTable(b)
-  if (!before || !after || before.base !== after.base) return null
+  if (!before || !after || before.base !== after.base || before.heroStart !== after.heroStart)
+    return null
   const changes = {
     added: 0,
     removed: 0,
@@ -103,12 +105,58 @@ function comparePresets(a, b) {
     identityOrAssignmentsChanged: 0,
     otherRecordBytesChanged: 0,
   }
+  // Physical rows and candidate field boundaries only. No save values or names in the report.
+  const fields = {
+    occupiedBoth: 0,
+    occupiedBothCountersChanged: 0,
+    occupiedBothCountersPlusOne: 0,
+    addedWithZeroCounter: 0,
+    headerByteChanged: 0,
+    byte2Changed: 0,
+    padding40To44Changed: 0,
+    trailer72To80Changed: 0,
+    namesWithZeroTail: 0,
+    namesWithNonzeroTail: 0,
+    namesWithoutTerminator: 0,
+    heroPresetSelectorsChanged: 0,
+    activeVesselsChanged: 0,
+    heroVesselTablesChanged: 0,
+  }
+  for (let hero = 0; hero < 10; hero++) {
+    const start = before.heroStart + hero * 120
+    if (a[start] !== b[start]) return null // Physical hero headers no longer aligned.
+    if (a[start + 1] !== b[start + 1]) fields.heroPresetSelectorsChanged++
+    if (!a.subarray(start + 4, start + 8).equals(b.subarray(start + 4, start + 8)))
+      fields.activeVesselsChanged++
+    if (!a.subarray(start + 8, start + 120).equals(b.subarray(start + 8, start + 120)))
+      fields.heroVesselTablesChanged++
+  }
   for (let i = 0; i < before.records.length; i++) {
     const left = before.records[i]
     const right = after.records[i]
     if (!left[1] && right[1]) changes.added++
     if (left[1] && !right[1]) changes.removed++
-    if (!left.subarray(4, 40).equals(right.subarray(4, 40))) changes.namesChanged++
+    if (left[1] && right[1]) {
+      fields.occupiedBoth++
+      if (left[3] !== right[3]) fields.occupiedBothCountersChanged++
+      if (right[3] === left[3] + 1) fields.occupiedBothCountersPlusOne++
+    }
+    if (!left[1] && right[1] && right[3] === 0) fields.addedWithZeroCounter++
+    if (left[0] !== right[0]) fields.headerByteChanged++
+    if (left[2] !== right[2]) fields.byte2Changed++
+    if (!left.subarray(40, 44).equals(right.subarray(40, 44))) fields.padding40To44Changed++
+    if (!left.subarray(72).equals(right.subarray(72))) fields.trailer72To80Changed++
+    if (!left.subarray(4, 40).equals(right.subarray(4, 40))) {
+      changes.namesChanged++
+      if (right[1]) {
+        const name = right.subarray(4, 40)
+        let end = 0
+        while (end < name.length && name.readUInt16LE(end) !== 0) end += 2
+        if (end === name.length) fields.namesWithoutTerminator++
+        else if (name.subarray(end).every((byte) => byte === 0)) fields.namesWithZeroTail++
+        else fields.namesWithNonzeroTail++
+      }
+    }
     if (left[1] !== right[1] || !left.subarray(44, 72).equals(right.subarray(44, 72)))
       changes.identityOrAssignmentsChanged++
     if (
@@ -118,10 +166,23 @@ function comparePresets(a, b) {
       changes.otherRecordBytesChanged++
   }
   const base = before.base
-  const outside =
-    diff(a.subarray(0, base), b.subarray(0, base)).changedBytes +
-    diff(a.subarray(base + 8000), b.subarray(base + 8000)).changedBytes
-  return { ...changes, bytesChangedOutsideCandidateTable: outside }
+  const region = (start, end) => diff(a.subarray(start, end), b.subarray(start, end)).changedBytes
+  const heroEnd = before.heroStart + 10 * 120
+  const outside = {
+    beforeHeroHeaders: region(0, before.heroStart),
+    heroHeadersAndVessels: region(before.heroStart, heroEnd),
+    extraVesselsAndTerminator: region(heroEnd, base),
+    afterTable: region(base + 8000, a.length),
+  }
+  return {
+    ...changes,
+    fields,
+    outside,
+    bytesChangedOutsideCandidateTable: Object.values(outside).reduce(
+      (sum, count) => sum + count,
+      0,
+    ),
+  }
 }
 
 export function compareBackups(a, b) {
@@ -151,6 +212,32 @@ export function compareBackups(a, b) {
   return { checkedEntries: before.length, envelopeChangedBytes, changedEntries }
 }
 
+function occupiedSlot(entries, slotIndex) {
+  const profile = entries[10].content
+  const marker = profile.indexOf(Buffer.from([39, 0, 0, 70, 65, 67, 69]))
+  if (marker < 65) return false
+  const flags = profile.subarray(marker - 61, marker - 51)
+  return flags.every((flag) => flag <= 1) && flags[slotIndex] === 1
+}
+
+// Compare two explicitly labelled backups locally. Equality alone cannot assign an App version.
+function versionClasses(a, b, slotIndex) {
+  const before = decode(a)
+  const after = decode(b)
+  function slotWord(entries) {
+    if (!occupiedSlot(entries, slotIndex)) return null
+    const slot = entries[slotIndex].content
+    return slot.length >= 8 ? slot.readUInt32LE(4) : null
+  }
+  const left = slotWord(before)
+  const right = slotWord(after)
+  return {
+    slotWordAt4:
+      left === null || right === null ? 'unknown' : left === right ? 'same' : 'different',
+    entry12Plaintext: before[12].content.equals(after[12].content) ? 'same' : 'different',
+  }
+}
+
 async function readBackup(filename) {
   const file = await open(filename, 'r')
   try {
@@ -174,16 +261,57 @@ async function readBackup(filename) {
   }
 }
 
+// All three inputs are decrypted with the local OpenSSL reader. The delta
+// reporter receives the normalized entries and emits only enumerated classes.
+export function comparePresetSequence(files, slotIndex) {
+  check(
+    files.length === 3 && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < 10,
+    '无效的核对请求。',
+  )
+  return classifyPresetSequence(
+    files.map((raw) => {
+      const entries = decode(raw)
+      const content = entries[slotIndex].content
+      const supported =
+        raw[9] === 0 &&
+        raw.readBigUInt64LE(16) === 64n &&
+        raw.readBigUInt64LE(32) === 32n &&
+        ((raw[10] === 0 && raw[49] === 4) || (raw[10] === 1 && raw[49] === 32)) &&
+        entries.every((_, i) => raw.readUInt32LE(64 + i * 32 + 12) === 0)
+      return {
+        raw,
+        entries,
+        content,
+        table: supported && occupiedSlot(entries, slotIndex) ? presetTable(content) : null,
+      }
+    }),
+    slotIndex,
+  )
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   try {
+    const args = process.argv.slice(2)
+    const versions = args[0] === '--version-classes'
+    const delta = args[0] === '--preset-delta'
     check(
-      process.argv.length === 4,
-      '用法：node scripts/compare-backups.mjs <第一份备份> <第二份备份>',
+      versions || delta
+        ? args.length === (delta ? 5 : 4) && /^(?:[1-9]|10)$/.test(args[1])
+        : args.length === 2 && !args[0].startsWith('--'),
+      '参数无效。单改名单删除核对用 --preset-delta 槽号 E F G。',
     )
-    const report = await withLocalBackupFiles(process.argv.slice(2), async ([first, second]) => {
-      const left = await readBackup(first)
-      const right = await readBackup(second)
-      return compareBackups(left, right)
+    const files = versions || delta ? args.slice(2) : args
+    const report = await withLocalBackupFiles(files, async (locked) => {
+      if (delta) {
+        const buffers = []
+        for (const path of locked) buffers.push(await readBackup(path))
+        return comparePresetSequence(buffers, Number(args[1]) - 1)
+      }
+      const left = await readBackup(locked[0])
+      const right = await readBackup(locked[1])
+      return versions
+        ? versionClasses(left, right, Number(args[1]) - 1)
+        : compareBackups(left, right)
     })
     process.stdout.write(JSON.stringify(report, null, 2) + '\n')
   } catch (error) {

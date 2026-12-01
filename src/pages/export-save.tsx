@@ -1,36 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
-import { exportVerifiedCopy } from '@/domain/save/transaction/download'
+import type { EditorPatch } from '@/features/presets/session-edits'
+import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
+import { presetExportError } from '@/domain/save/transaction'
 import { downloadFile } from '@/features/presets/download-file'
 
-export function ExportSave({ session, active }: { session: SaveSession; active: boolean }) {
+export function ExportSave({
+  session,
+  active,
+  patches,
+}: {
+  session: SaveSession
+  active: boolean
+  patches: EditorPatch[]
+}) {
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
   const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
+  const exportIssue = patches.length
+    ? presetExportError(session.document, { sourceHash: session.document.sourceHash, patches })
+    : '在「预设管理」新增、改名或删除预设后，可在这里核对变更并下载。'
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
-  async function validate() {
+  async function validate(changes: EditorPatch[]) {
     if (task.current) return
     const controller = new AbortController()
     task.current = controller
     setValidating(true)
     setMessage(undefined)
     try {
-      const copy = await exportVerifiedCopy(
+      const copy = await exportVerifiedTransaction(
         session.file,
-        session.document.sourceHash,
+        { sourceHash: session.document.sourceHash, patches: changes },
         controller.signal,
       )
       controller.signal.throwIfAborted()
-      downloadFile(copy, 'NR0000-已校验副本.sl2')
-      setMessage({ text: '校验通过 · 容器与来源 SHA-256 一致，变更 0 项。', status: 'success' })
+      downloadFile(copy, changes.length ? 'NR0000-预设变更副本.sl2' : 'NR0000-已校验副本.sl2')
+      setMessage({
+        text: changes.length
+          ? `已校验并导出 ${changes.length} 项预设变更。`
+          : '校验通过 · 容器与来源 SHA-256 一致，变更 0 项。',
+        status: 'success',
+      })
     } catch (error) {
       setMessage(
         controller.signal.aborted
           ? { text: '已取消导出校验。' }
           : {
-              text: error instanceof Error ? error.message : '原样导出校验失败。',
+              text: error instanceof Error ? error.message : '存档导出校验失败。',
               status: 'error',
             },
       )
@@ -69,17 +87,41 @@ export function ExportSave({ session, active }: { session: SaveSession; active: 
               </dd>
             </div>
             <div>
-              <dt>存档版本</dt>
-              <dd>待真实样本验证</dd>
+              <dt>预设导出能力</dt>
+              <dd>
+                {session.document.writeCapability === 'preset-edit'
+                  ? '已识别可修改预设的存档槽'
+                  : '仅原样导出'}
+              </dd>
             </div>
           </dl>
         </section>
         <section className="panel">
           <h2>待导出的变更</h2>
-          <p className="notice">当前写入能力为只读。目标版本、命名规则和允许变更范围尚待验证。</p>
-          <button disabled>导出游戏存档</button>
+          {!!patches.length && (
+            <ul>
+              {patches.map((patch, index) => (
+                <li key={index}>
+                  {patch.action === 'add'
+                    ? `${patch.build.slotId} · 新增 ${patch.name}`
+                    : patch.action === 'rename'
+                      ? `${patch.slotId} · 记录 #${patch.recordIndex} · ${patch.expected.name} → ${patch.name}`
+                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="notice">
+            {exportIssue ?? '下载前会重新读取副本，逐项核对预设变更和当前装备。'}
+          </p>
+          <button
+            disabled={validating || exportIssue !== null}
+            onClick={() => void validate(patches)}
+          >
+            导出游戏存档
+          </button>
           <div className="actions">
-            <button disabled={validating} onClick={() => void validate()}>
+            <button disabled={validating} onClick={() => void validate([])}>
               {validating ? '正在校验' : '校验并下载未修改存档'}
             </button>
             {validating && <button onClick={() => task.current?.abort()}>取消校验</button>}

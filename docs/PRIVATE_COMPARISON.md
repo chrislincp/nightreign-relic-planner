@@ -91,6 +91,16 @@ node scripts/verify-private-backups.mjs .private
 
 进行字节级核对时再运行 `node scripts/compare-backups.mjs .private/A.sl2 .private/B.sl2` 和 B/C、A/A0 两组对照。记录修改前后各条目差异范围。预期值通过可以证明上述读出行为，允许写入区间、原生名称边界、容量、游戏加载、切换及重进后持久化仍需各自的证据。
 
+## 已有预设的改名与删除
+
+在一份独立的游戏工作副本上依次保留三个完整退出后的文件。E 为基线。在列表中将未装备的临时预设从较长名称改为短名，保存为 F。再删除刚改名的预设并保存为 G。两次操作都保持其他预设、装备及顺序。将示例中的 `1` 换成实际存档槽号（1 至 10）。三个路径均指向已获本机只读授权的备份。
+
+```powershell
+node scripts/compare-backups.mjs --preset-delta 1 $baselineFile $renamedFile $deletedFile
+```
+
+输出仅包含分类值。分别查看名称尾部、时间、被腾出的行、其余行的顺序、选择器和当前装备。自然保存的其他变化、无法唯一关联的行或原始实例引用变化都需要独立判断。不要将单个分类值直接作为写入许可。
+
 ## 解析范围复核
 
 BND4 的主头长度是小端 64 位，条目表使用其声明的记录宽度；不同标志可能改变 ID、名称和偏移字段所在位置。此实现仅接受参考 PC 读取器实际处理的 64 字节主头、32 字节 Names1 记录、32 位数据偏移和 64 位条目长度。目录名按编码标志检验单字节或 UTF-16 字符序列的结束符与目录边界，每个名字的扫描预算为 4096 字节。参考编辑器与浏览器均使用索引生成显示名，真实盘上名称的精确拼写待样本复核。[容器头](https://github.com/JKAnderson/SoulsFormats/blob/9c0da6b0721372b34f36b4be503ec020dca1043a/SoulsFormats/Binder/BND4/BND4.cs#L91-L133) · [目录字段及 PC 存档特例](https://github.com/JKAnderson/SoulsFormats/blob/9c0da6b0721372b34f36b4be503ec020dca1043a/SoulsFormats/Binder/BinderFileHeader.cs#L112-L155) · [标志位序](https://github.com/JKAnderson/SoulsFormats/blob/9c0da6b0721372b34f36b4be503ec020dca1043a/SoulsFormats/Binder/Binder.cs#L65-L70)

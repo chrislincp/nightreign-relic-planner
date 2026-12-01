@@ -1,5 +1,7 @@
 import type { Build, PresetPatch } from '../../build/types'
 import type { NativePreset, SaveDocument, SaveSlot } from '..'
+import { PRESET_LIMIT, presetNameError } from '../preset-limits'
+import type { PresetRowState } from './profile/add-layout'
 
 type Rename = Extract<PresetPatch, { action: 'rename' }>
 export type TransactionPatch = PresetPatch | (Omit<Rename, 'action'> & { action: 'duplicate' })
@@ -7,10 +9,13 @@ export interface TransactionRequest {
   sourceHash: string
   patches: readonly TransactionPatch[]
 }
+// Each native edit requires a complete container readback before the next edit.
+export const MAX_NATIVE_EDITS = 32
 type PresetValue = Rename['expected']
 export interface SlotPlan {
   existing: Map<number, PresetValue>
   additions: PresetValue[]
+  nativeRows?: PresetRowState[]
 }
 
 export type TransactionErrorCode =
@@ -32,6 +37,14 @@ export function check(
   if (!condition) throw new TransactionError(code, message)
 }
 
+export function checkNativeBatch(patches: unknown): asserts patches is readonly TransactionPatch[] {
+  check(
+    Array.isArray(patches) && patches.length <= MAX_NATIVE_EDITS,
+    'request',
+    `预设变更列表无效或超过处理预算，每批最多 ${MAX_NATIVE_EDITS} 项。`,
+  )
+}
+
 export function samePreset(a: PresetValue, b: PresetValue): boolean {
   return (
     a.heroId === b.heroId &&
@@ -43,8 +56,18 @@ export function samePreset(a: PresetValue, b: PresetValue): boolean {
 }
 
 function checkName(name: string) {
-  // Transport budget, not the game's character/name policy.
-  check(typeof name === 'string' && name.length <= 4096, 'request', '预设名称类型或请求大小无效。')
+  const error = presetNameError(name)
+  if (error !== null) throw new TransactionError('request', error)
+}
+
+function appendPreset(target: SlotPlan, value: PresetValue) {
+  checkName(value.name)
+  check(
+    target.existing.size + target.additions.length < PRESET_LIMIT,
+    'request',
+    `每个存档槽的预设容量为 ${PRESET_LIMIT} 条，所有角色共用。`,
+  )
+  target.additions.push(value)
 }
 
 function fromBuild(build: Build, name: string, slot: SaveSlot, hash: string): PresetValue {
@@ -83,7 +106,6 @@ function fromBuild(build: Build, name: string, slot: SaveSlot, hash: string): Pr
     )
     used.add(id)
   }
-  checkName(name)
   return {
     name,
     heroId: build.heroId,
@@ -99,8 +121,7 @@ function beginSlot(presets: NativePreset[]) {
   }
 }
 
-// Logical preview. Capacity, naming, unlocks and slot color eligibility must
-// subsequently be checked by a verified game-version profile.
+// A logical preview that passes product limits still requires a verified native profile for export.
 export function planPatches(document: SaveDocument, request: TransactionRequest) {
   check(
     request?.sourceHash === document.sourceHash,
@@ -125,7 +146,7 @@ export function planPatches(document: SaveDocument, request: TransactionRequest)
     const target = plan.get(slotId) ?? beginSlot(slot.presets)
     plan.set(slotId, target)
     if (patch.action === 'add') {
-      target.additions.push(fromBuild(patch.build, patch.name, slot, document.sourceHash))
+      appendPreset(target, fromBuild(patch.build, patch.name, slot, document.sourceHash))
       continue
     }
     const before = target.existing.get(patch.recordIndex)
@@ -139,8 +160,7 @@ export function planPatches(document: SaveDocument, request: TransactionRequest)
     )
     switch (patch.action) {
       case 'duplicate':
-        checkName(patch.name)
-        target.additions.push({ ...before, name: patch.name })
+        appendPreset(target, { ...before, name: patch.name })
         break
       case 'rename':
         checkName(patch.name)
@@ -150,13 +170,16 @@ export function planPatches(document: SaveDocument, request: TransactionRequest)
         check(patch.confirmed === true, 'confirmation', '删除指定预设需要明确确认。')
         target.existing.delete(patch.recordIndex)
         break
-      case 'overwrite':
+      case 'overwrite': {
         check(patch.confirmed === true, 'confirmation', '覆盖指定预设需要明确确认。')
+        const { name = before.name } = patch.build ?? {}
+        if (name !== before.name) checkName(name)
         target.existing.set(
           patch.recordIndex,
-          fromBuild(patch.build, patch.build?.name ?? before.name, slot, document.sourceHash),
+          fromBuild(patch.build, name, slot, document.sourceHash),
         )
         break
+      }
       default:
         throw new TransactionError('request', '未知预设变更类型。')
     }

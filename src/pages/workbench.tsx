@@ -165,7 +165,9 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
             </div>
             <div>
               <dt>写入能力</dt>
-              <dd className="small-stat">只读</dd>
+              <dd className="small-stat">
+                {slot?.nativePresetExport === 'edit' ? '可导出预设变更' : '只读'}
+              </dd>
             </div>
           </dl>
           {slot === undefined && <p>存档内没有已识别的活动存档槽。</p>}
