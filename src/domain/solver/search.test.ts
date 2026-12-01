@@ -3,7 +3,7 @@ import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
 import type { Vessel, VesselSlot } from '../vessel/types'
 import { solve } from './index'
-import type { SolveInput, SolveResult } from './types'
+import type { MatchStrategy, SolveInput, SolveResult } from './types'
 
 const VERSION = 'synthetic-r1'
 
@@ -95,7 +95,7 @@ describe('solve', () => {
       const items = Array.from({ length: mode === 'deep' ? 8 : 6 }, (_, i) => ({
         ...relic(
           'r' + i,
-          [1, 2, 3, 4].filter(() => draw(3) === 0),
+          (trial % 4 === 0 ? [1, 1, 2, 3, 4] : [1, 2, 3, 4]).filter(() => draw(3) === 0),
           draw(3) === 0 ? [5] : [],
           i >= 4 && mode === 'deep' ? 'deep' : 'normal',
         ),
@@ -106,6 +106,7 @@ describe('solve', () => {
       const requiredInstanceIds = trial % 4 === 0 ? ['r2'] : []
       const min = draw(3)
       const max = draw(3) + 1
+      const rawMax = trial % 3 === 1 ? Math.max(min, max) : undefined
       const banCurses = trial % 5 === 0
       const k = ([10, 20, 50, 100] as const)[trial % 4]
       const definitions = [
@@ -115,46 +116,51 @@ describe('solve', () => {
         effect(4, { stackRule: 'strongest', stackGroup: 'tier', tier: 2 }),
       ]
       const forbidden = trial % 6 === 0
-      const solution = await solve(
-        input({
-          relics: items,
-          mode,
-          vessels,
-          locks,
-          requiredInstanceIds,
-          banCurses,
-          k,
-          definitions,
-          curseWeight: 1,
-          wasteWeight: 1,
-          targets: [
-            { selector: { effectId: 1, polarity: 'positive' }, basis: 'raw', min, preferWeight: 4 },
-            {
-              selector: { effectId: 2, polarity: 'positive' },
-              basis: 'effective',
-              preferWeight: 2,
-            },
-            {
-              selector: { effectId: 3, polarity: 'positive' },
-              basis: 'effective',
-              max: max === 1 ? 0 : 1,
-              avoidWeight: 2,
-            },
-            {
-              selector: { effectId: 4, polarity: 'positive' },
-              basis: 'raw',
-              excludeRaw: forbidden,
-            },
-          ],
-        }),
-        { now: () => 0 },
-      )
+      const request = input({
+        relics: items,
+        mode,
+        vessels,
+        locks,
+        requiredInstanceIds,
+        banCurses,
+        k,
+        definitions,
+        curseWeight: 1,
+        wasteWeight: 1,
+        targets: [
+          {
+            selector: { effectId: 1, polarity: 'positive' },
+            basis: 'raw',
+            min,
+            max: rawMax,
+            preferWeight: 4,
+          },
+          {
+            selector: { effectId: 2, polarity: 'positive' },
+            basis: 'effective',
+            preferWeight: 2,
+          },
+          {
+            selector: { effectId: 3, polarity: 'positive' },
+            basis: 'effective',
+            max: max === 1 ? 0 : 1,
+            avoidWeight: 2,
+          },
+          {
+            selector: { effectId: 4, polarity: 'positive' },
+            basis: 'raw',
+            excludeRaw: forbidden,
+          },
+        ],
+      })
 
       const expected: Array<{
         vesselId: number
         ids: string[]
         score: number
         slotTargetHits: number[]
+        coveredTargetCount: number
+        targetOccurrenceCount: number
       }> = []
       for (const { vesselId } of vessels) {
         if (locks.length && vesselId !== 2) continue
@@ -172,7 +178,13 @@ describe('solve', () => {
             const high = effects.filter((id) => id === 4).length
             const low = effects.filter((id) => id === 3).length
             const lowEffective = Number(!high && low > 0)
-            if (additive < min || (max === 1 && lowEffective) || (forbidden && high)) return
+            if (
+              additive < min ||
+              additive > (rawMax ?? Infinity) ||
+              (max === 1 && lowEffective) ||
+              (forbidden && high)
+            )
+              return
             const curses = current.filter((item) => item.negativeEffects.length).length
             if (banCurses && curses) return
             // With tied capped/strongest occurrences, the evaluator does not blame an individual duplicate.
@@ -181,6 +193,8 @@ describe('solve', () => {
               vesselId,
               ids: current.map((item) => item.stableInstanceId),
               score: 4 * additive + 2 * cap - 2 * lowEffective - curses - wasted,
+              coveredTargetCount: Number(additive > 0) + cap,
+              targetOccurrenceCount: effects.filter((id) => id === 1 || id === 2).length,
               slotTargetHits: current.map(
                 ({ positiveEffects }) =>
                   Number(positiveEffects.includes(1)) + Number(positiveEffects.includes(2)),
@@ -199,28 +213,124 @@ describe('solve', () => {
         }
         enumerate(0)
       }
-      expected.sort((a, b) => {
-        const aHits = [...a.slotTargetHits].sort((left, right) => right - left)
-        const bHits = [...b.slotTargetHits].sort((left, right) => right - left)
-        for (let index = 0; index < aHits.length; index++) {
-          if (aHits[index] !== bHits[index]) return bHits[index] - aHits[index]
-        }
-        return (
-          b.score - a.score ||
-          a.vesselId - b.vesselId ||
-          (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0)
-        )
-      })
       const rank = ({ results }: SolveResult) =>
-        results.map(({ build, score, slotTargetHits }) => ({
-          vesselId: build.vesselId,
-          ids: build.orderedSlotAssignments,
-          score,
-          slotTargetHits,
-        }))
-      expect(solution.status, 'trial ' + trial).toBe(expected.length ? 'exact' : 'no-solution')
-      expect(rank(solution), 'trial ' + trial).toEqual(expected.slice(0, k))
+        results.map(
+          ({ build, score, slotTargetHits, coveredTargetCount, targetOccurrenceCount }) => ({
+            vesselId: build.vesselId,
+            ids: build.orderedSlotAssignments,
+            score,
+            slotTargetHits,
+            coveredTargetCount,
+            targetOccurrenceCount,
+          }),
+        )
+      for (const matchStrategy of ['coverage', 'quantity'] as const) {
+        expected.sort((a, b) => {
+          if (matchStrategy === 'quantity' && a.targetOccurrenceCount !== b.targetOccurrenceCount)
+            return b.targetOccurrenceCount - a.targetOccurrenceCount
+          if (a.coveredTargetCount !== b.coveredTargetCount)
+            return b.coveredTargetCount - a.coveredTargetCount
+          const aHits = [...a.slotTargetHits].sort((left, right) => right - left)
+          const bHits = [...b.slotTargetHits].sort((left, right) => right - left)
+          for (let index = 0; index < aHits.length; index++) {
+            if (aHits[index] !== bHits[index]) return bHits[index] - aHits[index]
+          }
+          return (
+            b.score - a.score ||
+            a.vesselId - b.vesselId ||
+            (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0)
+          )
+        })
+        const solution = await solve({ ...request, matchStrategy }, { now: () => 0 })
+        const scenario = matchStrategy + ' trial ' + trial
+        expect(solution.status, scenario).toBe(expected.length ? 'exact' : 'no-solution')
+        expect(rank(solution), scenario).toEqual(expected.slice(0, k))
+      }
     }
+  })
+
+  it('ranks five distinct deep goals before eight occurrences by default and reverses that for quantity', async () => {
+    const request = input({
+      mode: 'deep',
+      relics: [
+        relic('n1'),
+        relic('n2'),
+        relic('n3'),
+        relic('d1', [1, 2, 3], [], 'deep'),
+        relic('d2', [2, 4], [], 'deep'),
+        relic('d-quantity', [1, 2, 4], [], 'deep'),
+        relic('d-coverage', [3, 5], [], 'deep'),
+      ],
+      locks: ['n1', 'n2', 'n3', 'd1', 'd2'].map((stableInstanceId, index) => ({
+        vesselId: 1,
+        slotId: index < 3 ? 'n' + index : 'd' + (index - 3),
+        stableInstanceId,
+      })),
+      targets: [1, 2, 3, 4, 5].map((effectId) => ({
+        selector: { effectId, polarity: 'positive' as const },
+        basis: 'raw' as const,
+        preferWeight: 1,
+      })),
+    })
+    const coverage = await solve(request)
+    const quantity = await solve({ ...request, matchStrategy: 'quantity' })
+    const coveragePlan = {
+      coveredTargetCount: 5,
+      desiredTargetCount: 5,
+      targetOccurrenceCount: 7,
+      slotTargetHits: [0, 0, 0, 3, 2, 2],
+    }
+    const quantityPlan = {
+      coveredTargetCount: 4,
+      desiredTargetCount: 5,
+      targetOccurrenceCount: 8,
+      slotTargetHits: [0, 0, 0, 3, 2, 3],
+    }
+    expect(coverage.results).toMatchObject([coveragePlan, quantityPlan])
+    expect(quantity.results).toMatchObject([quantityPlan, coveragePlan])
+
+    for (const [targetIndex, bound] of [
+      [4, { min: 1 }],
+      [1, { max: 2 }],
+    ] as const) {
+      const targets = request.targets.map((target, index) =>
+        index === targetIndex ? { ...target, ...bound } : target,
+      )
+      for (const matchStrategy of ['coverage', 'quantity'] as const) {
+        expect((await solve({ ...request, matchStrategy, targets })).results).toMatchObject([
+          coveragePlan,
+        ])
+      }
+    }
+  })
+
+  it('counts every occurrence within alternative IDs and ignores excluded or limit-only targets in quantity ranking', async () => {
+    const result = await solve(
+      input({
+        matchStrategy: 'quantity',
+        relics: [relic('a', [1, 2, 1, 3]), relic('b', [1]), relic('c'), relic('d', [4])],
+        targets: [
+          {
+            selector: { effectIds: [1, 2, 1], polarity: 'positive' },
+            basis: 'raw',
+            min: 1,
+          },
+          { selector: { effectId: 3, polarity: 'positive' }, basis: 'raw', max: 1 },
+          { selector: { effectId: 4, polarity: 'positive' }, basis: 'raw', excludeRaw: true },
+        ],
+      }),
+    )
+    expect(result.status).toBe('exact')
+    expect(result.results[0]).toMatchObject({
+      coveredTargetCount: 1,
+      desiredTargetCount: 1,
+      targetOccurrenceCount: 4,
+      slotTargetHits: [1, 1, 0],
+      build: { orderedSlotAssignments: ['a', 'b', 'c'] },
+    })
+    expect(
+      (await solve(input({ matchStrategy: 'unknown' as MatchStrategy }))).diagnostics,
+    ).toContainEqual({ code: 'invalid-input', message: '匹配策略无效。' })
   })
 
   it('preserves the native order for first-occurrence effects even when it visits a locked slot first', async () => {
@@ -420,6 +530,73 @@ describe('solve', () => {
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({ code: 'insufficient-target', vesselId: 1 }),
     )
+  })
+
+  it('bounds coverage when two preferred targets can only use the same slot', async () => {
+    const red = vessel(1, ['red'])
+    const mixed = {
+      ...red,
+      deepSlots: red.deepSlots.map((slot, index) =>
+        index === 2 ? { ...slot, colors: ['blue'] as const } : slot,
+      ),
+    }
+    const request = input({
+      mode: 'deep',
+      relics: Array.from({ length: 32 }, (_, index) => [
+        relic('normal-' + index, [100 + index]),
+        relic('deep-' + index, [200 + index], [], 'deep'),
+        {
+          ...relic('blue-' + index, [index % 2 ? 1 : 2], [], 'deep'),
+          color: 'blue' as const,
+        },
+      ]).flat(),
+      vessels: [mixed],
+      targets: [1, 2].map((effectId) => ({
+        selector: { effectId, polarity: 'positive' as const },
+        basis: 'raw' as const,
+        preferWeight: 1,
+      })),
+      budgetMs: 30,
+    })
+    for (const matchStrategy of ['coverage', 'quantity'] as const) {
+      let tick = 0
+      const result = await solve({ ...request, matchStrategy }, { now: () => tick++ })
+      expect(result.status, matchStrategy).toBe('exact')
+      expect(result.results).toHaveLength(request.k)
+      expect(result.results.every(({ coveredTargetCount }) => coveredTargetCount === 1)).toBe(true)
+    }
+  })
+
+  it('bounds the joint rank when the highest hits cannot also reach optimal coverage', async () => {
+    const deepEffects = [
+      [1, 2, 3],
+      [1, 2, 4],
+      [2, 4],
+      [3, 5],
+    ]
+    const request = input({
+      mode: 'deep',
+      relics: Array.from({ length: 1000 }, (_, i) =>
+        i < 500 ? relic('normal-' + i) : relic('deep-' + i, deepEffects[i % 4], [], 'deep'),
+      ),
+      targets: [1, 2, 3, 4, 5].map((effectId) => ({
+        selector: { effectId, polarity: 'positive' as const },
+        basis: 'raw' as const,
+        preferWeight: 1,
+      })),
+      budgetMs: 100,
+      k: 20,
+    })
+    for (const [matchStrategy, coveredTargetCount, targetOccurrenceCount] of [
+      ['coverage', 5, 8],
+      ['quantity', 4, 9],
+    ] as const) {
+      let tick = 0
+      const result = await solve({ ...request, matchStrategy }, { now: () => tick++ })
+      expect(result.status, matchStrategy).toBe('exact')
+      expect(result.results).toHaveLength(request.k)
+      expect(result.results[0]).toMatchObject({ coveredTargetCount, targetOccurrenceCount })
+    }
   })
 
   it('proves the exact top set with many equivalent fillers under tightly capped targets', async () => {

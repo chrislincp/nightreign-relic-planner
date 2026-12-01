@@ -15,13 +15,14 @@ const isUnlock = (state: UnlockState): boolean =>
 
 export function validateInput(input: SolveInput): Map<number, EffectDefinition> {
   requireInput(input && typeof input === 'object', '缺少搜索请求。')
-  const { mode, k, budgetMs, curseWeight, wasteWeight } = input
+  const { mode, matchStrategy = 'coverage', k, budgetMs, curseWeight, wasteWeight } = input
   requireInput(
     [input.sourceSaveFingerprint, input.slotId, input.dataVersion].every(isText),
     '缺少存档或规则版本。',
   )
   requireInput(isCount(input.heroId) && isUnlock(input.heroUnlockState), '出击角色无效。')
   requireInput(mode === 'normal' || mode === 'deep', '配装模式无效。')
+  requireInput(matchStrategy === 'coverage' || matchStrategy === 'quantity', '匹配策略无效。')
   requireInput([10, 20, 50, 100].includes(k), '结果数量无效。')
   requireInput(Number.isFinite(budgetMs) && budgetMs > 0, '搜索时间必须为正数。')
   requireInput(

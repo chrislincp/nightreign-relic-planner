@@ -19,6 +19,8 @@ export interface SlotLock {
   readonly stableInstanceId: string
 }
 
+export type MatchStrategy = 'coverage' | 'quantity'
+
 export interface SolveInput {
   readonly sourceSaveFingerprint: string
   readonly slotId: string
@@ -35,6 +37,8 @@ export interface SolveInput {
   readonly locks: readonly SlotLock[]
   readonly requiredInstanceIds: readonly string[]
   readonly targets: readonly SolveTarget[]
+  /** Defaults to coverage when callers omit a strategy. */
+  readonly matchStrategy?: MatchStrategy
   readonly banCurses: boolean
   readonly curseWeight: number
   readonly wasteWeight: number
@@ -54,6 +58,10 @@ export interface SolvedBuild {
   readonly slotIds: readonly string[]
   /** Raw matches to distinct desired target groups, in native slot order. */
   readonly slotTargetHits: readonly number[]
+  readonly coveredTargetCount: number
+  readonly desiredTargetCount: number
+  /** Raw occurrences summed across all desired target groups. */
+  readonly targetOccurrenceCount: number
   readonly score: number
   readonly targets: readonly TargetBreakdown[]
   readonly curseCount: number

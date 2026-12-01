@@ -6,18 +6,18 @@ export function compareId(left: string, right: string): number {
 
 interface RankedBuild {
   readonly result: SolvedBuild
-  readonly hitRank: readonly number[]
+  readonly rank: readonly number[]
 }
 
 export function compareRank(
-  hitRank: readonly number[],
+  rank: readonly number[],
   score: number,
   vesselId: number,
   assignmentIds: readonly (string | null)[],
-  { hitRank: bestRank, result: best }: RankedBuild,
+  { rank: bestRank, result: best }: RankedBuild,
 ): number {
-  for (let index = 0; index < hitRank.length; index++) {
-    const difference = bestRank[index] - hitRank[index]
+  for (let index = 0; index < rank.length; index++) {
+    const difference = bestRank[index] - rank[index]
     if (difference) return difference
   }
   if (score !== best.score) return best.score > score ? 1 : -1
@@ -29,9 +29,9 @@ export function compareRank(
   return 0
 }
 
-function compare({ hitRank, result }: RankedBuild, right: RankedBuild): number {
+function compare({ rank, result }: RankedBuild, right: RankedBuild): number {
   const { score, build } = result
-  return compareRank(hitRank, score, build.vesselId, build.orderedSlotAssignments, right)
+  return compareRank(rank, score, build.vesselId, build.orderedSlotAssignments, right)
 }
 
 export class TopK {
@@ -50,9 +50,9 @@ export class TopK {
     return [...this.heap].sort(compare).map(({ result }) => result)
   }
 
-  add(result: SolvedBuild, hitRank: readonly number[]) {
+  add(result: SolvedBuild, rank: readonly number[]) {
     const { heap } = this
-    const ranked = { result, hitRank }
+    const ranked = { result, rank }
     if (heap.length < this.limit) {
       let pos = heap.length
       heap.push(ranked)

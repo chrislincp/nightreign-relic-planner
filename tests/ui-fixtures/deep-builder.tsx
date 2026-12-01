@@ -29,9 +29,21 @@ const coverageItems = [
   { itemId: 30010, effects: [6001400, 6610400] },
   { itemId: 30011, effects: [7060200, 6001400, 6610400] },
 ]
+const strategyItems = [
+  { itemId: 2071, effects: [] },
+  { itemId: 101, effects: [] },
+  { itemId: 109, effects: [] },
+  { itemId: 30000, effects: [6090000, 6001400, 6610400] },
+  { itemId: 30001, effects: [6090000, 6001400] },
+  { itemId: 30009, effects: [6090000, 6001400, 7001000] },
+  { itemId: 30010, effects: [7001000, 7060200] },
+]
 const scenario = new URLSearchParams(window.location.search).get('scenario')
-const fixture: { itemId: number; effects: number[]; curses?: number[] }[] =
-  scenario === 'coverage' ? coverageItems : items
+const fixtures: Record<string, { itemId: number; effects: number[]; curses?: number[] }[]> = {
+  coverage: coverageItems,
+  strategy: strategyItems,
+}
+const fixture = fixtures[scenario ?? ''] ?? items
 const relics: ParsedRelic[] = fixture.map(({ itemId, effects, curses = [] }, index) => ({
   stableInstanceId: `${slotId}/test-${index + 1}`,
   itemId,
