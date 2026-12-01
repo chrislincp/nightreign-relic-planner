@@ -1,0 +1,31 @@
+.relic-summary-group {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.relic-summary-group h3 {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.relic-summary-group p {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+}
+
+.summary-relic-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.summary-relic-heading > span:last-child {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.summary-relic-heading .relic-swatch {
+  width: 1.75rem;
+}

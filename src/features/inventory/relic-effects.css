@@ -1,0 +1,43 @@
+.relic-effects {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0;
+  margin: 0.3rem 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.relic-effect-slot {
+  min-width: 0;
+}
+.relic-effect {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.4rem;
+  color: var(--highlight);
+  line-height: 1.45;
+}
+.relic-effect[data-polarity='negative'] {
+  color: var(--error);
+}
+.relic-row:hover .relic-effect[data-polarity='negative'],
+.relic-row[aria-selected='true'] .relic-effect[data-polarity='negative'] {
+  color: color-mix(in srgb, var(--error), var(--text) 26%);
+}
+.relic-effect[data-polarity='positive'] + .relic-effect[data-polarity='negative'] {
+  margin: 0.15rem 0 0 0.45rem;
+  padding-inline-start: 0.45rem;
+  border-inline-start: 1px solid currentColor;
+}
+.relic-effect-polarity {
+  font-size: 0.68rem;
+}
+.relic-effect-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.relic-effect-meta {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
