@@ -1,7 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import type { SolveInput, SolverResponse } from '../../src/domain/solver'
-import { FIXTURE_NAME, PRESET_NAME, plannerSave } from '../fixtures/planner-save'
+import {
+  FIXTURE_NAME,
+  GUARDIAN_PRESET_NAME,
+  PRESET_NAME,
+  WYLDER_SECOND_PRESET_NAME,
+  plannerEffectsSave,
+  plannerPresetsSave,
+  plannerSave,
+} from '../fixtures/planner-save'
 
 const fixture = plannerSave()
 const DRAFT_NAME = '合成离线草稿'
@@ -54,8 +62,8 @@ async function selectFile(page: Page, buffer = fixture, name = FIXTURE_NAME) {
   })
 }
 
-async function importFixture(page: Page) {
-  await selectFile(page)
+async function importFixture(page: Page, buffer = fixture) {
+  await selectFile(page, buffer)
   await expect(page.getByRole('heading', { name: '导入结果' })).toBeVisible()
   await expect(page.getByText('存档导入成功。')).toBeVisible()
 }
@@ -176,6 +184,142 @@ test('saves explicit local drafts and filter templates, then restores them after
   await page.getByLabel('载入筛选模板').selectOption({ label: TEMPLATE_NAME })
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
   await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
+})
+
+test('shows and searches known effect names while retaining unrecognized effect IDs', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '遗物仓库')
+
+  const list = page.getByRole('listbox', { name: '遗物列表' })
+  const detail = page.getByRole('complementary', { name: '遗物详情' })
+  const ordinary = list.getByRole('option', { name: /普通遗物 #109/ })
+  await expect(ordinary).toContainText('强韧度 +1')
+  await ordinary.click()
+  await expect(detail.getByRole('listitem').filter({ hasText: '强韧度 +1' })).toContainText(
+    '7001000',
+  )
+
+  const search = page.getByLabel('搜索遗物', { exact: true })
+  await search.fill('受伤时积累中毒')
+  const results = list.getByRole('option')
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('深夜遗物 #30000')
+  await expect(results).toContainText('物理攻击力 +3')
+  await expect(results).toContainText('受伤时积累中毒')
+  await results.click()
+
+  const positive = detail
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: '正面词条' }) })
+  const negative = detail
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: '负面词条' }) })
+  await expect(positive.getByRole('listitem').filter({ hasText: '物理攻击力 +3' })).toContainText(
+    '6001400',
+  )
+  await expect(negative.getByRole('listitem').filter({ hasText: '受伤时积累中毒' })).toContainText(
+    '6820000',
+  )
+  await expect(positive.getByRole('listitem').filter({ hasText: '90123' })).toBeVisible()
+  await expect(negative.getByRole('listitem').filter({ hasText: '90124' })).toBeVisible()
+
+  await search.fill('物理攻击力 +3')
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('深夜遗物 #30000')
+  await search.fill('90125')
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('普通遗物 #109')
+})
+
+test('switches the presets, equipped loadouts and local drafts by hero', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page, plannerPresetsSave())
+  await navigate(page, '遗物仓库')
+  await page.getByRole('textbox', { name: '筛选模板名称' }).fill(TEMPLATE_NAME)
+  await page.getByRole('button', { name: '保存筛选', exact: true }).click()
+  await navigate(page, '预设管理')
+
+  const tabs = page.getByRole('tablist')
+  const wylder = tabs.getByRole('tab', { name: /追踪者/ })
+  const guardian = tabs.getByRole('tab', { name: /守护者/ })
+  const wylderPreset = page.getByText(PRESET_NAME, { exact: true })
+  const wylderSecondPreset = page.getByText(WYLDER_SECOND_PRESET_NAME, { exact: true })
+  const guardianPreset = page.getByText(GUARDIAN_PRESET_NAME, { exact: true })
+  const template = page.getByRole('button', { name: `删除模板 ${TEMPLATE_NAME}`, exact: true })
+  const loadout = page.getByRole('button', { name: '查看装备', exact: true })
+  const loadoutToggle = page.getByText('当前装备', { exact: true })
+  const heroSelect = page.getByRole('combobox', { name: '出击角色', exact: true })
+  const nativeButton = (name: string) =>
+    page
+      .getByRole('article')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .getByRole('button', { name: '载入配装', exact: true })
+
+  await expect(wylder).toHaveAttribute('aria-selected', 'true')
+  await expect(wylderPreset).toBeVisible()
+  await expect(wylderSecondPreset).toBeVisible()
+  await expect(guardianPreset).toBeHidden()
+  await expect(template).toBeVisible()
+
+  await loadoutToggle.click()
+  await expect(loadout).toHaveCount(1)
+  await loadout.click()
+  await expect(heroSelect).toHaveValue('1')
+  await navigate(page, '预设管理')
+  await nativeButton(WYLDER_SECOND_PRESET_NAME).click()
+  await expect(heroSelect).toHaveValue('1')
+  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('追踪者测试草稿')
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await navigate(page, '预设管理')
+  const wylderDraft = page.getByText('追踪者测试草稿', { exact: true })
+  await expect(wylderDraft).toBeVisible()
+
+  await wylder.press('ArrowRight')
+  await expect(guardian).toHaveAttribute('aria-selected', 'true')
+  await expect(guardian).toBeFocused()
+  await expect(guardianPreset).toBeVisible()
+  await expect(wylderPreset).toBeHidden()
+  await expect(wylderSecondPreset).toBeHidden()
+  await expect(wylderDraft).toBeHidden()
+  await expect(template).toBeVisible()
+
+  await loadoutToggle.click()
+  await expect(loadout).toHaveCount(1)
+  await loadout.click()
+  await expect(heroSelect).toHaveValue('2')
+  await navigate(page, '预设管理')
+  await expect(guardian).toHaveAttribute('aria-selected', 'true')
+  await nativeButton(GUARDIAN_PRESET_NAME).click()
+  await expect(heroSelect).toHaveValue('2')
+  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('守护者测试草稿')
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await navigate(page, '预设管理')
+  const guardianDraft = page.getByText('守护者测试草稿', { exact: true })
+  await expect(guardianDraft).toBeVisible()
+
+  await wylder.click()
+  await expect(wylderDraft).toBeVisible()
+  await expect(guardianDraft).toBeHidden()
+  await expect(guardianPreset).toBeHidden()
+  await expect(wylderPreset).toBeVisible()
+  await guardian.click()
+  await expect(guardianDraft).toBeVisible()
+  await expect(wylderDraft).toBeHidden()
+  await page.getByRole('button', { name: '载入草稿', exact: true }).click()
+  await expect(heroSelect).toHaveValue('2')
+
+  await navigate(page, '预设管理')
+  await tabs.getByRole('tab', { name: '铁之眼', exact: true }).click()
+  await expect(page.getByText('此角色在当前存档槽没有预设。')).toBeVisible()
+  await expect(wylderPreset).toBeHidden()
+  await expect(guardianPreset).toBeHidden()
+  await expect(wylderDraft).toBeHidden()
+  await expect(guardianDraft).toBeHidden()
+  await expect(loadoutToggle).toBeHidden()
+  await expect(template).toBeVisible()
 })
 
 test('keeps narrow inventory readable and selects distinct same-item instances by keyboard', async ({

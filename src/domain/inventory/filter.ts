@@ -1,3 +1,4 @@
+import { getEffectSearchTerms } from '../effect/catalog'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
 import { checkSlotEligibility } from '../vessel/eligibility'
@@ -99,10 +100,10 @@ export function filterInventory(
       const terms = [
         String(relic.itemId),
         ...(context.names?.get(relic.itemId) ?? []),
-        ...effects.flatMap((id) => [
-          String(id),
-          ...Object.values(definitions.get(id)?.localizations ?? {}),
-        ]),
+        ...effects.flatMap((id) => {
+          const labels = definitions.get(id)?.localizations
+          return [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
+        }),
       ]
       if (!terms.some((term) => term.toLowerCase().includes(query))) return []
     }

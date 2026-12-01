@@ -31,6 +31,50 @@ export interface GameRulesCatalog {
   readonly vessels: readonly VesselRow[]
 }
 
+type EffectLabelRow = readonly [effectIds: readonly number[], zh: string, en: string]
+
+interface EffectLabelCatalog {
+  readonly schemaVersion: 1
+  readonly dataVersion: string
+  readonly gameVersion: GameRulesCatalog['gameVersion']
+  readonly evidence: readonly string[]
+  readonly labels: readonly EffectLabelRow[]
+}
+
+function isEffectLabelRow(value: unknown): value is EffectLabelRow {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    idList(value[0]) &&
+    isText(value[1]) &&
+    isText(value[2])
+  )
+}
+
+export function parseEffectLabelCatalog(
+  value: unknown,
+  gameVersion: GameRulesCatalog['gameVersion'],
+): EffectLabelCatalog {
+  if (
+    !isRecord(value) ||
+    !hasOnly(value, ['schemaVersion', 'dataVersion', 'gameVersion', 'evidence', 'labels']) ||
+    value.schemaVersion !== 1 ||
+    !isText(value.dataVersion) ||
+    !isRecord(value.gameVersion) ||
+    !isGameVersion(value.gameVersion) ||
+    value.gameVersion.app !== gameVersion.app ||
+    value.gameVersion.regulation !== gameVersion.regulation ||
+    !isEvidence(value.evidence) ||
+    !Array.isArray(value.labels) ||
+    value.labels.length === 0 ||
+    !value.labels.every(isEffectLabelRow) ||
+    !unique(value.labels.flatMap(([effectIds]) => effectIds))
+  ) {
+    throw new TypeError('Invalid or repeated effect label, evidence, or game version')
+  }
+  return value as unknown as EffectLabelCatalog
+}
+
 function isEffectFamily(value: unknown): value is VerifiedEffectFamily {
   return (
     isRecord(value) &&

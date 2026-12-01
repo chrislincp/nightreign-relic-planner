@@ -1,13 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { parseGameRulesCatalog } from '../src/domain/effect/catalog-schema.ts'
+import {
+  parseEffectLabelCatalog,
+  parseGameRulesCatalog,
+} from '../src/domain/effect/catalog-schema.ts'
 
 const activeFile = new URL('../data/nightreign-1.03.5.json', import.meta.url)
+const effectLabelsFile = new URL('../data/relic-effect-labels-1.03.5.json', import.meta.url)
 const [command, input] = process.argv.slice(2)
 
 if (command === '--check' && input === undefined) {
   const catalog = parseGameRulesCatalog(JSON.parse(await readFile(activeFile, 'utf8')))
+  const effectLabels = parseEffectLabelCatalog(
+    JSON.parse(await readFile(effectLabelsFile, 'utf8')),
+    catalog.gameVersion,
+  )
   console.log(describe(catalog))
+  console.log(
+    `${effectLabels.dataVersion}: ${effectLabels.labels.flatMap(([ids]) => ids).length} effect labels`,
+  )
 } else if (command === '--from-reviewed' && input) {
   const previous = parseGameRulesCatalog(JSON.parse(await readFile(activeFile, 'utf8')))
   const next = parseGameRulesCatalog(JSON.parse(await readFile(input, 'utf8')))
