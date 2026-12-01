@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
 import type { EditorPatch } from '@/features/presets/session-edits'
 import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
+import { presetAddError } from '@/domain/save/transaction/add-eligibility'
 import { downloadFile } from '@/features/presets/download-file'
 
 export function ExportSave({
@@ -16,6 +17,9 @@ export function ExportSave({
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
   const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
+  const exportIssue = patches.length
+    ? presetAddError(session.document, { sourceHash: session.document.sourceHash, patches })
+    : '添加一条原生预设后，可在这里检查并导出。'
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
@@ -83,8 +87,12 @@ export function ExportSave({
               </dd>
             </div>
             <div>
-              <dt>存档版本</dt>
-              <dd>待真实样本验证</dd>
+              <dt>预设导出能力</dt>
+              <dd>
+                {session.document.writeCapability === 'preset-add'
+                  ? '已识别可新增预设的存档槽'
+                  : '仅原样导出'}
+              </dd>
             </div>
           </dl>
         </section>
@@ -104,12 +112,10 @@ export function ExportSave({
             </ul>
           )}
           <p className="notice">
-            原始备份和未修改存档都保留导入时的数据。导出变更副本需要通过对应存档格式的写入校验。
+            {exportIssue ?? '本次新增符合导出条件。下载前会重新读取副本，核对新增记录和当前装备。'}
           </p>
           <button
-            disabled={
-              validating || !patches.length || session.document.writeCapability === 'read-only'
-            }
+            disabled={validating || exportIssue !== null}
             onClick={() => void validate(patches)}
           >
             导出游戏存档

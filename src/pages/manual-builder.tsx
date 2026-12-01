@@ -42,6 +42,7 @@ interface ManualBuilderProps {
   onPlanner: (planner: Planner) => void
   onSaveDraft: (name: string, build: Build) => boolean
   onSolve: () => void
+  onPresets: () => void
 }
 
 export function ManualBuilder({
@@ -50,6 +51,7 @@ export function ManualBuilder({
   onPlanner,
   onSaveDraft,
   onSolve,
+  onPresets,
 }: ManualBuilderProps) {
   const { build, locks } = planner
   const [targetIndex, setTargetIndex] = useState<number>()
@@ -504,12 +506,11 @@ export function ManualBuilder({
                 <button className="primary" disabled={!name.trim()}>
                   保存草稿
                 </button>
-                <button type="button" disabled>
-                  保存游戏预设
+                <button type="button" onClick={onPresets}>
+                  前往预设管理
                 </button>
               </div>
             </form>
-            <p className="muted">原生预设写入尚待目标游戏版本与格式验证。</p>
             {!!issues.length && (
               <details>
                 <summary>配装校验（{issues.length} 项待处理）</summary>

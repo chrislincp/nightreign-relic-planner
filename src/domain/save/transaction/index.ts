@@ -1,35 +1,15 @@
 import { firstDifference } from '../../integrity/first-difference'
-import { MAX_SAVE_BYTES, parseSave, type SaveDocument } from '..'
-import { auditBytes, auditReread, type FieldRange } from './audit'
-import { check, planPatches, type SlotPlan, type TransactionRequest } from './plan'
-import { validateNativeRules, type NativeRules } from './profile-rules'
+import { MAX_SAVE_BYTES, parseSave } from '..'
+import { encodeContainerEntry, openContainer } from '../container'
+import { requirePresetAdd } from './add-eligibility'
+import { auditAddedRecord } from './audit-add'
+import { auditBytes, auditReread } from './audit'
+import { check, type TransactionRequest } from './plan'
+import { planAddFields } from './profile/add'
 
+export { presetAddError } from './add-eligibility'
 export { TransactionError } from './plan'
 export type { TransactionRequest, TransactionPatch } from './plan'
-
-interface VerifiedProfile {
-  supportedVersion: string
-  matches: (file: Uint8Array, doc: SaveDocument) => boolean
-  rules: NativeRules
-  allowedRanges: (
-    file: Uint8Array,
-    request: TransactionRequest,
-  ) => Promise<ReadonlyMap<number, readonly FieldRange[]>>
-  encode: (
-    copy: Uint8Array<ArrayBuffer>,
-    request: TransactionRequest,
-  ) => Promise<Uint8Array<ArrayBuffer>>
-  // Separate record reader, not the production parser or encoder.
-  verifyNativeRecords: (
-    original: Uint8Array,
-    candidate: Uint8Array,
-    plan: ReadonlyMap<string, SlotPlan>,
-  ) => Promise<void>
-}
-
-// Adding a profile is a reviewed code change tied to offline game evidence.
-// No runtime, user, fixture or localStorage registration mechanism exists.
-const verifiedProfiles: readonly VerifiedProfile[] = []
 
 export interface TransactionOutput {
   kind: 'unchanged' | 'modified'
@@ -58,7 +38,7 @@ export async function exportPresetTransaction(
   const raw = new Uint8Array(input)
   const request: TransactionRequest = structuredClone(changeRequest)
   const before = await parseSave(raw)
-  const plan = planPatches(before, request)
+  check(request.sourceHash === before.sourceHash, 'stale', '存档指纹已变化，请重新导入。')
   if (request.patches.length === 0) {
     check((await firstDifference(raw, input)) === -1, 'stale', '原始存档在校验期间改变。')
     return {
@@ -69,33 +49,35 @@ export async function exportPresetTransaction(
       bytes: raw,
     }
   }
-  const profiles = verifiedProfiles.filter(
-    (p) => p.supportedVersion === before.supportedVersion && p.matches(raw, before),
-  )
-  check(profiles.length === 1, 'profile', '此存档尚无经过离线实机验证的原生预设写入规则。')
-  const profile = profiles[0]
-  validateNativeRules(before, plan, profile.rules)
-  const allowed = await profile.allowedRanges(raw, request)
-  const targets = new Set(
-    [...plan.keys()].map((slotId) => Number(slotId.replace(/^USERDATA_/, ''))),
-  )
+  const { slot, patch, plan } = requirePresetAdd(before, request)
+  const index = Number(slot.slotId.slice('USERDATA_'.length))
+  check(Number.isInteger(index) && index >= 0 && index < 10, 'verification', '目标槽编号无效。')
+  const content = await (await openContainer(raw))(index)
+  // Windows FILETIME in UTC, at the observed millisecond resolution.
+  const filetime = (BigInt(Date.now()) + 11_644_473_600_000n) * 10_000n
+  const edit = planAddFields(content, before, patch, filetime)
+  const encoded = await encodeContainerEntry(edit.content)
+  const header = 64 + 32 * index
+  const directory = new DataView(raw.buffer)
+  const offset = directory.getUint32(header + 16, true)
   check(
-    allowed.size === targets.size && [...allowed.keys()].every((index) => targets.has(index)),
+    encoded.length === directory.getUint32(header + 8, true),
     'verification',
-    '写入区间与目标存档槽不符。',
+    '编码后的条目长度不符。',
   )
-  const candidate = await profile.encode(raw.slice(), request)
-  await auditBytes(raw, candidate, allowed)
+  const candidate = raw.slice()
+  candidate.set(encoded, offset)
+  await auditBytes(raw, candidate, new Map([[index, edit.fields]]))
+  await auditAddedRecord(raw, candidate, index, slot, patch, filetime)
   const after = await parseSave(candidate)
   auditReread(before, after, plan)
-  await profile.verifyNativeRecords(raw, candidate, plan)
+  check(after.sourceHash !== before.sourceHash, 'verification', '新增预设后文件指纹未变化。')
   check((await firstDifference(raw, input)) === -1, 'stale', '原始存档在校验期间改变。')
-  const changed = before.sourceHash !== after.sourceHash
   return {
-    kind: changed ? 'modified' : 'unchanged',
+    kind: 'modified',
     sourceHash: before.sourceHash,
     verifiedHash: after.sourceHash,
-    changes: changed ? request.patches.length : 0,
+    changes: 1,
     bytes: candidate,
   }
 }

@@ -341,7 +341,9 @@ function HeroPresets({
                     </span>
                   )}
                 </div>
-                <p className="muted">修改仅在本次会话中生效。原样导出不包含这些修改。</p>
+                <p className="muted">
+                  编辑后前往「备份与导出」查看变更。已识别的存档槽每次可导出一条新增预设；已有预设的改名与删除保留在本次会话。
+                </p>
                 {Array.isArray(slot?.presets) && (
                   <div className="effect-section">
                     {canAddPreset ? (

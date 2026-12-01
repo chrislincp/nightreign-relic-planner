@@ -113,5 +113,11 @@ export function readLoadouts(
     cursor += 8
     presets.push({ recordIndex, name, heroId, vesselId, orderedSlotAssignments: assignments })
   }
-  return { presets, activeLoadouts }
+  const vesselTable = {
+    byHero: Object.fromEntries(
+      [...byHero].map(([heroId, vessels]) => [heroId, [...vessels.keys()]]),
+    ),
+    extra: [...extras.keys()],
+  }
+  return { presets, activeLoadouts, vesselTable }
 }

@@ -3,6 +3,9 @@ import { ENTRY_COUNT, MAX_SAVE_BYTES, openContainer } from './container'
 import { locate, requireSave, SaveError } from './errors'
 import { readInventory, type ParsedRelic } from './inventory'
 import { readLoadouts, type ActiveLoadout, type NativePreset } from './loadouts'
+import { inspectAddLayout, PRESET_ADD_LAYOUT_ID } from './transaction/profile/add-layout'
+import { TransactionError } from './transaction/plan'
+import { PRESET_LIMIT } from './preset-limits'
 
 export { MAX_SAVE_BYTES, SaveError }
 export type { NativePreset, ActiveLoadout, ParsedRelic }
@@ -18,6 +21,11 @@ export interface SaveSlot {
   deepUnlockState: UnlockState
   presets: NativePreset[] | null
   activeLoadouts: ActiveLoadout[] | null
+  nativePresetExport?: 'add'
+  nativePresetLayout?: {
+    id: typeof PRESET_ADD_LAYOUT_ID
+    vessels: ReturnType<typeof readLoadouts>['vesselTable']
+  }
 }
 export interface SaveDocument {
   format: 'pc-steam-bnd4'
@@ -25,7 +33,7 @@ export interface SaveDocument {
   sourceHash: string
   slots: SaveSlot[]
   parseDiagnostics: string[]
-  writeCapability: 'read-only'
+  writeCapability: 'read-only' | 'preset-add'
 }
 
 function activeSlots(profile: Uint8Array) {
@@ -59,9 +67,7 @@ export async function parseSave(
   const sourceHash = Array.from(fingerprint, (b) => b.toString(16).padStart(2, '0')).join('')
   const flags = activeSlots(await decrypt(10))
   const slots: SaveSlot[] = []
-  const parseDiagnostics = [
-    '已核对 BND4 条目校验和。游戏版本和解锁状态仍待离线备份比对，原生预设仅供读取。',
-  ]
+  const parseDiagnostics = ['已核对 BND4 条目校验和。原生新增能力按存档槽布局和所选配装判断。']
   let completed = 1
   onProgress?.(completed, ENTRY_COUNT)
   for (let i = 0; i < ENTRY_COUNT; i++) {
@@ -82,6 +88,16 @@ export async function parseSave(
         if (!(error instanceof SaveError) || error.code !== 'presets') throw error
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
       }
+      let nativePresetLayout: SaveSlot['nativePresetLayout']
+      if (layouts) {
+        try {
+          inspectAddLayout(bytes, tableEnd, layouts.presets.length)
+          nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable }
+        } catch (error) {
+          if (!(error instanceof TransactionError)) throw error
+          parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
+        }
+      }
       slots.push({
         slotId,
         name,
@@ -92,6 +108,9 @@ export async function parseSave(
         deepUnlockState: 'unknown',
         presets: layouts?.presets ?? null,
         activeLoadouts: layouts?.activeLoadouts ?? null,
+        ...(nativePresetLayout && { nativePresetLayout }),
+        ...(nativePresetLayout &&
+          layouts!.presets.length < PRESET_LIMIT && { nativePresetExport: 'add' as const }),
       })
     }
     onProgress?.(++completed, ENTRY_COUNT)
@@ -102,6 +121,8 @@ export async function parseSave(
     sourceHash,
     slots,
     parseDiagnostics,
-    writeCapability: 'read-only',
+    writeCapability: slots.some((slot) => slot.nativePresetExport === 'add')
+      ? 'preset-add'
+      : 'read-only',
   }
 }

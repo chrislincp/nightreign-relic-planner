@@ -1,5 +1,6 @@
 import { firstDifference } from '../../integrity/first-difference'
 import { openContainer } from '../container'
+import { PRESET_LIMIT } from '../preset-limits'
 import type { SaveDocument } from '..'
 import { check, samePreset, type SlotPlan } from './plan'
 
@@ -95,14 +96,19 @@ export function auditReread(
     check(other, 'verification', '导出文件缺少原存档槽。')
     // Confirm all known domain fields other than presets. Unknown fields are
     // protected by auditBytes; structured equality alone cannot protect them.
-    const { presets, ...context } = slot
-    const { presets: received, ...reloaded } = other
+    const target = plan.get(slot.slotId)
+    const { presets, nativePresetExport, ...context } = slot
+    const { presets: received, nativePresetExport: receivedCapability, ...reloaded } = other
+    let expectedCapability = nativePresetExport
+    if (target && slot.nativePresetLayout)
+      expectedCapability =
+        target.existing.size + target.additions.length < PRESET_LIMIT ? 'add' : undefined
     check(
-      JSON.stringify(context) === JSON.stringify(reloaded),
+      expectedCapability === receivedCapability &&
+        JSON.stringify(context) === JSON.stringify(reloaded),
       'verification',
       '遗物、解锁状态或当前装备发生变化。',
     )
-    const target = plan.get(slot.slotId)
     if (!target) {
       check(
         JSON.stringify(presets) === JSON.stringify(received),

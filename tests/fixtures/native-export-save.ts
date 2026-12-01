@@ -1,0 +1,108 @@
+import rules from '../../data/nightreign-1.03.5.json' with { type: 'json' }
+import {
+  HANDLE,
+  makeSyntheticContainer,
+  makeSyntheticSlot,
+  PRESET_MARKER,
+  STATE_START,
+  TABLE_COUNT,
+} from '../../src/domain/save/format.fixture'
+
+export const NATIVE_SLOT_INDEX = 2
+export const NATIVE_VESSEL = 1000
+export const NATIVE_EXISTING_NAME = 'Synthetic Wylder'
+export const NATIVE_OTHER_HERO_NAME = 'Synthetic Guardian'
+export const NATIVE_RELIC_IDS = [100, 101, 109, 30000, 30001, 30009]
+export const NATIVE_EQUIPPED = [0, 1, 2, 3, 4, 5]
+export const NATIVE_EXISTING = [1, 0, 2, 3, 4, 5]
+
+const firstRelic = STATE_START + 84 * 8
+const extraStateBytes = 2 * (80 - 8)
+const tableCount = TABLE_COUNT + extraStateBytes
+const anchor = PRESET_MARKER + extraStateBytes + 0x21a
+const heroStart = anchor + 20
+const extraStart = heroStart + 10 * 120
+const extraVesselCount = 70
+export const NATIVE_ROW_BYTES = 80
+export const NATIVE_ROWS_START = extraStart + extraVesselCount * 28 + 4
+
+export function nativeRelicHandle(index: number | null) {
+  return index === null ? 0 : HANDLE + index
+}
+
+function writeHandles(slot: Buffer, start: number, relics: readonly number[]) {
+  for (const [i, index] of relics.entries()) {
+    slot.writeUInt32LE(nativeRelicHandle(index), start + 4 * i)
+  }
+}
+
+export function nativeExportSave() {
+  const baseline = makeSyntheticSlot()
+  const slot = Buffer.alloc(anchor + 8 + 0x2c00 + 32)
+  const fourRelicsEnd = firstRelic + 4 * 80
+  baseline.copy(slot, 0, 0, fourRelicsEnd)
+  baseline.copy(slot, fourRelicsEnd + 2 * 80, fourRelicsEnd + 2 * 8, PRESET_MARKER)
+  baseline.copy(slot, anchor, PRESET_MARKER, PRESET_MARKER + 20)
+
+  for (const [i, itemId] of NATIVE_RELIC_IDS.entries()) {
+    const state = firstRelic + i * 80
+    const entry = tableCount + 4 + (50 + i) * 14
+    const handle = nativeRelicHandle(i)
+    slot.fill(0xff, state, state + 80)
+    slot.writeUInt32LE(handle, state)
+    slot.writeUInt32LE(0x80000000 + itemId, state + 4)
+    slot.writeUInt32LE(7001000, state + 16)
+    slot.writeUInt32LE(handle, entry)
+    slot.writeUInt32LE(1, entry + 4)
+    slot.writeUInt32LE(70000 + i, entry + 8)
+    slot[entry + 12] = i % 2
+  }
+
+  const goodsIds = [9600, 9603]
+  slot.writeUInt32LE(NATIVE_RELIC_IDS.length + goodsIds.length, tableCount)
+  for (const [i, goodsId] of goodsIds.entries()) {
+    const entry = tableCount + 4 + (50 + NATIVE_RELIC_IDS.length + i) * 14
+    slot.writeUInt32LE(0xb0000000 + goodsId, entry)
+    slot.writeUInt32LE(1, entry + 4)
+  }
+
+  const inlineVessels = [NATIVE_VESSEL, 2000, 3000]
+  for (let i = 0; i < 10; i++) {
+    const hero = heroStart + i * 120
+    slot[hero] = i + 1
+    slot[hero + 1] = i < 2 ? i : 0xff
+    slot.writeUInt32LE((i + 1) * 1000, hero + 4)
+    if (i < inlineVessels.length) slot.writeUInt32LE(inlineVessels[i], hero + 8)
+  }
+  writeHandles(slot, heroStart + 12, NATIVE_EQUIPPED)
+  writeHandles(slot, heroStart + 120 + 12, [0])
+
+  const extraVessels = rules.vessels.filter(({ vesselId }) => !inlineVessels.includes(vesselId))
+  if (extraVessels.length !== extraVesselCount) throw new Error('Unexpected fixture vessel count')
+  for (const [i, { vesselId }] of extraVessels.entries()) {
+    slot.writeUInt32LE(vesselId, extraStart + i * 28)
+  }
+
+  const existing = [
+    { name: NATIVE_EXISTING_NAME, vessel: NATIVE_VESSEL, relics: NATIVE_EXISTING },
+    { name: NATIVE_OTHER_HERO_NAME, vessel: 2000, relics: [1] },
+  ]
+  for (let i = 0; i < 100; i++) {
+    const row = NATIVE_ROWS_START + i * NATIVE_ROW_BYTES
+    const preset = existing[i]
+    if (!preset) {
+      slot.writeUInt32LE(0xffffffff, row + 44)
+      continue
+    }
+    slot[row] = 1
+    slot[row + 1] = i + 1
+    slot[row + 3] = 1 - i
+    slot.write(preset.name, row + 4, 'utf16le')
+    slot[row + 40] = 0x73
+    slot.writeUInt32LE(preset.vessel, row + 44)
+    writeHandles(slot, row + 48, preset.relics)
+    slot.writeBigUInt64LE(133_987_654_321_230_000n + BigInt(i) * 10_000n, row + 72)
+  }
+  slot.fill(0xb3, NATIVE_ROWS_START + 100 * NATIVE_ROW_BYTES)
+  return makeSyntheticContainer(slot)
+}

@@ -4,55 +4,13 @@ import { instanceKey, readInventory } from '../../inventory'
 import { readLoadouts } from '../../loadouts'
 import type { FieldRange } from '../audit'
 import { check, planPatches, samePreset } from '../plan'
-import { encodeName, nameBytes, recordArea, recordBytes, recordCount } from './record-layout'
+import { encodeName, nameBytes, recordBytes, recordCount } from './record-layout'
+
+import { inspectAddLayout } from './add-layout'
 
 type Add = Extract<PresetPatch, { action: 'add' }>
-const emptyRecord = new Uint8Array(recordBytes)
-emptyRecord.fill(0xff, 44, 48)
-
-function checkRows(
-  data: Uint8Array,
-  view: DataView,
-  base: number,
-  occupied: number,
-  heroStart: number,
-) {
-  const ranks = new Set<number>()
-  for (let index = 0; index < recordCount; index++) {
-    const p = base + index * recordBytes
-    if (index >= occupied) {
-      check(
-        emptyRecord.every((v, i) => data[p + i] === v),
-        'profile',
-        '空预设行不符合已核实的模板。',
-      )
-      continue
-    }
-    const rank = data[p + 3]
-    check(
-      data[p] === 1 && data[p + 1] >= 1 && data[p + 1] <= 10 && data[p + 2] === 0,
-      'profile',
-      '预设占用行不连续或行头未知。',
-    )
-    check(rank < occupied && !ranks.has(rank), 'profile', '预设顺序值未构成稠密排列。')
-    ranks.add(rank)
-    const timestamp = view.getBigUint64(p + 72, true)
-    check(timestamp > 0n && timestamp % 10_000n === 0n, 'profile', '已有预设的时间字段形态未知。')
-  }
-  for (let i = 0; i < 10; i++) {
-    const hero = heroStart + 120 * i
-    const selected = data[hero + 1]
-    check(
-      selected === 0xff ||
-        (selected < occupied && data[base + selected * recordBytes + 1] === data[hero]),
-      'profile',
-      '当前预设索引未指向该角色的已占用行。',
-    )
-  }
-}
-
-/** Research encoder for one append to the original, normalized character entry.
- * A trusted caller supplies the FILETIME. This does not select a version or authorize export. */
+/** Encode one append in normalized plaintext. The transaction checks eligibility
+ * against the imported document and supplies the millisecond-resolution FILETIME. */
 export function planAddFields(
   content: Uint8Array,
   document: SaveDocument,
@@ -74,17 +32,16 @@ export function planAddFields(
   const value = plan.get(slotId)!.additions[0]
   const copy = new Uint8Array(content)
   const view = new DataView(copy.buffer)
-  const { anchor, base, heroStart } = recordArea(copy, view)
+
   const { tableEnd, relics } = readInventory(copy, slotId)
-  check(
-    anchor === tableEnd + 0x21a &&
-      base === heroStart + 120 * 10 + 28 * 70 + 4 &&
-      anchor + 8 + 0x2c00 <= copy.length,
-    'profile',
-    '配装区与已知定长布局不符。',
-  )
+  const { base } = inspectAddLayout(copy, tableEnd, slot.presets!.length)
   const owned = new Map(relics.map((r) => [r.stableInstanceId, r]))
-  const { presets, activeLoadouts } = readLoadouts(copy, slotId, tableEnd, new Set(owned.keys()))
+  const { presets, activeLoadouts, vesselTable } = readLoadouts(
+    copy,
+    slotId,
+    tableEnd,
+    new Set(owned.keys()),
+  )
   check(
     presets.length === slot.presets!.length &&
       presets.every(
@@ -98,11 +55,9 @@ export function planAddFields(
   )
   const occupied = presets.length
   check(occupied < recordCount, 'request', '当前存档槽已达到 100 条预设容量。')
-  checkRows(copy, view, base, occupied, heroStart)
+  const inHero = vesselTable.byHero[value.heroId]?.includes(value.vesselId) ?? false
   check(
-    [...activeLoadouts, ...presets].some(
-      (row) => row.heroId === value.heroId && row.vesselId === value.vesselId,
-    ),
+    inHero !== vesselTable.extra.includes(value.vesselId),
     'reference',
     '此角色和容器组合未经当前配装区确认。',
   )

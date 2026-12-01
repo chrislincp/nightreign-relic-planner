@@ -275,7 +275,13 @@ export function App() {
             遗物工作台 <span aria-hidden="true">/</span> {current?.label}
           </span>
           <div className="session-controls">
-            <span className="tag">{session ? '只读存档' : '未导入'}</span>
+            <span className="tag">
+              {session
+                ? session.document.writeCapability === 'preset-add'
+                  ? '支持新增预设导出'
+                  : '只读存档'
+                : '未导入'}
+            </span>
             {session && (
               <label className="slot-select">
                 存档槽
@@ -358,6 +364,7 @@ export function App() {
                     setDirty(true)
                   }}
                   onSaveDraft={saveDraft}
+                  onPresets={() => go('/presets')}
                   onSolve={() => go('/optimizer')}
                 />
               </div>
