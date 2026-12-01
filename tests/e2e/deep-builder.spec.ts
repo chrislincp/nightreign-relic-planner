@@ -173,8 +173,59 @@ test('matches either selected effect within one target and requires both target 
   // Removing the only compatible option leaves two individually possible targets that conflict.
   await removePlus4.click()
   await expect(removePlus3).toBeVisible()
+  await expect(results).toHaveCount(0)
   await start.click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案')).toBeVisible()
+  await expect(results).toHaveCount(0)
+
+  // Edit the same request again after a completed no-solution search.
+  await effect.fill('#6001401')
+  await target.getByRole('option', { name: /#6001401$/ }).click()
+  await start.click()
+  await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+  await expect(plus3).toHaveCount(0)
+  await expect(plus4).toHaveCount(4)
+})
+
+test('defaults to ordinary slots when deep slots are locked and retries after a Worker timeout', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const postMessage = Worker.prototype.postMessage
+    let forceDeadline = true
+    Worker.prototype.postMessage = function (message, transfer) {
+      if (forceDeadline && message?.type === 'solve') {
+        // Run the real compiled solver with a deterministic deadline shorter than its first step.
+        forceDeadline = false
+        message = { ...message, input: { ...message.input, budgetMs: 0.000001 } }
+      }
+      Reflect.apply(postMessage, this, transfer === undefined ? [message] : [message, transfer])
+    }
+  })
+  await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html?scenario=locked-depth')
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByText('高级设置', { exact: true }).click()
+  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveValue('normal')
+  await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
+  const target = page.getByRole('group', { name: '目标 1', exact: true })
+  const search = target.getByRole('combobox', { name: '目标词条', exact: true })
+  const generate = page.getByRole('button', { name: '生成方案', exact: true })
+  const results = page.locator('article.result')
+
+  await search.fill('#11000')
+  await target.getByRole('option', { name: /#11000$/ }).click()
+  await generate.click()
+  await expect(page.getByRole('status')).toHaveText('已到达搜索时间上限')
+  await expect(page.getByText('搜索结束前尚未找到可行方案。', { exact: true })).toBeVisible()
+  await expect(page.getByText('查看未找到方案的原因', { exact: true })).toHaveCount(0)
+  await expect(results).toHaveCount(0)
+  await expect(target.getByRole('button', { name: /移除词条.*#11000/ })).toBeVisible()
+
+  await generate.click()
+  await expect(page.getByRole('status')).toHaveText('搜索完成')
+  await expect(
+    results.first().getByRole('list', { name: '配装遗物' }).getByRole('listitem'),
+  ).toHaveCount(3)
 })
 
 test('ranks the most concentrated four-target build first and keeps each hard limit', async ({
@@ -199,9 +250,10 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   const advanced = page.getByText('高级设置', { exact: true })
   const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
   await advanced.click()
-  await expect(mode).toHaveValue('normal')
+  await expect(mode).toHaveValue('deep')
+  await mode.selectOption('normal')
   const scenario = page.getByRole('combobox', { name: '已击败黑夜入侵者', exact: true })
-  await expect(scenario).toBeVisible()
+  await expect(scenario).toHaveCount(0)
   await expect(page.getByText('night-invader-defeated', { exact: true })).toHaveCount(0)
   await advanced.click()
 
@@ -233,7 +285,20 @@ test('ranks the most concentrated four-target build first and keeps each hard li
     }
     if (index === 2) {
       await target.getByText('目标高级设置', { exact: true }).click()
-      await expect(target.getByRole('combobox', { name: '次数口径' })).toHaveValue('raw')
+      const basis = target.getByRole('combobox', { name: '次数口径' })
+      await expect(basis).toHaveValue('raw')
+      await advanced.click()
+      await expect(scenario).toHaveCount(0)
+      await basis.selectOption('effective')
+      await expect(scenario).toBeVisible()
+      await scenario.selectOption('false')
+      const exclude = target.getByRole('checkbox', { name: '排除任何出现' })
+      await exclude.check()
+      await expect(scenario).toHaveCount(0)
+      await exclude.uncheck()
+      await basis.selectOption('raw')
+      await expect(scenario).toHaveCount(0)
+      await advanced.click()
       await target.getByRole('spinbutton', { name: '最多次数' }).fill('1')
     }
   }
@@ -266,7 +331,7 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   await expect(hits).toContainText('提升血量上限')
   await expect(hits).toContainText('打倒敌人时，能累积绝招量表＋１')
   await expect(hits.getByRole('listitem').filter({ hasText: '目标 3' })).toContainText(
-    '已装备 1 次',
+    '已装备 1 次 · 生效次数待确认',
   )
 
   await first.getByRole('button', { name: '应用方案', exact: true }).click()

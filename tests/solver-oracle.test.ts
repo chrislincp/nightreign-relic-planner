@@ -447,6 +447,162 @@ describe('independent exhaustive oracle', () => {
     ).toEqual(expected.map(({ ids, targets, score }) => ({ ids, targets, score })))
   })
 
+  it('preserves ordered results for equivalent candidates, shared slots and pinned instances', async () => {
+    const base = generatedInput(20261130, 2)
+    function relic(
+      stableInstanceId: string,
+      color: Relic['color'],
+      kind: Relic['kind'],
+      positiveEffects: readonly number[],
+    ): Relic {
+      return {
+        ...base.relics[0],
+        stableInstanceId,
+        color,
+        kind,
+        positiveEffects,
+        negativeEffects: [],
+      }
+    }
+    const relics = [
+      ...Array.from({ length: 38 }, (_, index) =>
+        relic('red-' + String(index).padStart(2, '0'), 'red', 'normal', [
+          ...(index % 2 ? [102, 101] : [101, 102]),
+          104,
+        ]),
+      ),
+      relic('z-required', 'red', 'normal', [102, 101, 104]),
+      relic('blue-normal', 'blue', 'normal', [105]),
+      relic('green-normal', 'green', 'normal', []),
+      relic('z-locked', 'red', 'deep', [104]),
+      relic('deep-red', 'red', 'deep', [104]),
+      relic('deep-green', 'green', 'deep', []),
+      relic('deep-blue', 'blue', 'deep', []),
+    ]
+    const vessel = base.vessels[1]
+    function slots(kind: 'normal' | 'deep', colors: VesselSlot['colors'][]): VesselSlot[] {
+      return colors.map((colors, index) => ({
+        id: kind + index,
+        kind,
+        colors,
+        unlockState: 'unlocked',
+      }))
+    }
+    const input: SolveInput = {
+      ...base,
+      mode: 'deep',
+      k: 10,
+      relics,
+      vessels: [
+        {
+          ...vessel,
+          normalSlots: slots('normal', [['red'], 'any', ['blue']]),
+          deepSlots: slots('deep', [['red'], ['green'], ['blue']]),
+        },
+      ],
+      contextConditions: { night: true },
+      locks: [{ vesselId: vessel.vesselId, slotId: 'deep0', stableInstanceId: 'z-locked' }],
+      requiredInstanceIds: ['z-required'],
+      banCurses: false,
+      wasteWeight: 0,
+      targets: [],
+    }
+    for (const basis of ['raw', 'effective'] as const) {
+      const candidate: SolveInput = {
+        ...input,
+        targets: [{ selector: { effectId: 102, polarity: 'positive' }, basis, min: 1 }],
+      }
+      const expected = oracle(candidate)
+      expect(expected).toHaveLength(10)
+      for (const ordered of [candidate, { ...candidate, relics: [...relics].reverse() }]) {
+        const { status, results } = await solve(ordered, { now: () => 0 })
+        expect(status, basis).toBe('exact')
+        expect(
+          results.map(({ build, dataVersion, slotIds, targets, ...row }) => {
+            expect(dataVersion).toBe(candidate.dataVersion)
+            expect(slotIds).toEqual(['normal0', 'normal1', 'normal2', 'deep0', 'deep1', 'deep2'])
+            return {
+              ...row,
+              vesselId: build.vesselId,
+              ids: build.orderedSlotAssignments,
+              targets: targets.map(({ target, ...counts }) => {
+                expect(candidate.targets).toContain(target)
+                return counts
+              }),
+            }
+          }),
+          basis,
+        ).toEqual(expected)
+      }
+    }
+  })
+
+  it('rejects requirements competing for a single slot within a bounded search', async () => {
+    const base = generatedInput(1847, 2)
+    const redFillers = Array.from({ length: 60 }, (_, index): Relic => ({
+      ...base.relics[0],
+      stableInstanceId: 'filler-' + index,
+      kind: index < 30 ? 'normal' : 'deep',
+      color: 'red',
+      positiveEffects: [300 + index],
+      negativeEffects: [],
+    }))
+    const blueChoices = [101, 104].map((effectId): Relic => ({
+      ...base.relics[0],
+      stableInstanceId: 'blue-' + effectId,
+      color: 'blue',
+      kind: 'deep',
+      positiveEffects: [effectId],
+      negativeEffects: [],
+    }))
+    const blueFillers = Array.from({ length: 31 }, (_, index): Relic => ({
+      ...blueChoices[0],
+      stableInstanceId: 'blue-filler-' + index,
+      positiveEffects: [500 + index],
+    }))
+    const vessel = base.vessels[1]
+    const input: SolveInput = {
+      ...base,
+      budgetMs: 200,
+      mode: 'deep',
+      relics: [...redFillers, ...blueChoices, ...blueFillers],
+      vessels: [
+        {
+          ...vessel,
+          normalSlots: vessel.normalSlots.map((slot) => ({ ...slot, colors: ['red'] })),
+          deepSlots: vessel.deepSlots.map((slot, index) => ({
+            ...slot,
+            colors: [index === 2 ? 'blue' : 'red'],
+          })),
+        },
+      ],
+      banCurses: false,
+      contextConditions: { night: true },
+      targets: [101, 104].map((effectId) => ({
+        selector: { effectId, polarity: 'positive' },
+        basis: 'effective',
+        min: 1,
+      })),
+    }
+    let tick = 0
+    const impossible = await solve(input, { now: () => tick++ })
+    expect(impossible.status).toBe('no-solution')
+    expect(impossible.results).toHaveLength(0)
+
+    const both: Relic = {
+      ...blueChoices[0],
+      stableInstanceId: 'blue-both',
+      positiveEffects: [101, 104],
+    }
+    tick = 0
+    const found = await solve({ ...input, relics: [...input.relics, both] }, { now: () => tick++ })
+    expect(found.status).toBe('exact')
+    expect(found.results).toHaveLength(input.k)
+    expect(
+      found.results.every(({ build }) => build.orderedSlotAssignments[5] === 'blue-both'),
+    ).toBe(true)
+  })
+
   it.each([20261130, 1847, 0x37f9ab44, 0x7f00ff10])(
     'matches complete ordered results for seed %i',
     async (seed) => {

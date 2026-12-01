@@ -53,7 +53,7 @@ const slot: SaveSlot = {
   relics,
   unlockedHeroes: [1],
   unlockedVessels: [1000],
-  deepUnlockState: 'unlocked',
+  deepUnlockState: scenario === 'locked-depth' ? 'locked' : 'unlocked',
   presets: [],
   activeLoadouts: [],
 }

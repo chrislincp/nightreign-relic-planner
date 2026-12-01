@@ -600,6 +600,8 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(options).toHaveCount(1)
   await expect(options).toContainText('1 负')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
 
@@ -674,6 +676,10 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await importFixture(page, original)
   await navigate(page, '智能配装')
   await expect(page.getByText('搜索范围 · 2 个已解锁容器', { exact: true })).toBeVisible()
+  const advanced = page.getByText('高级设置', { exact: true })
+  await advanced.click()
+  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveValue('normal')
+  await advanced.click()
   await page.getByText('选择必带遗物', { exact: true }).click()
   await page.getByLabel('搜索必带遗物', { exact: true }).fill('安定者的遗物')
   await page.getByRole('option', { name: /安定者的遗志 #2070/ }).click()
@@ -711,11 +717,17 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(page.getByRole('alert')).toContainText('目标 2')
   await expect(results).toHaveCount(0)
   await secondTarget.getByRole('button', { name: '移除目标 2', exact: true }).click()
-  await page.getByText('高级设置', { exact: true }).click()
+  await advanced.click()
   const scope = page.getByRole('combobox', { name: '候选容器', exact: true })
   await scope.selectOption('1000')
   await start.click()
   await expect(page.getByRole('status')).toHaveText('当前规则和范围内没有符合条件的方案')
+  const rejectedVessel = page.getByText('此容器的候选遗物无法达到目标次数。', { exact: true })
+  const failureDetails = page.getByText('查看未找到方案的原因', { exact: true })
+  await expect(failureDetails).toBeVisible()
+  await expect(rejectedVessel).toBeHidden()
+  await failureDetails.click()
+  await expect(rejectedVessel).toBeVisible()
   await scope.selectOption('all')
   await start.click()
   await expect(results).toHaveCount(2)
@@ -723,6 +735,8 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     '1. 追踪者 · 追忆容器',
     '2. 追踪者 · 追忆容器',
   ])
+  await expect(failureDetails).toHaveCount(0)
+  await expect(rejectedVessel).toHaveCount(0)
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
@@ -846,6 +860,7 @@ test('reports exhausted search without silently dropping the curse restriction',
   await importFixture(page)
   await navigate(page, '智能配装')
   await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
@@ -901,7 +916,8 @@ test('distinguishes a compiled Worker cancellation from deadline expiry', async 
       color: 'red',
       kind: 'normal',
       quality: 'grand',
-      positiveEffects: [101],
+      // Distinct effect sequences keep the cancellation workload substantial after compaction.
+      positiveEffects: [101, 10_000 + index],
       negativeEffects: [],
       rawReference: { slotId: 'test', handle: index, stateIndex: index, entryIndex: index },
     })),

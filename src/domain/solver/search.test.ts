@@ -387,6 +387,81 @@ describe('solve', () => {
     )
   })
 
+  it('proves two required effects that compete for one feasible slot cannot both fit', async () => {
+    const normal = vessel(1, ['red'])
+    const mixed = {
+      ...normal,
+      deepSlots: normal.deepSlots.map((slot, index) =>
+        index === 2 ? { ...slot, colors: ['blue'] as const } : slot,
+      ),
+    }
+    const result = await solve(
+      input({
+        mode: 'deep',
+        relics: Array.from({ length: 32 }, (_, index) => [
+          relic('normal-' + index, [100 + index]),
+          relic('deep-' + index, [200 + index], [], 'deep'),
+          {
+            ...relic('blue-' + index, [index % 2 ? 1 : 2], [], 'deep'),
+            color: 'blue' as const,
+          },
+        ]).flat(),
+        vessels: [mixed],
+        targets: [1, 2].map((effectId) => ({
+          selector: { effectId, polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+        })),
+      }),
+      { now: () => 0 },
+    )
+    expect(result.status).toBe('no-solution')
+    expect(result.statistics.nodes).toBe(0)
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'insufficient-target', vesselId: 1 }),
+    )
+  })
+
+  it('proves the exact top set with many equivalent fillers under tightly capped targets', async () => {
+    const items = Array.from({ length: 180 }, (_, index) => {
+      const kind = index < 90 ? 'normal' : 'deep'
+      const hit = index % 3
+      const filler = 100 + index
+      return relic(
+        String(index).padStart(3, '0'),
+        hit === 0 ? [1, 2, filler] : hit === 1 ? [3, 4, filler] : [filler],
+        [],
+        kind,
+      )
+    })
+    let tick = 0
+    const result = await solve(
+      input({
+        mode: 'deep',
+        relics: items.reverse(),
+        targets: [1, 2, 3, 4].map((effectId) => ({
+          selector: { effectId, polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+          max: 1,
+        })),
+        budgetMs: 30,
+      }),
+      { now: () => tick++ },
+    )
+    expect(result.status).toBe('exact')
+    expect(result.results.map(({ build }) => build.orderedSlotAssignments)).toEqual(
+      Array.from({ length: 10 }, (_, index) => [
+        '000',
+        '001',
+        '002',
+        '092',
+        '095',
+        String(98 + 3 * index).padStart(3, '0'),
+      ]),
+    )
+  })
+
   it('returns a stable sorted top set for ties and rejects unsafe score ranges', async () => {
     const request = input({
       relics: [relic('zz', [1]), relic('a', [1]), relic('b', [1]), relic('aa', [1])],

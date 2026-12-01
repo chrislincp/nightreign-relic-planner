@@ -35,7 +35,7 @@ interface AutoBuilderProps {
 const stateLabels: Record<SolveResult['status'], string> = {
   exact: '搜索完成',
   'no-solution': '当前规则和范围内没有符合条件的方案',
-  timeout: '已超时 · 部分结果',
+  timeout: '已到达搜索时间上限',
   cancelled: '已取消 · 部分结果',
   invalid: '请检查求解条件',
   error: '求解出错',
@@ -56,7 +56,10 @@ const optionalInteger = (value: string) => (value === '' ? undefined : Number(va
 export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: AutoBuilderProps) {
   const { build, locks } = planner
   const [heroId, setHeroId] = useState(build.heroId)
-  const [mode, setMode] = useState(build.mode)
+  const access = useMemo(() => planningAccess(slot), [slot])
+  const [mode, setMode] = useState<Build['mode']>(() =>
+    access.deepState === 'unlocked' ? 'deep' : 'normal',
+  )
   const [vesselScope, setVesselScope] = useState('all')
   const [targets, setTargets] = useState<SearchTarget[]>(() => [emptyTarget()])
   const first = targets[0]
@@ -102,7 +105,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     [],
   )
 
-  const access = useMemo(() => planningAccess(slot), [slot])
   const heroState = access.heroState(heroId)
   const sameHero = heroId === build.heroId
   const slotCount = mode === 'normal' ? 3 : 6
@@ -181,12 +183,14 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const scenarioOptions = useMemo(
     () => [
       ...new Set(
-        [...effectOptions.positive, ...effectOptions.negative].flatMap(
-          (id) => gameRules.effects.get(id)?.conditions ?? [],
-        ),
+        targets
+          .filter((target) => target.basis === 'effective' && !target.exclude)
+          .flatMap((target) =>
+            target.effects.flatMap((id) => gameRules.effects.get(id)?.conditions ?? []),
+          ),
       ),
     ],
-    [effectOptions],
+    [targets],
   )
 
   function jumpTo(heading: HTMLHeadingElement | null) {
@@ -265,7 +269,11 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       dataVersion: gameRules.dataVersion,
       definitions: [...gameRules.effects.values()],
       verifiedStackGroups: gameRules.verifiedStackGroups,
-      contextConditions: scenario,
+      contextConditions: Object.fromEntries(
+        scenarioOptions
+          .filter((key) => Object.hasOwn(scenario, key))
+          .map((key) => [key, scenario[key]]),
+      ),
       requiredInstanceIds: requiredIds,
       targets: constraints,
       locks: visibleLocks.flatMap((index) => {
@@ -310,10 +318,12 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
         pruned: 0,
       },
     }
+    const startedAt = performance.now()
     const fail = (status: 'timeout' | 'error') => {
       if (complete()) {
         setOutcome({
           ...latest,
+          statistics: { ...latest.statistics, elapsedMs: performance.now() - startedAt },
           status,
           diagnostics:
             status === 'error'
@@ -395,7 +405,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       ),
     })
   }
-  const stats = progress?.statistics
+  const stats = (outcome ?? progress)?.statistics
   const relaxations =
     outcome?.status === 'no-solution'
       ? suggestedRelaxations({
@@ -406,6 +416,24 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           canSearchMoreVessels: !locksApply && allVessels.length > searched.length,
         })
       : []
+  const diagnosticDetails = outcome?.diagnostics.map((diagnostic, index) => {
+    const position = diagnostic.slotId?.match(/^(normal|deep)-(\d+)$/)
+    const target =
+      diagnostic.targetIndex === undefined ? undefined : targets[diagnostic.targetIndex]
+    const context = [
+      diagnostic.vesselId === undefined ? undefined : vesselLabel(diagnostic.vesselId),
+      position
+        ? `${position[1] === 'deep' ? '深夜槽' : '普通槽'} ${position[2]}`
+        : diagnostic.slotId,
+      target && `目标 ${diagnostic.targetIndex! + 1}`,
+    ].filter(Boolean)
+    return (
+      <div className="notice search-diagnostic" key={index}>
+        {!!context.length && <strong>{context.join(' · ')}</strong>}
+        <p>{diagnostic.message}</p>
+      </div>
+    )
+  })
   return (
     <>
       <header className="page-header">
@@ -629,6 +657,9 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   />
                   禁止全部诅咒
                 </label>
+                {scenarioOptions.length > 0 && (
+                  <p className="muted">按生效次数计算时，可指定战斗中是否触发了以下条件。</p>
+                )}
                 {scenarioOptions.map((condition) => (
                   <label key={condition}>
                     {conditionLabels[condition] ?? condition}
@@ -683,24 +714,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               {results[0]?.slotTargetHits.some(Boolean) && ' · 按单件命中的目标组数排序'}
             </p>
           )}
-          {outcome?.diagnostics.map((diagnostic, index) => {
-            const position = diagnostic.slotId?.match(/^(normal|deep)-(\d+)$/)
-            const target =
-              diagnostic.targetIndex === undefined ? undefined : targets[diagnostic.targetIndex]
-            const context = [
-              diagnostic.vesselId === undefined ? undefined : vesselLabel(diagnostic.vesselId),
-              position
-                ? `${position[1] === 'deep' ? '深夜槽' : '普通槽'} ${position[2]}`
-                : diagnostic.slotId,
-              target && `目标 ${diagnostic.targetIndex! + 1}`,
-            ].filter(Boolean)
-            return (
-              <div className="notice search-diagnostic" key={index}>
-                {!!context.length && <strong>{context.join(' · ')}</strong>}
-                <p>{diagnostic.message}</p>
-              </div>
-            )
-          })}
+          {(outcome?.status === 'invalid' || outcome?.status === 'error') && diagnosticDetails}
           {outcome?.status === 'no-solution' && (
             <section className="relaxations">
               <h3>可调整的条件</h3>
@@ -716,11 +730,21 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               ) : (
                 <p className="muted">可缩小指定遗物范围，或检查槽位颜色、目标次数及排除项。</p>
               )}
+              {!!diagnosticDetails?.length && (
+                <details>
+                  <summary>查看未找到方案的原因</summary>
+                  {diagnosticDetails}
+                </details>
+              )}
             </section>
           )}
-          {outcome &&
-            (outcome.status === 'timeout' || outcome.status === 'cancelled') &&
-            !outcome.results.length && <p>搜索结束前尚未找到方案。</p>}
+          {(outcome?.status === 'timeout' || outcome?.status === 'cancelled') && (
+            <p>
+              {results.length
+                ? `已找到 ${results.length} 套可行方案，尚未确认全局排名。`
+                : '搜索结束前尚未找到可行方案。'}
+            </p>
+          )}
           {results.map((solution, index) => {
             const { vesselId, orderedSlotAssignments } = solution.build
             return (

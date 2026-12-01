@@ -33,6 +33,7 @@ interface SearchControl {
 interface Candidate {
   readonly relic: Relic
   readonly raw: readonly number[]
+  readonly requiredCoverage: number
   readonly targetHits: number
   readonly utility: number
   readonly excluded: boolean
@@ -46,6 +47,7 @@ interface CandidatesBySlot {
   readonly maxRaw: readonly number[]
   readonly maxHits: number
   readonly maxHitUtility: number
+  readonly maxUtility: number
 }
 
 const COLORS = ['red', 'green', 'blue', 'yellow', 'unknown']
@@ -82,6 +84,42 @@ function rawCount(
 
 function rankHits(hits: readonly number[]): number[] {
   return [...hits].sort((left, right) => right - left)
+}
+
+function candidateSignature(
+  { relic, raw }: Candidate,
+  preserveEffects: boolean,
+  countCurses: boolean,
+): string {
+  const { kind, color, positiveEffects, negativeEffects } = relic
+  return preserveEffects
+    ? JSON.stringify([kind, color, positiveEffects.join(','), negativeEffects.join(',')])
+    : JSON.stringify([kind, color, raw, countCurses ? negativeEffects.length : 0])
+}
+
+/** Per suffix, which subsets of required targets can appear together across its slots? */
+function coverageBounds(
+  slots: readonly CandidatesBySlot[],
+  order: readonly number[],
+  requirements: number,
+): Uint8Array[] {
+  const size = 2 ** requirements
+  const suffix = Array.from({ length: order.length + 1 }, () => new Uint8Array(size))
+  suffix[order.length][0] = 1
+  for (let depth = order.length - 1; depth >= 0; depth--) {
+    const next = suffix[depth + 1]
+    const coverage = suffix[depth]
+    const choices = new Set(slots[order[depth]].candidates.map((item) => item.requiredCoverage))
+    for (let missing = 0; missing < size; missing++) {
+      for (const choice of choices) {
+        if (next[missing & ~choice]) {
+          coverage[missing] = 1
+          break
+        }
+      }
+    }
+  }
+  return suffix
 }
 
 export async function solve(
@@ -215,12 +253,31 @@ export async function solve(
 
       const prepared: Candidate[] = []
       const allowedIds = new Set<string>()
+      // Small tables track co-occurrence for up to eight goals. Every minimum still gets a count bound.
+      const requiredTargets = targets
+        .flatMap(({ min }, i) => ((min ?? 0) > 0 ? [i] : []))
+        .slice(0, 8)
+      const rawLimits = targets.flatMap(({ basis, max }, index) =>
+        basis === 'raw' && max !== undefined ? [{ index, max }] : [],
+      )
       const desiredTargets = targets.map(
         (target) => !target.excludeRaw && ((target.min ?? 0) > 0 || (target.preferWeight ?? 0) > 0),
+      )
+      const desiredTargetIndices = desiredTargets.flatMap((desired, index) =>
+        desired ? [index] : [],
+      )
+      const desiredLimits = new Map(
+        rawLimits
+          .filter(({ index }) => desiredTargets[index])
+          .map(({ index, max }) => [index, max]),
       )
       for (const [index, relic] of localRelics.entries()) {
         if (index % 128 === 0) yield
         const raw = targets.map((target) => rawCount(target, relic, definitions))
+        const requiredCoverage = requiredTargets.reduce(
+          (mask, targetIndex, bit) => mask | (raw[targetIndex] > 0 ? 1 << bit : 0),
+          0,
+        )
         const excluded =
           (input.banCurses && relic.negativeEffects.length > 0) ||
           targets.some(({ excludeRaw }, i) => excludeRaw && raw[i] > 0)
@@ -237,7 +294,7 @@ export async function solve(
           -input.curseWeight * relic.negativeEffects.length,
         )
         if (!excluded) allowedIds.add(relic.stableInstanceId)
-        prepared.push({ relic, raw, targetHits, utility, excluded })
+        prepared.push({ relic, raw, requiredCoverage, targetHits, utility, excluded })
       }
 
       for (const id of required) {
@@ -254,6 +311,41 @@ export async function solve(
         right.utility - left.utility ||
         compareId(left.relic.stableInstanceId, right.relic.stableInstanceId)
       prepared.sort(candidateOrder)
+      const preserveEffects =
+        input.wasteWeight > 0 ||
+        targets.some(
+          ({ basis, min, max, preferWeight, avoidWeight }) =>
+            basis === 'effective' &&
+            ((min ?? 0) > 0 ||
+              max !== undefined ||
+              (preferWeight ?? 0) > 0 ||
+              (avoidWeight ?? 0) > 0),
+        )
+      const replacementCount = input.k + slotCount - 1
+      const replacements = new Map<string, number>()
+      const candidatesToSearch: Candidate[] = []
+      for (const [index, candidate] of prepared.entries()) {
+        if (index % 128 === 0) yield
+        const { relic, excluded } = candidate
+        const id = relic.stableInstanceId
+        if (
+          excluded ||
+          required.has(id) ||
+          lockedIds.has(id) ||
+          relic.color === 'unknown' ||
+          relic.kind === 'unknown'
+        ) {
+          candidatesToSearch.push(candidate)
+          continue
+        }
+        const signature = candidateSignature(candidate, preserveEffects, input.curseWeight > 0)
+        const found = replacements.get(signature) ?? 0
+        // At most slotCount - 1 earlier IDs are in the other slots. The other K each outrank this ID.
+        if (found < replacementCount) {
+          replacements.set(signature, found + 1)
+          candidatesToSearch.push(candidate)
+        }
+      }
 
       for (const vessel of selectedVessels) {
         yield
@@ -290,8 +382,9 @@ export async function solve(
           const maxRaw = targets.map(() => 0)
           let removed = 0
           let minId = ''
+          let maxUtility = -Infinity
           let eligibilityUnknown = false
-          for (const [index, item] of prepared.entries()) {
+          for (const [index, item] of candidatesToSearch.entries()) {
             if (index % 256 === 0) yield
             const id = item.relic.stableInstanceId
             if (lockedId ? id !== lockedId : lockedIds.has(id)) continue
@@ -307,6 +400,7 @@ export async function solve(
             }
             candidates.push(item)
             candidateIds.add(id)
+            maxUtility = Math.max(maxUtility, item.utility)
             if (!minId || compareId(id, minId) < 0) minId = id
             item.raw.forEach((count, i) => {
               if (count > maxRaw[i]) maxRaw[i] = count
@@ -350,6 +444,7 @@ export async function solve(
             maxRaw,
             maxHits: candidates[0].targetHits,
             maxHitUtility: candidates[0].utility,
+            maxUtility,
           })
         }
         if (bySlot.length !== slotCount) continue
@@ -358,12 +453,14 @@ export async function solve(
           .map((_, index) => index)
           .sort((left, right) => bySlot[left].candidates.length - bySlot[right].candidates.length)
         const remainingHitUtility = Array<number>(slotCount + 1).fill(0)
+        const remainingUtility = Array<number>(slotCount + 1).fill(0)
         const remainingRaw: number[][] = Array.from({ length: slotCount + 1 }, () =>
           targets.map(() => 0),
         )
         for (let depth = slotCount - 1; depth >= 0; depth--) {
           const entry = bySlot[order[depth]]
           remainingHitUtility[depth] = remainingHitUtility[depth + 1] + entry.maxHitUtility
+          remainingUtility[depth] = remainingUtility[depth + 1] + entry.maxUtility
           remainingRaw[depth] = entry.maxRaw.map((value, i) => remainingRaw[depth + 1][i] + value)
         }
 
@@ -376,6 +473,15 @@ export async function solve(
             vesselId,
             targetIndex: infeasible,
             message: '此容器的候选遗物无法达到目标次数。',
+          })
+          continue
+        }
+        const coverage = coverageBounds(bySlot, order, requiredTargets.length)
+        if (!coverage[0][2 ** requiredTargets.length - 1]) {
+          diagnose({
+            code: 'insufficient-target',
+            vesselId,
+            message: '此容器的槽位无法同时满足已选的必选目标。',
           })
           continue
         }
@@ -395,6 +501,67 @@ export async function solve(
         const used = new Set<string>()
         yield* visit(0, 0, required.size, rankHits(bestPossibleHits))
 
+        function withinRawLimits(candidate: Candidate) {
+          return rawLimits.every(
+            ({ index, max }) => runningRaw[index] + candidate.raw[index] <= max,
+          )
+        }
+
+        function canBeatCappedThreshold(
+          depth: number,
+          utility: number,
+          threshold: NonNullable<TopK['threshold']>,
+        ) {
+          const ids = [...bestPossibleIds]
+          const hits = [...bestPossibleHits]
+          const remainingHits: number[] = []
+          let independentUtility = utility
+          for (let remaining = depth; remaining < slotCount; remaining++) {
+            const index = order[remaining]
+            const best = bySlot[index].candidates.find(
+              (candidate) =>
+                !used.has(candidate.relic.stableInstanceId) && withinRawLimits(candidate),
+            )
+            if (!best) return false
+            // Siblings share the same prefix; independently best candidates form an optimistic rank.
+            ids[index] = best.relic.stableInstanceId
+            hits[index] = best.targetHits
+            remainingHits.push(best.targetHits)
+            independentUtility += best.utility
+          }
+          if (compareRank(rankHits(hits), independentUtility, vesselId, ids, threshold) >= 0)
+            return false
+          if (!desiredLimits.size) return true
+
+          let hitBudget = 0
+          for (const i of desiredTargetIndices) {
+            const max = desiredLimits.get(i)
+            hitBudget += Math.min(
+              remainingRaw[depth][i],
+              slotCount - depth,
+              max === undefined ? Infinity : max - runningRaw[i],
+            )
+          }
+          if (hitBudget >= remainingHits.reduce((total, count) => total + count, 0)) return true
+
+          // Give the remaining hit budget to the largest counts first for the best possible rank.
+          const cappedRank = rankHits(remainingHits).map((count) => {
+            const allotted = Math.min(count, hitBudget)
+            hitBudget -= allotted
+            return allotted
+          })
+          for (let fixed = 0; fixed < depth; fixed++) cappedRank.push(hits[order[fixed]])
+          return (
+            compareRank(
+              rankHits(cappedRank),
+              utility + remainingUtility[depth],
+              vesselId,
+              bestPossibleIds,
+              threshold,
+            ) < 0
+          )
+        }
+
         function* visit(
           depth: number,
           utility: number,
@@ -406,7 +573,12 @@ export async function solve(
           const threshold = top.threshold
           statistics.nodes++
           if (statistics.nodes % 256 === 0) yield
+          const missingCoverage = requiredTargets.reduce(
+            (mask, i, bit) => mask | (runningRaw[i] === 0 ? 1 << bit : 0),
+            0,
+          )
           const insufficient =
+            !coverage[depth][missingCoverage] ||
             unmetRequired > slotCount - depth ||
             (unmetRequired > 0 &&
               [...required].some(
@@ -414,14 +586,14 @@ export async function solve(
                   !used.has(id) &&
                   !order.slice(depth).some((index) => bySlot[index].candidateIds.has(id)),
               )) ||
-            targets.some(
-              ({ min, max, basis }, i) =>
-                runningRaw[i] + remainingRaw[depth][i] < (min ?? 0) ||
-                (basis === 'raw' && max !== undefined && runningRaw[i] > max),
-            )
+            targets.some(({ min }, i) => runningRaw[i] + remainingRaw[depth][i] < (min ?? 0))
           if (
             insufficient ||
-            (threshold && compareRank(hitRank, upper, vesselId, bestPossibleIds, threshold) >= 0)
+            (threshold && compareRank(hitRank, upper, vesselId, bestPossibleIds, threshold) >= 0) ||
+            (threshold &&
+              rawLimits.length &&
+              depth < slotCount &&
+              !canBeatCappedThreshold(depth, utility, threshold))
           ) {
             statistics.pruned++
             return
@@ -435,7 +607,7 @@ export async function solve(
           let branchRank = hitRank
           for (const candidate of bySlot[index].candidates) {
             const id = candidate.relic.stableInstanceId
-            if (used.has(id)) continue
+            if (used.has(id) || (rawLimits.length > 0 && !withinRawLimits(candidate))) continue
             const threshold = top.threshold
             bestPossibleIds[index] = id
             if (candidate.targetHits !== bestPossibleHits[index]) {

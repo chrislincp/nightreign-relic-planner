@@ -147,3 +147,13 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | `c2bfb8e`，完整名册回归 | spawn_agent /root/unplayed_roster_qa | qa · gpt-6.2-sol / high，一致 | 已结束。旧版在缺少装备及预设记录的合成样本上只显示六位角色，修复后 Chromium 与 WebKit 均验证十人名册及学者切换。 |
 
 已核对子线程 session_meta 与 turn_context，Provider 后端未独立验证。
+
+## 深夜默认模式、结果反馈与多目标搜索超时
+
+基线 `0d49a3c`。三项均由具名 spawn_agent 派单，客户端 session_meta 及 turn_context 与对应角色 TOML 一致。Provider 后端未独立验证。三名子 Agent 均已返回最终结果。
+
+| 任务及角色 | 工具中的 Agent ID | 请求及客户端记录 | 交付与核对 |
+| --- | --- | --- | --- |
+| 多目标剪枝正确性 · solver | /root/timeout_analysis | gpt-6.2-astra / high | 独立穷举 100 个六槽请求并逐项核对排序与无解结论，更新求解规格。 |
+| 搜索实现与基准 · solver_worker | /root/timeout_fix | gpt-6.2-sol / high | 合成库存 1000、2000、5000 件各执行 30 次，覆盖同槽冲突和各组最多一次的有解请求。 |
+| 回归与验收 · qa | /root/search_feedback_qa | gpt-6.2-sol / high | 独立穷举对照、Chromium 与 WebKit 端到端覆盖模式、结果反馈及连续编辑后重新求解。 |
