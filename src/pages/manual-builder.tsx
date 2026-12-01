@@ -56,7 +56,7 @@ export function ManualBuilder({
   onSolve,
 }: ManualBuilderProps) {
   const { build, locks } = planner
-  const [targetIndex, setTargetIndex] = useState(0)
+  const [targetIndex, setTargetIndex] = useState<number>()
   const [candidateId, setCandidateId] = useState<string>()
   const [query, setQuery] = useState('')
   const [positiveEffect, setPositiveEffect] = useState('')
@@ -105,11 +105,7 @@ export function ManualBuilder({
     vessel.deepSlots.every((item) => item.unlockState === 'unlocked')
   const depthLocked = vessel?.deepSlots.some((item) => item.unlockState === 'locked')
 
-  function chooseScope(mode: Build['mode']) {
-    if (build.mode !== mode) onPlanner({ build: { ...build, mode }, locks })
-  }
-
-  function pickTarget(index: number) {
+  function pickTarget(index?: number) {
     if (index !== targetIndex) {
       setTargetIndex(index)
       setCandidateId(undefined)
@@ -117,12 +113,6 @@ export function ManualBuilder({
       setPositiveEffect('')
       setNegativeEffect('')
     }
-    if (
-      index >= 3 &&
-      currentVesselAvailable &&
-      indexedSlot(vessel, index)?.unlockState === 'unlocked'
-    )
-      chooseScope('deep')
   }
 
   function setup(heroId: number, vesselId: number) {
@@ -133,28 +123,25 @@ export function ManualBuilder({
       !window.confirm(`切换角色或容器将清空当前已填的 ${existing} 个槽位。是否继续？`)
     )
       return false
-    setTargetIndex(0)
-    setCandidateId(undefined)
-    setQuery('')
-    setPositiveEffect('')
-    setNegativeEffect('')
+    pickTarget()
     setNotice('')
     onPlanner({
       build: {
         ...build,
         heroId,
         vesselId,
+        mode: 'normal',
         orderedSlotAssignments: Array<string | null>(6).fill(null),
       },
       locks: [],
     })
   }
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
-  const target = indexedSlot(vessel, targetIndex)
-  const targetLocked = locks.includes(targetIndex)
+  const target = targetIndex === undefined ? undefined : indexedSlot(vessel, targetIndex)
+  const targetLocked = targetIndex !== undefined && locks.includes(targetIndex)
   const targetAvailable = currentVesselAvailable && target?.unlockState === 'unlocked'
   const eligible = useMemo(() => {
-    if (!target || !targetAvailable || targetLocked) return []
+    if (targetIndex === undefined || !target || !targetAvailable || targetLocked) return []
     const used = otherAssignments(build.orderedSlotAssignments, targetIndex)
     return slot.relics.filter(
       (relic) => checkSlotEligibility(relic, target, build.slotId, used) === 'eligible',
@@ -225,12 +212,16 @@ export function ManualBuilder({
     })
     setNotice(relic ? `已放入槽位 ${index + 1}。` : `已清空槽位 ${index + 1}。`)
   }
-  const selectedRelics = build.orderedSlotAssignments
-    .slice(0, build.mode === 'normal' ? 3 : 6)
-    .flatMap((id) => {
-      const relic = id === null ? undefined : instanceById.get(id)
-      return relic ? [relic] : []
-    })
+  const equippedSlots = slotGroups.flatMap(({ kind, start }) =>
+    Array.from({ length: 3 }, (_, offset) => {
+      const id = build.orderedSlotAssignments[start + offset]
+      return {
+        label: `${kind === 'normal' ? '普通' : '深夜'}遗物 ${offset + 1}`,
+        occupied: Boolean(id),
+        relic: id ? instanceById.get(id) : undefined,
+      }
+    }),
+  )
   const issues = vessel
     ? validateBuild(build, {
         sourceSaveFingerprint: build.sourceSaveFingerprint,
@@ -240,13 +231,16 @@ export function ManualBuilder({
         relics: slot.relics,
       })
     : ['容器槽位规则尚未确认。']
+  const solveMode =
+    depthKnown && (build.mode === 'deep' || (targetIndex !== undefined && targetIndex >= 3))
+      ? 'deep'
+      : 'normal'
   const canSolve =
     currentHero === 'unlocked' &&
     currentVesselAvailable &&
     vessel !== undefined &&
     vessel.normalSlots.length === 3 &&
-    vesselSlots(vessel, build.mode).every((item) => item.unlockState === 'unlocked') &&
-    (build.mode === 'normal' || depthKnown)
+    vesselSlots(vessel, solveMode).every((item) => item.unlockState === 'unlocked')
 
   return (
     <>
@@ -316,15 +310,11 @@ export function ManualBuilder({
               </ul>
             </details>
           )}
-          <div className="segmented" role="group" aria-label="求解范围">
-            <button aria-pressed={build.mode === 'normal'} onClick={() => chooseScope('normal')}>
-              普通三槽
-            </button>
-            <button aria-pressed={build.mode === 'deep'} onClick={() => chooseScope('deep')}>
-              深夜六槽
+          <div className="segmented">
+            <button aria-pressed={targetIndex === undefined} onClick={() => pickTarget()}>
+              全部遗物
             </button>
           </div>
-          <p className="muted">求解范围会应用于词条汇总及自动补齐。</p>
           {slotGroups.map(({ kind, label, start }) => (
             <section key={kind} className="slot-group" aria-label={label}>
               <h3>{label}</h3>
@@ -422,7 +412,9 @@ export function ManualBuilder({
             </section>
           ))}
           <h3>当前槽位候选</h3>
-          {targetLocked ? (
+          {targetIndex === undefined ? (
+            <p className="empty">请选择一个遗物槽位。</p>
+          ) : targetLocked ? (
             <p className="empty">槽位已锁定。</p>
           ) : !targetAvailable ? (
             <p className="empty">
@@ -481,10 +473,22 @@ export function ManualBuilder({
             </>
           )}
           <div className="actions">
-            <button disabled={!chosen} onClick={() => setAssignment(targetIndex, chosen)}>
+            <button
+              disabled={!chosen || targetIndex === undefined}
+              onClick={() => {
+                if (targetIndex !== undefined && chosen) setAssignment(targetIndex, chosen)
+              }}
+            >
               放入选定槽位
             </button>
-            <button disabled={!canSolve} onClick={onSolve}>
+            <button
+              disabled={!canSolve}
+              onClick={() => {
+                if (solveMode !== build.mode)
+                  onPlanner({ build: { ...build, mode: solveMode }, locks })
+                onSolve()
+              }}
+            >
               自动补齐
             </button>
           </div>
@@ -492,7 +496,8 @@ export function ManualBuilder({
         </section>
         <div className="stack">
           <Summary
-            relics={selectedRelics}
+            slots={equippedSlots}
+            selectedSlot={targetIndex}
             heroId={build.heroId}
             conditions={conditions}
             onConditions={onConditions}

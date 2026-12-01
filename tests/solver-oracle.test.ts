@@ -75,6 +75,7 @@ function concreteWorld(relics: readonly Relic[], { night, heroId }: World) {
 
 function matchingIds({ selector }: SolveTarget): readonly number[] {
   if ('effectId' in selector) return [selector.effectId]
+  if ('effectIds' in selector) return selector.effectIds
   const group = selector.stackGroup === ORDERED_GROUP ? [101, 102] : [104, 105]
   return selector.tiers ? group.filter((_id, index) => selector.tiers?.includes(index + 1)) : group
 }
@@ -227,7 +228,10 @@ function generatedInput(seed: number, trial: number): SolveInput {
   })
   const targets: SolveTarget[] = [
     {
-      selector: { stackGroup: ORDERED_GROUP, tiers: [2], polarity: 'positive' },
+      selector:
+        trial % 2 === 0
+          ? { stackGroup: ORDERED_GROUP, tiers: [2], polarity: 'positive' }
+          : { effectIds: [101, 102], polarity: 'positive' },
       basis: 'effective',
       preferWeight: next(3),
       max: trial % 7 === 1 ? 0 : 1,
@@ -240,7 +244,10 @@ function generatedInput(seed: number, trial: number): SolveInput {
     },
     { selector: { effectId: 103, polarity: 'positive' }, basis: 'effective', avoidWeight: next(3) },
     {
-      selector: { effectId: 201, polarity: 'negative' },
+      selector:
+        trial % 3 !== 0
+          ? { effectIds: [201, 202], polarity: 'negative' }
+          : { effectId: 201, polarity: 'negative' },
       basis: 'raw',
       excludeRaw: trial % 9 === 2,
       avoidWeight: next(3),
@@ -276,6 +283,51 @@ function generatedInput(seed: number, trial: number): SolveInput {
 }
 
 describe('independent exhaustive oracle', () => {
+  it('counts a shared winner once when either of two order-sensitive effects activates', async () => {
+    const base = generatedInput(1, 2)
+    const relics = [101, 102, 105].map((effectId, index) => ({
+      ...base.relics[index],
+      positiveEffects: [effectId],
+      negativeEffects: [],
+    }))
+    const input: SolveInput = {
+      ...base,
+      contextConditions: undefined,
+      relics,
+      vessels: base.vessels.filter(({ vesselId }) => vesselId === 2),
+      targets: [
+        {
+          selector: { effectIds: [101, 102], polarity: 'positive' },
+          basis: 'effective',
+          min: 1,
+          max: 1,
+          preferWeight: 3,
+        },
+        {
+          selector: { effectIds: [102, 105], polarity: 'positive' },
+          basis: 'raw',
+          min: 2,
+          max: 2,
+          avoidWeight: 1,
+        },
+      ],
+    }
+    const expected = oracle(input)
+    expect(expected).toHaveLength(6)
+    const result = await solve(input, { now: () => 0 })
+    expect(result.status).toBe('exact')
+    expect(
+      result.results.map(({ build, targets, score }) => ({
+        ids: build.orderedSlotAssignments,
+        targets: targets.map(({ target, ...counts }) => {
+          expect(input.targets).toContain(target)
+          return counts
+        }),
+        score,
+      })),
+    ).toEqual(expected.map(({ ids, targets, score }) => ({ ids, targets, score })))
+  })
+
   it.each([20261130, 1847, 0x37f9ab44, 0x7f00ff10])(
     'matches complete ordered results for seed %i',
     async (seed) => {

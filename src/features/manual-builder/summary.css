@@ -1,0 +1,19 @@
+.relic-summary-group {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.relic-summary-group h3 {
+  font-size: 0.84rem;
+  margin: 0;
+}
+
+.relic-summary-group p {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+}
+
+.relic-summary-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

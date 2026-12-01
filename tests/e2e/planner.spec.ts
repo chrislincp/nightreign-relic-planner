@@ -255,7 +255,7 @@ test('shows and searches tracked Chinese labels on the static build @production'
 
   await expect(ordinary).toContainText(poiseLabel)
   await ordinary.click()
-  await expect(detail.getByRole('listitem').filter({ hasText: poiseLabel })).toContainText(
+  await expect(detail.locator('.relic-effect').filter({ hasText: poiseLabel })).toContainText(
     '7001000',
   )
   expect(multilineLabel).toContain('\n')
@@ -277,21 +277,34 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await expect(results).toContainText(curseLabel)
   await results.click()
 
-  const positive = detail
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '正面词条' }) })
-  const negative = detail
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '负面词条' }) })
-  await expect(
-    positive.getByRole('listitem').filter({ hasText: physicalAttackLabel }),
-  ).toContainText('ID 6001400 · 等级待确认')
-  await expect(positive.getByRole('listitem').filter({ hasText: vigorLabel })).toContainText(
+  for (const view of [results, detail]) {
+    const rows = view.locator('.relic-effect-slot')
+    await expect(rows).toHaveCount(3)
+    const buffs = rows.locator('[data-polarity="positive"]')
+    await expect(buffs).toHaveCount(3)
+    for (const [index, label] of [physicalAttackLabel, '#90123', vigorLabel].entries()) {
+      await expect(buffs.nth(index)).toContainText(label)
+    }
+    const first = rows.nth(0)
+    const buff = first.locator('[data-polarity="positive"]')
+    const curse = first.locator('[data-polarity="negative"]')
+    await expect(curse).toContainText(curseLabel)
+    await expect(rows.nth(1).locator('[data-polarity="negative"]')).toContainText('#90124')
+    await expect(rows.nth(2).locator('[data-polarity="negative"]')).toHaveCount(0)
+    expect((await curse.boundingBox())!.y).toBeGreaterThan((await buff.boundingBox())!.y)
+    const textColor = (line: Locator) =>
+      line.locator('.relic-effect-text').evaluate((node) => getComputedStyle(node).color)
+    expect(await textColor(curse)).not.toBe(await textColor(buff))
+  }
+  const positive = detail.locator('.relic-effect[data-polarity="positive"]')
+  const negative = detail.locator('.relic-effect[data-polarity="negative"]')
+  await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
+    'ID 6001400 · 等级待确认',
+  )
+  await expect(positive.filter({ hasText: vigorLabel })).toContainText(
     'ID 7000002 · 等级 3 · 适用所有角色',
   )
-  await expect(negative.getByRole('listitem').filter({ hasText: curseLabel })).toContainText(
-    'ID 6820000 · 等级待确认',
-  )
+  await expect(negative.filter({ hasText: curseLabel })).toContainText('ID 6820000 · 等级待确认')
   await expect(positive.getByText('#90123', { exact: true })).toBeVisible()
   await expect(negative.getByText('#90124', { exact: true })).toBeVisible()
 
@@ -361,6 +374,7 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   const guardian = heroRadio(page, '守护者')
   const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
   const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  await firstSlot.click()
   await page.getByRole('listbox', { name: '遗物列表' }).getByRole('option').first().click()
   await page.getByRole('button', { name: '放入选定槽位', exact: true }).click()
   await expect(firstSlot).not.toContainText('空槽位')
@@ -563,20 +577,15 @@ test('retains the equipped deep relic and its lock when solving ordinary slots',
   const deepSlot = page.getByRole('button', { name: '深夜槽 3', exact: true })
   await expect(deepSlot).toContainText('深夜遗物 #30009')
   await page.getByRole('button', { name: '锁定深夜槽 3', exact: true }).click()
-  await page.getByRole('button', { name: '普通三槽', exact: true }).click()
-  await expect(deepSlot).toContainText('深夜遗物 #30009')
-  await expect(page.getByRole('button', { name: '普通三槽', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
   await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
   await page.getByRole('button', { name: '开始求解', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
   await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '清空深夜槽 3', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '深夜六槽', exact: true }).click()
+  await page.getByRole('button', { name: '全部遗物', exact: true }).click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
 })
 
@@ -586,10 +595,7 @@ test('combines fuzzy positive and negative filters for a confirmed deep slot', a
   await navigate(page, '手动配装')
   const deep = page.getByRole('button', { name: '深夜槽 1', exact: true })
   await deep.click()
-  await expect(page.getByRole('button', { name: '深夜六槽', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(deep).toHaveAttribute('aria-pressed', 'true')
   const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
   await expect(candidates).toHaveCount(2)
   const positive = page.getByRole('combobox', { name: '深夜词条', exact: true })
@@ -649,8 +655,8 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     '1. 追踪者 · 追忆容器',
     '2. 追踪者 · 追忆容器',
   ])
-  await expect(results.locator('ol li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
-  await expect(results.locator('ol li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
+  await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
+  await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
   await result.getByText('评分明细', { exact: true }).click()
   await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()

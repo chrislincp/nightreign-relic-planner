@@ -1,4 +1,5 @@
-import { gameRules } from '@/domain/effect/catalog'
+import { useMemo } from 'react'
+import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import { evaluateEffects } from '@/domain/effect/evaluate'
 import type { EffectPolarity } from '@/domain/effect/types'
 import { EffectPicker } from '@/features/inventory/effect-picker'
@@ -7,7 +8,8 @@ export interface SearchTarget {
   id: string
   polarity: EffectPolarity
   scope: 'effect' | 'family'
-  effect: string
+  effects: number[]
+  explicitBasis?: boolean
   family: string
   tier: string
   basis: 'raw' | 'effective'
@@ -22,7 +24,7 @@ export const emptyTarget = (): SearchTarget => ({
   id: crypto.randomUUID(),
   polarity: 'positive',
   scope: 'effect',
-  effect: '',
+  effects: [],
   family: '',
   tier: '',
   basis: 'effective',
@@ -33,10 +35,8 @@ export const emptyTarget = (): SearchTarget => ({
   exclude: false,
 })
 
-function hasUnknownEffectRule(effect: string, polarity: EffectPolarity) {
-  if (!effect) return false
-  const status = evaluateEffects([{ effectId: Number(effect), polarity }], gameRules.effects)
-    .occurrences[0]?.status
+function hasUnknownEffectRule(effectId: number, polarity: EffectPolarity) {
+  const status = evaluateEffects([{ effectId, polarity }], gameRules.effects).occurrences[0]?.status
   return status === 'unknown-definition' || status === 'unknown-rule'
 }
 
@@ -49,12 +49,15 @@ interface TargetEditorProps {
 }
 export function TargetEditor({ value, index, options, onChange, onDelete }: TargetEditorProps) {
   const change = (updates: Partial<SearchTarget>) => onChange({ ...value, ...updates })
-  const unknownRule = hasUnknownEffectRule(value.effect, value.polarity)
-  const chooseEffect = (effect: string) =>
-    change({
-      effect,
-      basis: hasUnknownEffectRule(effect, value.polarity) ? 'raw' : 'effective',
-    })
+  const unknownRule = value.effects.some((id) => hasUnknownEffectRule(id, value.polarity))
+  const remainingOptions = useMemo(
+    () => options.filter((id) => !value.effects.includes(id)),
+    [options, value.effects],
+  )
+  function updateEffects(effects: number[]) {
+    const unknown = effects.some((id) => hasUnknownEffectRule(id, value.polarity))
+    change({ effects, basis: value.explicitBasis ? value.basis : unknown ? 'raw' : 'effective' })
+  }
   const choices = gameRules.verifiedStackGroups.filter((group) => group.polarity === value.polarity)
   const selected = choices.find((group) => group.stackGroup === value.family)
   const memberTiers =
@@ -74,7 +77,8 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
               change({
                 polarity: event.target.value === 'negative' ? 'negative' : 'positive',
                 scope: 'effect',
-                effect: '',
+                explicitBasis: false,
+                effects: [],
                 family: '',
                 tier: '',
                 basis: 'effective',
@@ -94,8 +98,14 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
               onChange={(event) =>
                 change(
                   event.target.value === 'family'
-                    ? { scope: 'family', effect: '', basis: 'effective' }
-                    : { scope: 'effect', family: '', tier: '', basis: 'effective' },
+                    ? { scope: 'family', effects: [], basis: 'effective', explicitBasis: false }
+                    : {
+                        scope: 'effect',
+                        family: '',
+                        tier: '',
+                        basis: 'effective',
+                        explicitBasis: false,
+                      },
                 )
               }
             >
@@ -105,14 +115,31 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
           </label>
         )}
         {value.scope === 'effect' ? (
-          <EffectPicker
-            key={value.polarity}
-            label="目标词条"
-            options={options}
-            required
-            value={value.effect}
-            onChange={chooseEffect}
-          />
+          <div className="target-effect-choices">
+            <EffectPicker
+              key={value.polarity}
+              label="目标词条"
+              options={remainingOptions}
+              value=""
+              onChange={(id) => updateEffects([...value.effects, Number(id)])}
+            />
+            {value.effects.length > 0 && (
+              <ul aria-label="已选目标词条" className="selected-target-effects">
+                {value.effects.map((id) => (
+                  <li key={id}>
+                    <span>{getEffectLabel(id)}</span>
+                    <button
+                      type="button"
+                      aria-label={`移除词条 ${getEffectLabel(id)}（#${id}）`}
+                      onClick={() => updateEffects(value.effects.filter((item) => item !== id))}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         ) : (
           <>
             <label>
@@ -155,7 +182,10 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
           <select
             value={value.basis}
             onChange={(event) =>
-              change({ basis: event.target.value === 'raw' ? 'raw' : 'effective' })
+              change({
+                basis: event.target.value === 'raw' ? 'raw' : 'effective',
+                explicitBasis: true,
+              })
             }
           >
             <option value="effective">已验证有效次数</option>
@@ -205,7 +235,7 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
         </label>
       </div>
       {value.scope === 'effect' && unknownRule && (
-        <p className="muted">此词条的生效规则待确认，可按遗物上的原始出现次数搜索。</p>
+        <p className="muted">所选词条中有生效规则待确认的词条，可按遗物上的原始出现次数搜索。</p>
       )}
       <div className="actions">
         <label className="check-control">

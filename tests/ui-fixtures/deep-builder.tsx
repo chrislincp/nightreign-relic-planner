@@ -9,24 +9,29 @@ import '@/app/styles.css'
 // This component is only a test entry point. The product loads unlock status from its parser.
 const slotId = 'USERDATA_00'
 const fingerprint = 'a'.repeat(64)
-const items = [100, 101, 109, 30000, 30001, 30009]
-const relics: ParsedRelic[] = items.map((itemId, index) => {
-  const effectId = index === 0 ? 11000 : index === 3 ? 7033200 : undefined
-  return {
-    stableInstanceId: `${slotId}/test-${index + 1}`,
-    itemId,
-    kind: index < 3 ? 'normal' : 'deep',
-    color: index % 3 === 2 ? 'blue' : 'red',
-    quality: 'delicate',
-    favorite: false,
-    acquisitionId: index + 1,
-    rawReference: { slotId, handle: index + 1, stateIndex: index, entryIndex: index },
-    positiveEffects: effectId === undefined ? [] : [effectId],
-    negativeEffects: [],
-    effectSlots: effectId === undefined ? [] : [{ positive: effectId, negative: null }],
-    unclassifiedWords: [],
-  }
-})
+const items = [
+  { itemId: 100, effects: [11000] },
+  { itemId: 101, effects: [] },
+  { itemId: 109, effects: [] },
+  { itemId: 30000, effects: [7033200] },
+  { itemId: 30001, effects: [] },
+  { itemId: 30009, effects: [6001400] },
+  { itemId: 30010, effects: [6001401, 7001000] },
+]
+const relics: ParsedRelic[] = items.map(({ itemId, effects }, index) => ({
+  stableInstanceId: `${slotId}/test-${index + 1}`,
+  itemId,
+  kind: index < 3 ? 'normal' : 'deep',
+  color: index === 2 || index >= 5 ? 'blue' : 'red',
+  quality: 'delicate',
+  favorite: false,
+  acquisitionId: index + 1,
+  rawReference: { slotId, handle: index + 1, stateIndex: index, entryIndex: index },
+  positiveEffects: effects,
+  negativeEffects: [],
+  effectSlots: effects.map((positive) => ({ positive, negative: null })),
+  unclassifiedWords: [],
+}))
 
 const slot: SaveSlot = {
   slotId,

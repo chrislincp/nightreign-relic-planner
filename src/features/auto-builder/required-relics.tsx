@@ -1,9 +1,10 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
+import { gameRules } from '@/domain/effect/catalog'
 import { emptyFilter, filterInventory } from '@/domain/inventory/filter'
 import type { Relic } from '@/domain/relic/types'
 import { checkSlotEligibility } from '@/domain/vessel/eligibility'
 import type { VesselSlot } from '@/domain/vessel/types'
+import { RelicEffects } from '@/features/inventory/relic-effects'
 import { RelicList } from '@/features/inventory/relic-list'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import { colors, relicLabel } from '@/i18n/labels'
@@ -82,11 +83,7 @@ export function RequiredRelics({
                 >
                   移除
                 </button>
-                {relic && relic.positiveEffects.length > 0 && (
-                  <p className="muted">
-                    {relic.positiveEffects.map((effectId) => getEffectLabel(effectId)).join('、')}
-                  </p>
-                )}
+                {relic && <RelicEffects relic={relic} />}
               </li>
             )
           })}

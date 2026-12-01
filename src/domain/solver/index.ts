@@ -62,6 +62,10 @@ function rawCount(
       if (id === selector.effectId) raw++
       continue
     }
+    if ('effectIds' in selector) {
+      if (selector.effectIds.includes(id)) raw++
+      continue
+    }
     const rule = definitions.get(id)
     if (
       rule?.polarity === selector.polarity &&

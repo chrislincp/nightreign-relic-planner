@@ -34,6 +34,9 @@ export const vesselLabel = (id: number) =>
   gameRules.vessels.get(id)?.localizations?.['zh-CN'] ?? `容器 #${id}`
 export const effectLabel = (selector: EffectSelector) => {
   if ('effectId' in selector) return getEffectLabel(selector.effectId)
+  if ('effectIds' in selector) {
+    return [...new Set(selector.effectIds)].map((id) => getEffectLabel(id)).join(' 或 ')
+  }
   const family = gameRules.verifiedStackGroups.find(
     (group) => group.polarity === selector.polarity && group.stackGroup === selector.stackGroup,
   )

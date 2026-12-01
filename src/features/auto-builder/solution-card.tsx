@@ -1,8 +1,8 @@
-import { getEffectLabel } from '@/domain/effect/catalog'
 import type { Relic } from '@/domain/relic/types'
 import type { SolvedBuild } from '@/domain/solver/types'
 import { vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
+import { RelicEffects } from '@/features/inventory/relic-effects'
 import { colors, effectLabel, kinds, relicLabel, vesselLabel } from '@/i18n/labels'
 
 interface SolutionCardProps {
@@ -58,12 +58,7 @@ export function SolutionCard({
               {id && requiredIds.includes(id) && (
                 <small className="muted"> · 必带遗物 #{id.split('/').at(-1)}</small>
               )}
-              {relic?.negativeEffects.length ? (
-                <small className="muted">
-                  {' · 负面 '}
-                  {relic.negativeEffects.map((effectId) => getEffectLabel(effectId)).join('、')}
-                </small>
-              ) : null}
+              {relic && <RelicEffects relic={relic} />}
             </li>
           )
         })}

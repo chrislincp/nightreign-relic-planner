@@ -250,6 +250,50 @@ describe('solve', () => {
     })
   })
 
+  it('accepts either alternative and applies grouped bounds and weights to all occurrences', async () => {
+    const request = input({
+      relics: [relic('a', [3]), relic('b', [4]), relic('c'), relic('d'), relic('e')],
+      definitions: [
+        effect(3, { tier: 3, stackGroup: 'attack', stackRule: 'strongest' }),
+        effect(4, { tier: 4, stackGroup: 'attack', stackRule: 'strongest' }),
+      ],
+    })
+    const selector = { effectIds: [3, 4], polarity: 'positive' } as const
+    const target = { selector, min: 1, max: 1, preferWeight: 3, avoidWeight: 1 }
+    const raw = await solve({ ...request, targets: [{ ...target, basis: 'raw' }] })
+    expect(raw.status).toBe('exact')
+    expect(raw.results.every(({ targets }) => targets[0].raw === 1)).toBe(true)
+    for (const id of ['a', 'b']) {
+      expect(raw.results.some(({ build }) => build.orderedSlotAssignments.includes(id))).toBe(true)
+    }
+    const effective = await solve({ ...request, targets: [{ ...target, basis: 'effective' }] })
+    expect(effective.status).toBe('exact')
+    expect(effective.results[0].targets[0]).toMatchObject({
+      raw: 2,
+      effective: 1,
+      possibleEffective: 1,
+      preferenceScore: 3,
+      avoidancePenalty: 1,
+    })
+    expect(effective.results[0].score).toBe(2)
+    const excluded = await solve({
+      ...request,
+      targets: [{ selector, basis: 'raw', excludeRaw: true }],
+    })
+    expect(excluded.status).toBe('exact')
+    expect(excluded.results).toHaveLength(6)
+    expect(excluded.results[0].build.orderedSlotAssignments).toEqual(['c', 'd', 'e'])
+  })
+
+  it('rejects empty or invalid alternative ID lists', async () => {
+    for (const effectIds of [[], [1, -1]]) {
+      const result = await solve(
+        input({ targets: [{ selector: { effectIds, polarity: 'positive' }, basis: 'raw' }] }),
+      )
+      expect(result.status).toBe('invalid')
+    }
+  })
+
   it('rejects unverified group coverage and mixed rule versions', async () => {
     const request = input({
       relics: [relic('a', [1]), relic('b', [2]), relic('c')],

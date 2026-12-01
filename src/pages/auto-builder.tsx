@@ -189,7 +189,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       return
     clearResult()
     const missingTarget = targets.findIndex((target) =>
-      target.scope === 'effect' ? !target.effect : !target.family,
+      target.scope === 'effect' ? target.effects.length === 0 : !target.family,
     )
     if (missingTarget !== -1) {
       setNotice(`请选择目标 ${missingTarget + 1} 的词条。`)
@@ -203,7 +203,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               stackGroup: target.family,
               tiers: target.tier === '' ? undefined : [Number(target.tier)],
             }
-          : { polarity: target.polarity, effectId: Number(target.effect) },
+          : { polarity: target.polarity, effectIds: target.effects },
       basis: target.basis,
       min: optionalInteger(target.min),
       max: optionalInteger(target.max),
@@ -446,7 +446,9 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               >
                 添加目标词条
               </button>
-              <p className="muted">选定词条后默认要求出现至少 1 次。</p>
+              <p className="muted">
+                同一目标里的词条任选其一，默认至少命中 1 次。添加多个目标时，每组都须满足。
+              </p>
               <RequiredRelics
                 instanceById={instanceById}
                 ids={requiredIds}

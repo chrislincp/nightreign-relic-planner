@@ -651,7 +651,7 @@ main {
   gap: 0.2rem;
   overflow: hidden;
 }
-.relic-row-name :is(strong, small) {
+.relic-row-name > small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -717,24 +717,6 @@ main {
 }
 .effect-section h3 {
   margin-bottom: 0.5rem;
-}
-.effect-section ul,
-.summary-list {
-  list-style: none;
-  padding: 0;
-}
-.effect-section li {
-  padding-bottom: 0.35rem;
-}
-.effect-section li > span,
-.summary-list strong {
-  white-space: pre-wrap;
-}
-.effect-section small,
-.summary-list small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.72rem;
 }
 .effect-section:last-child {
   padding-bottom: 0;
@@ -996,19 +978,6 @@ button.hero-tab {
 .stack .panel + .panel {
   margin-top: 0;
 }
-.summary-list li {
-  border-top: 1px solid var(--line);
-  font-size: 0.82rem;
-  padding: 0.55rem 0;
-}
-.summary-list li > div:first-child {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.35rem;
-}
-.summary-list li[data-polarity='negative'] > div:first-child span {
-  color: var(--red-stone);
-}
 .target-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1188,4 +1157,38 @@ button.hero-tab {
   padding: 0;
   display: grid;
   gap: 0.55rem;
+}
+
+.target-effect-choices {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.selected-target-effects {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.selected-target-effects li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 0.65rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 0.5rem;
+  background: var(--selected);
+}
+.selected-target-effects span {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.selected-target-effects button {
+  flex: none;
+  min-height: 2rem;
+  min-width: 2rem;
+  background: transparent;
+  border-color: transparent;
+  padding: 0.2rem;
 }

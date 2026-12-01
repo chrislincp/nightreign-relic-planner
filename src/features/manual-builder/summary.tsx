@@ -1,26 +1,38 @@
+import { useId } from 'react'
 import { collectRelicEffects, evaluateEffects } from '@/domain/effect/evaluate'
-import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
+import { gameRules } from '@/domain/effect/catalog'
 import type { Relic } from '@/domain/relic/types'
-import { effectStatuses } from '@/i18n/labels'
+import { RelicEffects } from '@/features/inventory/relic-effects'
+import { effectStatuses, relicLabel } from '@/i18n/labels'
+import './summary.css'
+
+interface EquippedSlot {
+  label: string
+  occupied: boolean
+  relic?: Relic
+}
 
 interface SummaryProps {
-  relics: readonly Relic[]
+  slots: readonly EquippedSlot[]
+  selectedSlot?: number
   heroId: number
   conditions: Readonly<Record<string, boolean>>
   onConditions: (conditions: Record<string, boolean>) => void
 }
-export function Summary({ relics, heroId, conditions, onConditions }: SummaryProps) {
-  const evaluation = evaluateEffects(collectRelicEffects(relics), gameRules.effects, {
+export function Summary({ slots, selectedSlot, heroId, conditions, onConditions }: SummaryProps) {
+  const headingId = useId()
+  const effects = slots.map(({ relic }) => (relic ? collectRelicEffects([relic]) : []))
+  const offsets = effects.reduce<number[]>(
+    (starts, items) => {
+      starts.push(starts[starts.length - 1] + items.length)
+      return starts
+    },
+    [0],
+  )
+  const evaluation = evaluateEffects(effects.flat(), gameRules.effects, {
     heroId,
     conditions,
   })
-  const grouped = new Map<string, (typeof evaluation.occurrences)[number][]>()
-  for (const item of evaluation.occurrences) {
-    const key = item.polarity + '/' + item.effectId
-    const existing = grouped.get(key)
-    if (existing) existing.push(item)
-    else grouped.set(key, [item])
-  }
   const knownConditions = [
     ...new Set(
       evaluation.occurrences.flatMap(
@@ -29,33 +41,47 @@ export function Summary({ relics, heroId, conditions, onConditions }: SummaryPro
     ),
   ]
   return (
-    <section className="panel">
-      <h2>词条汇总</h2>
-      {!grouped.size ? (
-        <p className="muted">放入遗物后显示词条与叠加情况。</p>
-      ) : (
-        <ul className="summary-list">
-          {[...grouped].map(([key, occurrences]) => {
-            const { effectId, polarity } = occurrences[0]
-            const count = evaluation.count({ effectId, polarity })
-            const reasons = [...new Set(occurrences.map((item) => effectStatuses[item.status]))]
-            return (
-              <li data-polarity={polarity} key={key}>
-                <div>
-                  <strong>{getEffectLabel(effectId)}</strong>
-                  <span>{polarity === 'negative' ? '负面' : '正面'}</span>
-                </div>
-                <div className="muted">
-                  原始 {count.raw} · 已验证生效 {count.effective}
-                  {count.possibleEffective > count.effective &&
-                    `（最多可能 ${count.possibleEffective}）`}
-                </div>
-                <small>{reasons.join('、')}</small>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+    <section className="panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>词条汇总</h2>
+      {slots.map(({ label, occupied, relic }, slotIndex) => {
+        if (selectedSlot !== undefined && selectedSlot !== slotIndex) return null
+        return (
+          <div className="relic-summary-group" key={label}>
+            <h3>{label}</h3>
+            {relic ? (
+              <>
+                <p className="relic-summary-name">{relicLabel(relic)}</p>
+                {effects[slotIndex].length ? (
+                  <RelicEffects
+                    relic={relic}
+                    renderMeta={({ effectId, polarity, index }) => {
+                      const polarityOffset =
+                        polarity === 'negative' ? relic.positiveEffects.length : 0
+                      const item =
+                        evaluation.occurrences[offsets[slotIndex] + polarityOffset + index]
+                      const count = evaluation.count({ effectId, polarity })
+                      return (
+                        <>
+                          {item && effectStatuses[item.status]}
+                          {count.raw > 1 &&
+                            ` · 整套原始 ${count.raw}，已验证生效 ${count.effective}`}
+                          {count.raw > 1 &&
+                            count.possibleEffective > count.effective &&
+                            `（最多可能 ${count.possibleEffective}）`}
+                        </>
+                      )
+                    }}
+                  />
+                ) : (
+                  <p className="muted">无词条</p>
+                )}
+              </>
+            ) : (
+              <p className="muted">{occupied ? '实例待核对' : '空槽位'}</p>
+            )}
+          </div>
+        )
+      })}
       {knownConditions.length > 0 && (
         <fieldset className="effect-fields">
           <legend>触发条件</legend>

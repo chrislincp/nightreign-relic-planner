@@ -1,0 +1,13 @@
+.relic-list {
+  position: relative;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.relic-list > .relic-row {
+  align-items: start;
+  min-height: 4rem;
+}
+.relic-row-name > strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -105,3 +105,15 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |UI-H2|spawn_agent /root/portrait_checks|qa · gpt-6.2-sol / high|完成。Chromium 和 WebKit 分别通过 18 项 E2E，覆盖图像对应关系、窄屏、键盘、切换取消及离线加载。|
 
 基线 `54ee14e`。子线程角色、模型与档位符合项目配置，Provider 后端未独立验证。
+
+## 遗物词条配对和任选目标
+
+基线 `36c1405`。所有角色通过具名 spawn_agent 调用，结束后复核了各子线程 session_meta 和 turn_context 的客户端模型与推理档位。Provider 后端未独立验证。
+
+| 任务 | 工具中的 Agent ID | 角色与请求 / 客户端记录 | 结果与验收证据 |
+| --- | --- | --- | --- |
+| 遗物词条列表 | /root/paired_effects | frontend · gpt-6.2-sol / high，一致 | 已结束。按原始位置配对，双浏览器检查 3000 条合成数据滚动。 |
+| 手动汇总 | /root/manual_summary | frontend · gpt-6.2-sol / high，一致 | 已结束。六槽分组、单槽查看和深夜自动补齐通过窄屏回归。 |
+| 任选目标求解 | /root/alternative_targets | solver_worker · gpt-6.2-sol / high，一致 | 已结束。支持跨 ID 计数、约束和评分，领域与独立穷举对照通过。 |
+| 独立回归 | /root/grouped_effects_qa | qa · gpt-6.2-sol / high，一致 | 已结束。Chromium、WebKit 各 19 项 E2E 通过。WebKit 改用可正常处理 SPA 回退的本地预览后复验通过。 |
+| 计数与剪枝复核 | /root/verify_union | solver · gpt-6.2-astra / high，一致 | 已结束。独立复跑领域和穷举对照 22 项，确认组内只计一次及剪枝上界有效。 |

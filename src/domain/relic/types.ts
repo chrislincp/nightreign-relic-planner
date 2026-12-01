@@ -17,6 +17,11 @@ export interface Relic extends RelicClassification {
   readonly itemId: number
   readonly positiveEffects: readonly number[]
   readonly negativeEffects: readonly number[]
+  /** Stored effect positions preserve the relationship between each benefit and curse. */
+  readonly effectSlots?: readonly {
+    readonly positive: number | null
+    readonly negative: number | null
+  }[]
   readonly favorite?: boolean
   readonly acquisitionId?: number
   readonly rawReference: {
