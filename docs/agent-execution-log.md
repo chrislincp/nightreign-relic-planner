@@ -65,3 +65,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |TEXT-D1|game_data · spawn_agent /root/official_extraction|gpt-6.2-sol / high|已返回终态。核对简中归档、Smithbox 成员及 ID 关联。|
 
 基线为 `202b390`。子线程角色、模型与档位记录同角色配置匹配，Provider 执行未独立验证。主线程以项目实际显示的 544 个原始 ID 独立复算了两份公开快照的映射和参考摘要。结果与 Windows 验证步骤见 [官方简中文本核对](OFFICIAL_EFFECT_TEXT.md)。
+
+## 本地简中词条配置
+
+|任务|具名调用|客户端角色、模型与档位|结果|
+|---|---|---|---|
+|TEXT-D2|spawn_agent /root/local_official_labels|game_data · gpt-6.2-sol / high|已返回终态。两源同版本基础与 DLC 资源及参数匹配，544 条本地配置的映射摘要与前次核对一致。|
+|TEXT-Q2|spawn_agent /root/local_text_smoke|qa · gpt-6.2-sol / high|已返回终态。Chromium 验证两类词条、原始 ID、原文换行、双语及跨行搜索。独立检查公开预览和私有文件路径的访问结果。|
+
+基线为 `62db033`。子线程角色与 turn_context 档位符合项目配置；Provider 后端未独立验证。测试使用公开合成数据与本地文本配置，仅记录脱敏结果。
