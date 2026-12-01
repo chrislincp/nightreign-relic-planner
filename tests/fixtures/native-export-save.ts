@@ -12,9 +12,11 @@ export const NATIVE_SLOT_INDEX = 2
 export const NATIVE_VESSEL = 1000
 export const NATIVE_EXISTING_NAME = 'Synthetic Wylder'
 export const NATIVE_OTHER_HERO_NAME = 'Synthetic Guardian'
+export const NATIVE_DUPLICATE_NAME = 'Synthetic Twin'
 export const NATIVE_RELIC_IDS = [100, 101, 109, 30000, 30001, 30009]
 export const NATIVE_EQUIPPED = [0, 1, 2, 3, 4, 5]
 export const NATIVE_EXISTING = [1, 0, 2, 3, 4, 5]
+export const NATIVE_TWIN = [0, 1, 2, 4, 3, 5]
 
 const firstRelic = STATE_START + 84 * 8
 const extraStateBytes = 2 * (80 - 8)
@@ -36,7 +38,7 @@ function writeHandles(slot: Buffer, start: number, relics: readonly number[]) {
   }
 }
 
-export function nativeExportSave() {
+export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
   const baseline = makeSyntheticSlot()
   const slot = Buffer.alloc(anchor + 8 + 0x2c00 + 32)
   const fourRelicsEnd = firstRelic + 4 * 80
@@ -67,10 +69,11 @@ export function nativeExportSave() {
   }
 
   const inlineVessels = [NATIVE_VESSEL, 2000, 3000]
+  const selectedRows = [0, presetCount > 4 ? 4 : 1]
   for (let i = 0; i < 10; i++) {
     const hero = heroStart + i * 120
     slot[hero] = i + 1
-    slot[hero + 1] = i < 2 ? i : 0xff
+    slot[hero + 1] = selectedRows[i] ?? 0xff
     slot.writeUInt32LE((i + 1) * 1000, hero + 4)
     if (i < inlineVessels.length) slot.writeUInt32LE(inlineVessels[i], hero + 8)
   }
@@ -84,24 +87,35 @@ export function nativeExportSave() {
   }
 
   const existing = [
-    { name: NATIVE_EXISTING_NAME, vessel: NATIVE_VESSEL, relics: NATIVE_EXISTING },
-    { name: NATIVE_OTHER_HERO_NAME, vessel: 2000, relics: [1] },
+    { name: NATIVE_EXISTING_NAME, hero: 1, vessel: NATIVE_VESSEL, relics: NATIVE_EXISTING },
+    { name: NATIVE_OTHER_HERO_NAME, hero: 2, vessel: 2000, relics: [1] },
+    { name: NATIVE_DUPLICATE_NAME, hero: 1, vessel: NATIVE_VESSEL, relics: NATIVE_EXISTING },
+    { name: NATIVE_DUPLICATE_NAME, hero: 1, vessel: NATIVE_VESSEL, relics: NATIVE_TWIN },
+    { name: 'Selected Guardian', hero: 2, vessel: 2000, relics: [0] },
   ]
   for (let i = 0; i < 100; i++) {
     const row = NATIVE_ROWS_START + i * NATIVE_ROW_BYTES
-    const preset = existing[i]
-    if (!preset) {
+    if (i >= presetCount) {
       slot.writeUInt32LE(0xffffffff, row + 44)
       continue
     }
+    const preset = existing[i] ?? {
+      name: `Synthetic #${i}`,
+      hero: 1,
+      vessel: NATIVE_VESSEL,
+      relics: NATIVE_EQUIPPED,
+    }
     slot[row] = 1
-    slot[row + 1] = i + 1
-    slot[row + 3] = 1 - i
+    slot[row + 1] = preset.hero
+    slot[row + 3] = presetCount - 1 - i
     slot.write(preset.name, row + 4, 'utf16le')
-    slot[row + 40] = 0x73
+    if (i < 2) slot[row + 40] = 0x73
     slot.writeUInt32LE(preset.vessel, row + 44)
     writeHandles(slot, row + 48, preset.relics)
     slot.writeBigUInt64LE(133_987_654_321_230_000n + BigInt(i) * 10_000n, row + 72)
+  }
+  if (opaqueEmptyRow !== undefined) {
+    slot[NATIVE_ROWS_START + opaqueEmptyRow * NATIVE_ROW_BYTES + 40] = 0x73
   }
   slot.fill(0xb3, NATIVE_ROWS_START + 100 * NATIVE_ROW_BYTES)
   return makeSyntheticContainer(slot)

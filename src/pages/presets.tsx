@@ -159,6 +159,7 @@ function PresetRecord({
         <p>
           {vesselLabel(preset.vesselId)} · 已填{' '}
           {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
+          {preset.selected && ' · 游戏当前选中'}
         </p>
       </div>
       <div className="actions">
@@ -177,6 +178,7 @@ function PresetRecord({
           type="button"
           aria-describedby={details}
           aria-haspopup="dialog"
+          disabled={preset.selected}
           onClick={() => setAction('delete')}
         >
           删除
@@ -200,7 +202,7 @@ function PresetRecord({
         <PresetDialog title={`删除「${title}」？`} onClose={() => setAction(undefined)}>
           {(close) => (
             <>
-              <p>此操作仅从本次会话移除此预设。</p>
+              <p>确认后会将这条记录加入待删除清单。下载修改版存档前仍可核对清单。</p>
               <div className="actions">
                 <button type="button" onClick={close}>
                   取消
@@ -349,7 +351,7 @@ function HeroPresets({
                   )}
                 </div>
                 <p className="muted">
-                  编辑后前往「备份与导出」查看变更。已识别的存档槽每次可导出一条新增预设；已有预设的改名与删除保留在本次会话。
+                  编辑后前往「备份与导出」核对并下载修改副本。要删除游戏当前选中的预设，请先在游戏中切换到另一套，保存后重新导入。
                 </p>
                 {Array.isArray(slot?.presets) && (
                   <div className="effect-section">

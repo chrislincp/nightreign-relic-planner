@@ -1,7 +1,8 @@
 import { createDecipheriv, createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
 import {
+  NATIVE_DUPLICATE_NAME,
   NATIVE_EQUIPPED,
   NATIVE_EXISTING,
   NATIVE_EXISTING_NAME,
@@ -10,6 +11,7 @@ import {
   NATIVE_ROW_BYTES,
   NATIVE_ROWS_START,
   NATIVE_SLOT_INDEX,
+  NATIVE_TWIN,
   NATIVE_VESSEL,
   nativeExportSave,
   nativeRelicHandle,
@@ -44,45 +46,94 @@ function openCharacterEntry(bytes: Buffer) {
   return { content, start, end }
 }
 
-function verifyAppend(
+function rowOffset(index: number) {
+  return NATIVE_ROWS_START + index * NATIVE_ROW_BYTES
+}
+
+function verifyNativeExport(
   original: Buffer,
   exported: Buffer,
-  name: string,
-  order: readonly (number | null)[],
-  startedAt: number,
-  finishedAt: number,
+  updateExpected: (expected: Buffer, decrypted: Buffer) => void,
 ) {
   expect(exported.length).toBe(original.length)
   expect(sha256(exported)).not.toBe(sha256(original))
   const before = openCharacterEntry(original)
   const after = openCharacterEntry(exported)
   expect([after.start, after.end]).toEqual([before.start, before.end])
-  expect(exported.subarray(0, before.start).equals(original.subarray(0, before.start))).toBe(true)
-  expect(exported.subarray(before.end).equals(original.subarray(before.end))).toBe(true)
-
-  const addedRow = NATIVE_ROWS_START + 2 * NATIVE_ROW_BYTES
-  const filetime = after.content.readBigUInt64LE(addedRow + 72)
-  expect(filetime % 10_000n).toBe(0n)
-  const unixMs = filetime / 10_000n - 11_644_473_600_000n
-  expect(unixMs).toBeGreaterThanOrEqual(BigInt(startedAt))
-  expect(unixMs).toBeLessThanOrEqual(BigInt(finishedAt))
+  expect(
+    exported.subarray(0, before.start).equals(original.subarray(0, before.start)),
+    'container directory and entries before target character',
+  ).toBe(true)
+  expect(
+    exported.subarray(before.end).equals(original.subarray(before.end)),
+    'all entries after target character',
+  ).toBe(true)
 
   const expected = Buffer.from(before.content)
-  expected[NATIVE_ROWS_START + 3] = 2
-  expected[NATIVE_ROWS_START + NATIVE_ROW_BYTES + 3] = 1
-  expected[addedRow] = 1
-  expected[addedRow + 1] = 1
-  expected.write(name, addedRow + 4, 'utf16le')
-  expected.writeUInt32LE(NATIVE_VESSEL, addedRow + 44)
-  for (const [slot, relic] of order.entries()) {
-    expected.writeUInt32LE(nativeRelicHandle(relic), addedRow + 48 + slot * 4)
-  }
-  expected.writeBigUInt64LE(filetime, addedRow + 72)
+  updateExpected(expected, after.content)
   expect(after.content.length).toBe(expected.length)
   expect(
     after.content.findIndex((value, offset) => value !== expected[offset]),
     'first unexpected character-entry plaintext offset',
   ).toBe(-1)
+}
+
+function writeExpectedName(expected: Buffer, index: number, name: string) {
+  const start = rowOffset(index) + 4
+  expected.fill(0, start, start + 36)
+  expected.write(name, start, 36, 'utf16le')
+}
+
+function clearExpectedRow(expected: Buffer, index: number) {
+  const row = rowOffset(index)
+  expected.fill(0, row, row + NATIVE_ROW_BYTES)
+  expected.writeUInt32LE(0xffffffff, row + 44)
+}
+
+function writeExpectedDeletion(expected: Buffer, index: number) {
+  const row = rowOffset(index)
+  expect(expected[row]).toBe(1)
+  const rank = expected[row + 3]
+  const name = Buffer.from(expected.subarray(row + 4, row + 40))
+  clearExpectedRow(expected, index)
+  expected[row + 3] = rank
+  name.copy(expected, row + 4)
+  for (let i = 0; i < 100; i++) {
+    const survivor = rowOffset(i)
+    if (expected[survivor] === 1 && expected[survivor + 3] > rank) expected[survivor + 3]--
+  }
+}
+
+function writeExpectedAddition(
+  expected: Buffer,
+  decrypted: Buffer,
+  index: number,
+  name: string,
+  order: readonly (number | null)[],
+  startedAt: number,
+  finishedAt: number,
+) {
+  const addedRow = rowOffset(index)
+  expect(expected[addedRow]).toBe(0)
+  const filetime = decrypted.readBigUInt64LE(addedRow + 72)
+  expect(filetime % 10_000n).toBe(0n)
+  const unixMs = filetime / 10_000n - 11_644_473_600_000n
+  expect(unixMs).toBeGreaterThanOrEqual(BigInt(startedAt))
+  expect(unixMs).toBeLessThanOrEqual(BigInt(finishedAt))
+
+  for (let i = 0; i < 100; i++) {
+    const row = rowOffset(i)
+    if (expected[row] === 1) expected[row + 3]++
+  }
+  clearExpectedRow(expected, index)
+  expected[addedRow] = 1
+  expected[addedRow + 1] = 1
+  writeExpectedName(expected, index, name)
+  expected.writeUInt32LE(NATIVE_VESSEL, addedRow + 44)
+  for (const [slot, relic] of order.entries()) {
+    expected.writeUInt32LE(nativeRelicHandle(relic), addedRow + 48 + slot * 4)
+  }
+  expected.writeBigUInt64LE(filetime, addedRow + 72)
 }
 
 async function navigate(page: Page, name: string) {
@@ -92,6 +143,35 @@ async function navigate(page: Page, name: string) {
 async function importSave(page: Page, path: string) {
   await page.getByLabel('选择存档', { exact: true }).setInputFiles(path)
   await expect(page.getByRole('status').filter({ hasText: /^存档导入成功。$/ })).toBeVisible()
+}
+
+async function openOffline(page: Page, context: BrowserContext) {
+  const requests: string[] = []
+  const sockets: string[] = []
+  page.on('websocket', (socket) => sockets.push(socket.url()))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  context.on('request', (request) => {
+    if (/^https?:/.test(request.url())) requests.push(`${request.method()} ${request.url()}`)
+  })
+  await context.setOffline(true)
+  return () => {
+    expect(requests, 'HTTP(S) requests during import, export and reimport').toEqual([])
+    expect(sockets, 'WebSocket connections').toEqual([])
+  }
+}
+
+async function importOfflineFixture(
+  page: Page,
+  context: BrowserContext,
+  testInfo: TestInfo,
+  original: Buffer,
+) {
+  const input = testInfo.outputPath('synthetic-original.sl2')
+  await writeFile(input, original)
+  const expectPrivate = await openOffline(page, context)
+  await importSave(page, input)
+  return { input, original, expectPrivate }
 }
 
 function slotButton(page: Page, index: number) {
@@ -126,11 +206,14 @@ async function buildLoadout(page: Page, order: readonly (number | null)[]) {
   await expectLoadout(page, order)
 }
 
-function preset(page: Page, name: string) {
-  return page
+function preset(page: Page, name: string, index?: number) {
+  const records = page
     .getByRole('tabpanel')
     .getByRole('article')
     .filter({ has: page.getByText(name, { exact: true }) })
+  return index === undefined
+    ? records
+    : records.filter({ has: page.getByText(new RegExp(`记录 #${index}(?=\\s|$)`)) })
 }
 
 async function selectHero(page: Page, name: string) {
@@ -142,7 +225,7 @@ async function selectHero(page: Page, name: string) {
 
 async function downloadSave(page: Page, buttonName: string, target: string) {
   const button = page.getByRole('button', { name: buttonName, exact: true })
-  await expect(button).toBeEnabled()
+  await expect(button, `save download must be offered: ${buttonName}`).toBeEnabled()
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 10_000 }),
     button.click(),
@@ -150,6 +233,76 @@ async function downloadSave(page: Page, buttonName: string, target: string) {
   expect(download.suggestedFilename()).toMatch(/\.sl2$/i)
   await download.saveAs(target)
   return readFile(target)
+}
+
+async function expectTotal(page: Page, total: number) {
+  await expect(page.getByText(`此存档槽全部角色 ${total}/100`, { exact: true })).toBeVisible()
+}
+
+async function addPreset(page: Page, name: string) {
+  await page.getByRole('textbox', { name: '原生预设名称', exact: true }).fill(name)
+  await page.getByRole('button', { name: '新增原生预设', exact: true }).click()
+  await expect(preset(page, name)).toBeVisible()
+}
+
+async function renamePreset(page: Page, index: number, name: string, newName: string) {
+  await preset(page, name, index).getByRole('button', { name: '编辑名称', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `编辑「${name}（记录 #${index}）」的名称` })
+  const input = dialog.getByRole('textbox', { name: '预设名称', exact: true })
+  await expect(input).toHaveValue(name)
+  await input.fill(newName)
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await expect(preset(page, newName, index)).toBeVisible()
+}
+
+async function deletePreset(page: Page, index: number, name: string) {
+  await preset(page, name, index).getByRole('button', { name: '删除', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `删除「${name}（记录 #${index}）」？` })
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
+
+async function reimportSave(page: Page, path: string, exported: Buffer) {
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '关闭存档', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await importSave(page, path)
+  await navigate(page, '备份与导出')
+  await expect(page.getByText(sha256(exported), { exact: true })).toBeVisible()
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+}
+
+async function expectOriginalBackup(
+  page: Page,
+  input: string,
+  original: Buffer,
+  backupPath: string,
+) {
+  await expect(page.getByText(sha256(original), { exact: true })).toBeVisible()
+  const backup = await downloadSave(page, '下载原始备份', backupPath)
+  expect(backup.equals(original), 'original file as offered by the browser').toBe(true)
+  expect((await readFile(input)).equals(original), 'original file on disk').toBe(true)
+}
+
+async function expectPresetLoadout(
+  page: Page,
+  index: number,
+  name: string,
+  order: readonly (number | null)[],
+) {
+  await preset(page, name, index).getByRole('button', { name: '载入配装', exact: true }).click()
+  await expectLoadout(page, order)
+  await navigate(page, '预设管理')
+}
+
+async function expectCurrentEquipment(page: Page) {
+  await page.getByText('当前装备', { exact: true }).click()
+  await page.getByRole('button', { name: '查看装备', exact: true }).click()
+  await expectLoadout(page, NATIVE_EQUIPPED)
 }
 
 const scenarios = [
@@ -162,71 +315,354 @@ for (const { mode, name, order } of scenarios) {
     page,
     context,
   }, testInfo) => {
-    const input = testInfo.outputPath('synthetic-original.sl2')
     const output = testInfo.outputPath('synthetic-modified.sl2')
-    const original = nativeExportSave()
-    await writeFile(input, original)
-
-    const requests: string[] = []
-    const sockets: string[] = []
-    page.on('websocket', (socket) => sockets.push(socket.url()))
-    await page.goto('/')
-    await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
-    context.on('request', (request) => {
-      if (/^https?:/.test(request.url())) requests.push(`${request.method()} ${request.url()}`)
-    })
-    await context.setOffline(true)
-
-    await importSave(page, input)
+    const { input, original, expectPrivate } = await importOfflineFixture(
+      page,
+      context,
+      testInfo,
+      nativeExportSave(),
+    )
     await buildLoadout(page, order)
     await navigate(page, '预设管理')
     await selectHero(page, '追踪者')
     await expect(preset(page, NATIVE_EXISTING_NAME)).toContainText('记录 #0')
     await expect(preset(page, name)).toHaveCount(0)
-    await expect(page.getByText('此存档槽全部角色 2/100', { exact: true })).toBeVisible()
-    await page.getByRole('textbox', { name: '原生预设名称', exact: true }).fill(name)
-    await page.getByRole('button', { name: '新增原生预设', exact: true }).click()
-    await expect(preset(page, name)).toBeVisible()
+    await expectTotal(page, 2)
+    await addPreset(page, name)
 
     await navigate(page, '备份与导出')
-    await expect(page.getByText(sha256(original), { exact: true })).toBeVisible()
     const startedAt = Date.now()
     const exported = await downloadSave(page, '导出游戏存档', output)
-    verifyAppend(original, exported, name, order, startedAt, Date.now())
-    const backup = await downloadSave(
-      page,
-      '下载原始备份',
-      testInfo.outputPath('synthetic-backup.sl2'),
-    )
-    expect(backup.equals(original), 'original file as offered by the browser').toBe(true)
-    expect((await readFile(input)).equals(original), 'original file on disk').toBe(true)
+    verifyNativeExport(original, exported, (expected, decrypted) => {
+      writeExpectedAddition(expected, decrypted, 2, name, order, startedAt, Date.now())
+    })
+    await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
 
-    // Clear the pending in-memory edit before importing the downloaded file.
-    page.once('dialog', (dialog) => dialog.accept())
-    await page.getByRole('button', { name: '关闭存档', exact: true }).click()
-    await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
-    await importSave(page, output)
-    await navigate(page, '备份与导出')
-    await expect(page.getByText(sha256(exported), { exact: true })).toBeVisible()
-    await navigate(page, '预设管理')
-    await expect(page.getByText('此存档槽全部角色 3/100', { exact: true })).toBeVisible()
+    await reimportSave(page, output, exported)
+    await expectTotal(page, 3)
     await selectHero(page, '守护者')
     await expect(preset(page, NATIVE_OTHER_HERO_NAME)).toContainText('记录 #1')
     await selectHero(page, '追踪者')
-    await expect(preset(page, name)).toContainText('记录 #2')
-    await preset(page, name).getByRole('button', { name: '载入配装', exact: true }).click()
-    await expectLoadout(page, order)
-    await navigate(page, '预设管理')
-    const existing = preset(page, NATIVE_EXISTING_NAME)
-    await expect(existing).toContainText('记录 #0')
-    await existing.getByRole('button', { name: '载入配装', exact: true }).click()
-    await expectLoadout(page, NATIVE_EXISTING)
-    await navigate(page, '预设管理')
-    await page.getByText('当前装备', { exact: true }).click()
-    await page.getByRole('button', { name: '查看装备', exact: true }).click()
-    await expectLoadout(page, NATIVE_EQUIPPED)
-
-    expect(requests, 'HTTP(S) requests during import, export and reimport').toEqual([])
-    expect(sockets, 'WebSocket connections').toEqual([])
+    await expectPresetLoadout(page, 2, name, order)
+    await expectPresetLoadout(page, 0, NATIVE_EXISTING_NAME, NATIVE_EXISTING)
+    await expectCurrentEquipment(page)
+    expectPrivate()
   })
 }
+
+test('renames only the chosen same-name physical record and reimports all 43 presets', async ({
+  page,
+  context,
+}, testInfo) => {
+  const output = testInfo.outputPath('synthetic-renamed.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(43),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectTotal(page, 43)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(2)
+  const newName = 'New-2'
+  await renamePreset(page, 2, NATIVE_DUPLICATE_NAME, newName)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME, 3)).toBeVisible()
+
+  await navigate(page, '备份与导出')
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected) => writeExpectedName(expected, 2, newName))
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, output, exported)
+  await expectTotal(page, 43)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(1)
+  await expectPresetLoadout(page, 2, newName, NATIVE_EXISTING)
+  await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('deletes an unselected middle record and exports again from the sparse reimport', async ({
+  page,
+  context,
+}, testInfo) => {
+  const deletedPath = testInfo.outputPath('synthetic-deleted.sl2')
+  const editedPath = testInfo.outputPath('synthetic-sparse-edited.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(43),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectTotal(page, 43)
+  await deletePreset(page, 2, NATIVE_DUPLICATE_NAME)
+  await expectTotal(page, 42)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME, 2)).toHaveCount(0)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME, 3)).toBeVisible()
+
+  await navigate(page, '备份与导出')
+  const deleted = await downloadSave(page, '导出游戏存档', deletedPath)
+  verifyNativeExport(original, deleted, (expected) => writeExpectedDeletion(expected, 2))
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, deletedPath, deleted)
+  await expectTotal(page, 42)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(1)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME, 2)).toHaveCount(0)
+  await selectHero(page, '守护者')
+  await expect(preset(page, 'Selected Guardian', 4)).toContainText('游戏当前选中')
+  await selectHero(page, '追踪者')
+  await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+  const sparseRename = 'Sparse Twin'
+  const sparseAdd = 'Sparse New'
+  await renamePreset(page, 3, NATIVE_DUPLICATE_NAME, sparseRename)
+  await addPreset(page, sparseAdd)
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const edited = await downloadSave(page, '导出游戏存档', editedPath)
+  verifyNativeExport(deleted, edited, (expected, decrypted) => {
+    writeExpectedName(expected, 3, sparseRename)
+    writeExpectedAddition(expected, decrypted, 2, sparseAdd, NATIVE_TWIN, startedAt, Date.now())
+  })
+  await expectOriginalBackup(
+    page,
+    deletedPath,
+    deleted,
+    testInfo.outputPath('synthetic-sparse-backup.sl2'),
+  )
+
+  await reimportSave(page, editedPath, edited)
+  await expectTotal(page, 43)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(0)
+  await expectPresetLoadout(page, 3, sparseRename, NATIVE_TWIN)
+  await expectPresetLoadout(page, 2, sparseAdd, NATIVE_TWIN)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('exports one delete, rename and add batch from a full slot and reimports all changes @production', async ({
+  page,
+  context,
+}, testInfo) => {
+  const output = testInfo.outputPath('synthetic-batch.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(100),
+  )
+  const order = [1, 0, 2, 4, 3, 5]
+  await buildLoadout(page, order)
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectTotal(page, 100)
+  await expect(page.getByRole('button', { name: '新增原生预设', exact: true })).toHaveCount(0)
+  await deletePreset(page, 2, NATIVE_DUPLICATE_NAME)
+  await expectTotal(page, 99)
+  const renamed = 'Batch Twin'
+  await renamePreset(page, 3, NATIVE_DUPLICATE_NAME, renamed)
+  const added = 'Batch New'
+  await addPreset(page, added)
+  await expectTotal(page, 100)
+  await expect(page.getByRole('button', { name: '新增原生预设', exact: true })).toHaveCount(0)
+
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedDeletion(expected, 2)
+    writeExpectedName(expected, 3, renamed)
+    // At capacity the deleted row is the only free physical record.
+    writeExpectedAddition(expected, decrypted, 2, added, order, startedAt, Date.now())
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, output, exported)
+  await expectTotal(page, 100)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(0)
+  await expectPresetLoadout(page, 2, added, order)
+  await expectPresetLoadout(page, 3, renamed, NATIVE_TWIN)
+  await expect(preset(page, 'Synthetic #99', 99)).toBeVisible()
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('reuses an exact trailing tombstone to restore the dense layout', async ({
+  page,
+  context,
+}, testInfo) => {
+  const output = testInfo.outputPath('synthetic-tail-reused.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(6),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+  await deletePreset(page, 5, 'Synthetic #5')
+  const added = 'Tail New'
+  await addPreset(page, added)
+  await expectTotal(page, 6)
+
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedDeletion(expected, 5)
+    writeExpectedAddition(expected, decrypted, 5, added, NATIVE_TWIN, startedAt, Date.now())
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+  await reimportSave(page, output, exported)
+  await expectTotal(page, 6)
+  await expect(preset(page, 'Synthetic #5')).toHaveCount(0)
+  await expectPresetLoadout(page, 5, added, NATIVE_TWIN)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('preflights future holes across the batch and allows rename and delete on a multi-hole reimport', async ({
+  page,
+  context,
+}, testInfo) => {
+  const holesPath = testInfo.outputPath('synthetic-two-holes.sl2')
+  const editedPath = testInfo.outputPath('synthetic-holes-edited.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(43),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectPresetLoadout(page, 3, NATIVE_DUPLICATE_NAME, NATIVE_TWIN)
+  await deletePreset(page, 2, NATIVE_DUPLICATE_NAME)
+  await deletePreset(page, 3, NATIVE_DUPLICATE_NAME)
+  await expectTotal(page, 41)
+  await addPreset(page, 'Blocked Add')
+  await expectTotal(page, 42)
+
+  await navigate(page, '备份与导出')
+  const exportButton = page.getByRole('button', { name: '导出游戏存档', exact: true })
+  await expect(page.getByText(/记录 #2 · 删除 /)).toBeVisible()
+  await expect(page.getByText(/记录 #3 · 删除 /)).toBeVisible()
+  await expect(page.getByText(/新增 Blocked Add/)).toBeVisible()
+  await expect(
+    exportButton,
+    'both pending deletions must count toward the hole limit',
+  ).toBeDisabled()
+  await expect(page.getByText(/空洞|空行/)).toBeVisible()
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  // Removing the staged addition leaves the two independently eligible deletions.
+  await navigate(page, '预设管理')
+  await preset(page, 'Blocked Add').getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认删除', exact: true }).click()
+  await expectTotal(page, 41)
+  await navigate(page, '备份与导出')
+  const holes = await downloadSave(page, '导出游戏存档', holesPath)
+  verifyNativeExport(original, holes, (expected) => {
+    writeExpectedDeletion(expected, 2)
+    writeExpectedDeletion(expected, 3)
+  })
+
+  await reimportSave(page, holesPath, holes)
+  await expectTotal(page, 41)
+  await expect(preset(page, NATIVE_DUPLICATE_NAME)).toHaveCount(0)
+  const renamed = 'Sparse Survivor'
+  await renamePreset(page, 5, 'Synthetic #5', renamed)
+  await deletePreset(page, 6, 'Synthetic #6')
+  await navigate(page, '备份与导出')
+  const edited = await downloadSave(page, '导出游戏存档', editedPath)
+  verifyNativeExport(holes, edited, (expected) => {
+    writeExpectedName(expected, 5, renamed)
+    writeExpectedDeletion(expected, 6)
+  })
+
+  await reimportSave(page, editedPath, edited)
+  await expectTotal(page, 40)
+  await expect(preset(page, 'Synthetic #6')).toHaveCount(0)
+  await expectPresetLoadout(page, 5, renamed, NATIVE_EQUIPPED)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('refuses to stage deletion of selected physical rows and allows independent rows', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(43),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  const selected = preset(page, NATIVE_EXISTING_NAME, 0)
+  await expect(selected).toContainText('游戏当前选中')
+  await expect(selected.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
+  const independent = preset(page, NATIVE_DUPLICATE_NAME, 2)
+  await expect(independent.getByRole('button', { name: '删除', exact: true })).toBeEnabled()
+  await selectHero(page, '守护者')
+  const selectedGuardian = preset(page, 'Selected Guardian', 4)
+  await expect(selectedGuardian).toContainText('游戏当前选中')
+  await expect(selectedGuardian.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
+  expectPrivate()
+})
+
+test('keeps the original and blocks the entire batch when one deletion has opaque bytes', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(43),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  const renamed = 'Pending Twin'
+  await renamePreset(page, 3, NATIVE_DUPLICATE_NAME, renamed)
+  await navigate(page, '备份与导出')
+  const exportButton = page.getByRole('button', { name: '导出游戏存档', exact: true })
+  await expect(exportButton).toBeEnabled()
+  await navigate(page, '预设管理')
+  await selectHero(page, '守护者')
+  await deletePreset(page, 1, NATIVE_OTHER_HERO_NAME)
+
+  await navigate(page, '备份与导出')
+  await expect(page.getByText(/记录 #1 · 删除 /)).toBeVisible()
+  await expect(page.getByText(/记录 #3 · .*→ Pending Twin/)).toBeVisible()
+  await expect(exportButton).toBeDisabled()
+  await expect(page.getByText(/未知的保留字节/)).toBeVisible()
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+  expectPrivate()
+})
+
+test('preflight refuses addition when an apparent empty row has an unknown shape', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(2, 2),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expectTotal(page, 2)
+  await expectPresetLoadout(page, 0, NATIVE_EXISTING_NAME, NATIVE_EXISTING)
+  await addPreset(page, 'Blocked Add')
+  await navigate(page, '备份与导出')
+  await expect(page.getByText(/新增 Blocked Add/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+  expectPrivate()
+})

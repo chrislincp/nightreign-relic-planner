@@ -1,6 +1,6 @@
 import type { NativePreset, SaveDocument, SaveSlot } from '@/domain/save'
 import type { PresetPatch } from '@/domain/build/types'
-import { planPatches, samePreset } from '@/domain/save/transaction/plan'
+import { planPatches } from '@/domain/save/transaction/plan'
 
 export type EditorPatch = Exclude<PresetPatch, { action: 'overwrite' }>
 
@@ -38,36 +38,31 @@ export function editPresetList(
   return next
 }
 
-export function presetChanges(document: SaveDocument, edits: ReadonlyMap<string, NativePreset[]>) {
-  const patches: EditorPatch[] = []
-  const sourceSaveFingerprint = document.sourceHash
-  for (const { slotId, presets } of document.slots) {
-    const edited = edits.get(slotId)
-    if (!edited || !presets) continue
-    const current = new Map(edited.map((row) => [row.recordIndex, row]))
-    for (const row of presets) {
-      const next = current.get(row.recordIndex)
-      const target = { sourceSaveFingerprint, slotId, recordIndex: row.recordIndex, expected: row }
-      if (!next) patches.push({ ...target, action: 'delete', confirmed: true })
-      else if (!samePreset(row, next))
-        patches.push({ ...target, action: 'rename', name: next.name })
-      current.delete(row.recordIndex)
-    }
-    for (const row of current.values()) {
-      patches.push({
-        sourceSaveFingerprint,
-        action: 'add',
-        name: row.name,
-        build: {
-          sourceSaveFingerprint,
-          slotId,
-          heroId: row.heroId,
-          vesselId: row.vesselId,
-          mode: row.orderedSlotAssignments.slice(3).some(Boolean) ? 'deep' : 'normal',
-          orderedSlotAssignments: row.orderedSlotAssignments,
-        },
-      })
-    }
-  }
-  return patches
+export interface PendingEdit {
+  patch: EditorPatch
+  draftKey?: number
+}
+
+// Edits to a pending addition update its draft. Edits to rows already in the
+// source retain their chronology, including a rename followed by deletion.
+export function stagePresetEdit(
+  pending: PendingEdit[],
+  patch: EditorPatch,
+  rows: NativePreset[],
+): PendingEdit[] {
+  if (patch.action === 'add') return [...pending, { patch, draftKey: rows.at(-1)!.recordIndex }]
+  if (patch.action === 'rename' && patch.name === patch.expected.name) return pending
+  if (patch.recordIndex >= 0) return [...pending, { patch }]
+  const index = pending.findIndex(
+    (entry) =>
+      entry.draftKey === patch.recordIndex &&
+      entry.patch.action === 'add' &&
+      entry.patch.build.slotId === patch.slotId,
+  )
+  const addition = pending[index]?.patch
+  if (addition?.action !== 'add') throw new Error('找不到本次会话中的新增预设。')
+  if (patch.action === 'delete') return pending.filter((_, i) => i !== index)
+  return pending.map((entry, i) =>
+    i === index ? { ...entry, patch: { ...addition, name: patch.name } } : entry,
+  )
 }

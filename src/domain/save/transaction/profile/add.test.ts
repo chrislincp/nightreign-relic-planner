@@ -123,7 +123,9 @@ describe('field-limited native append candidate', () => {
     expect(raw.subarray(offset + size).equals(output.subarray(offset + size))).toBe(true)
     const after = await parseSave(output)
     const request = { sourceHash: doc.sourceHash, patches: [patch] }
-    auditReread(doc, after, planPatches(doc, request))
+    const plan = planPatches(doc, request)
+    plan.get(patch.build.slotId)!.nativeRows = [1, 2, 0, ...Array(97).fill('empty')]
+    auditReread(doc, after, plan)
     expect(after.slots[0].presets?.[2]).toMatchObject({
       recordIndex: 2,
       name: patch.name,

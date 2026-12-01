@@ -175,6 +175,25 @@ describe('independent E/F/G preset delta', () => {
     )
   }
 
+  it('compares independently located tables and identifies a deleted row with a retained name and rank', async () => {
+    const [before, renamed] = sequence()
+    const deleted = Buffer.from(renamed)
+    renamed.copy(deleted, middle, last + 80, last + 160)
+    renamed.copy(deleted, middle + 3, middle + 3, middle + 40)
+    deleted[rows + 3]--
+    deleted[heroes + 121] = 0xff
+    const anchor = heroes - 20
+    const shifted = Buffer.concat([
+      before.subarray(0, anchor),
+      Buffer.alloc(16),
+      before.subarray(anchor),
+    ])
+    const report = await compare([shifted, renamed, deleted])
+    expect(report.EF).toMatchObject({ rows: 'one-rename', otherBytes: 'different' })
+    expect(report.FG).toMatchObject({ rows: 'one-delete', vacatedRow: 'retained-rank-and-name' })
+    expect(report.deletedRenamedRow).toBe('same')
+  })
+
   it('reports only fixed classes from the read-only CLI, and fails closed on damaged ciphertext', async () => {
     const files = sequence().map((s) => makeSyntheticContainer(s))
     const dir = await mkdtemp(join(tmpdir(), 'synthetic-preset-delta-'))

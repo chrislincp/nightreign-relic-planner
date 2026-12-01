@@ -3,9 +3,13 @@ import { ENTRY_COUNT, MAX_SAVE_BYTES, openContainer } from './container'
 import { locate, requireSave, SaveError } from './errors'
 import { readInventory, type ParsedRelic } from './inventory'
 import { readLoadouts, type ActiveLoadout, type NativePreset } from './loadouts'
-import { inspectAddLayout, PRESET_ADD_LAYOUT_ID } from './transaction/profile/add-layout'
+import {
+  inspectAddLayout,
+  PRESET_ADD_LAYOUT_ID,
+  type PresetRowState,
+} from './transaction/profile/add-layout'
 import { TransactionError } from './transaction/plan'
-import { PRESET_LIMIT } from './preset-limits'
+import { encodeName, recordBytes } from './transaction/profile/record-layout'
 
 export { MAX_SAVE_BYTES, SaveError }
 export type { NativePreset, ActiveLoadout, ParsedRelic }
@@ -21,10 +25,11 @@ export interface SaveSlot {
   deepUnlockState: UnlockState
   presets: NativePreset[] | null
   activeLoadouts: ActiveLoadout[] | null
-  nativePresetExport?: 'add'
+  nativePresetExport?: 'edit'
   nativePresetLayout?: {
     id: typeof PRESET_ADD_LAYOUT_ID
     vessels: ReturnType<typeof readLoadouts>['vesselTable']
+    rows: PresetRowState[]
   }
 }
 export interface SaveDocument {
@@ -33,7 +38,7 @@ export interface SaveDocument {
   sourceHash: string
   slots: SaveSlot[]
   parseDiagnostics: string[]
-  writeCapability: 'read-only' | 'preset-add'
+  writeCapability: 'read-only' | 'preset-edit'
 }
 
 function activeSlots(profile: Uint8Array) {
@@ -67,7 +72,7 @@ export async function parseSave(
   const sourceHash = Array.from(fingerprint, (b) => b.toString(16).padStart(2, '0')).join('')
   const flags = activeSlots(await decrypt(10))
   const slots: SaveSlot[] = []
-  const parseDiagnostics = ['已核对 BND4 条目校验和。原生新增能力按存档槽布局和所选配装判断。']
+  const parseDiagnostics = ['已核对 BND4 条目校验和。原生预设编辑能力按存档槽布局和操作判断。']
   let completed = 1
   onProgress?.(completed, ENTRY_COUNT)
   for (let i = 0; i < ENTRY_COUNT; i++) {
@@ -93,8 +98,19 @@ export async function parseSave(
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：当前装备的容器同时出现在角色表与附加表。')
       } else if (layouts) {
         try {
-          inspectAddLayout(bytes, tableEnd, layouts.presets.length)
-          nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable }
+          const { base, selectedRows, rows } = inspectAddLayout(
+            bytes,
+            tableEnd,
+            layouts.presets.length,
+          )
+          for (const row of layouts.presets) {
+            const p = base + row.recordIndex * recordBytes
+            if (selectedRows.has(row.recordIndex)) row.selected = true
+            if (!encodeName(row.name).every((b, i) => b === bytes[p + 4 + i]))
+              row.opaqueNameTail = true
+            if (bytes.subarray(p + 40, p + 44).some((b) => b !== 0)) row.opaqueDeletePadding = true
+          }
+          nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable, rows }
         } catch (error) {
           if (!(error instanceof TransactionError)) throw error
           parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
@@ -110,9 +126,7 @@ export async function parseSave(
         deepUnlockState: 'unknown',
         presets: layouts?.presets ?? null,
         activeLoadouts: layouts?.activeLoadouts ?? null,
-        ...(nativePresetLayout && { nativePresetLayout }),
-        ...(nativePresetLayout &&
-          layouts!.presets.length < PRESET_LIMIT && { nativePresetExport: 'add' as const }),
+        ...(nativePresetLayout && { nativePresetLayout, nativePresetExport: 'edit' as const }),
       })
     }
     onProgress?.(++completed, ENTRY_COUNT)
@@ -123,8 +137,8 @@ export async function parseSave(
     sourceHash,
     slots,
     parseDiagnostics,
-    writeCapability: slots.some((slot) => slot.nativePresetExport === 'add')
-      ? 'preset-add'
+    writeCapability: slots.some((slot) => slot.nativePresetExport === 'edit')
+      ? 'preset-edit'
       : 'read-only',
   }
 }

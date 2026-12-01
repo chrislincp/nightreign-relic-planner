@@ -12,7 +12,7 @@ import {
 } from '../../format.fixture'
 import { exportPresetTransaction } from '..'
 import { auditReread } from '../audit'
-import { planPatches } from '../plan'
+import { requirePresetExport } from '../add-eligibility'
 import { planAddFields } from './add'
 import { planRemoveFields } from './remove'
 
@@ -90,20 +90,22 @@ async function rewrap(raw: Buffer, content: Uint8Array) {
   return next
 }
 
-function diff(before: Buffer, after: Buffer) {
-  expect(after.length).toBe(before.length)
-  const ranges = []
-  for (let i = 0; i < before.length; i++) {
-    if (before[i] === after[i]) continue
-    const start = i
-    while (i + 1 < before.length && before[i + 1] !== after[i + 1]) i++
-    ranges.push({ start, end: i + 1 })
+function expectedDeletion(before: Buffer, index: number) {
+  const expected = Buffer.from(before)
+  const p = rows + 80 * index
+  const oldRank = before[p + 3]
+  expected.fill(0, p, p + 80)
+  expected.writeUInt32LE(0xffffffff, p + 44)
+  before.copy(expected, p + 3, p + 3, p + 40)
+  for (let i = 0; i < 100; i++) {
+    const offset = rows + 80 * i
+    if (expected[offset] === 1 && expected[offset + 3] > oldRank) expected[offset + 3]--
   }
-  return ranges
+  return expected
 }
 
-describe('restricted inverse of a native preset append', () => {
-  it('reimports two appends and restores each complete prior plaintext, including equipment and non-target bytes', async () => {
+describe('deletion at a stable physical row', () => {
+  it('reimports two deletions, preserving selectors, tombstones and surviving physical rows', async () => {
     const data = sample(3)
     data[rows + 3] = 1
     data[rows + 83] = 2 // Dense ranks need not follow physical order.
@@ -132,7 +134,7 @@ describe('restricted inverse of a native preset append', () => {
         },
       }
       const { content } = entry(raw)
-      history.push({ content, slot })
+      history.push(slot)
       raw = await rewrap(raw, planAddFields(content, doc, patch, time).content)
     }
     for (const prior of history.reverse()) {
@@ -143,25 +145,25 @@ describe('restricted inverse of a native preset append', () => {
       const snapshot = Buffer.from(before.content)
       const removed = planRemoveFields(before.content, doc, patch)
       expect(before.content.equals(snapshot)).toBe(true)
-      expect(removed.fields).toEqual(diff(snapshot, prior.content))
+      const expected = expectedDeletion(snapshot, patch.recordIndex)
       const next = await rewrap(raw, removed.content)
       const reread = await parseSave(next)
-      auditReread(doc, reread, planPatches(doc, request))
-      expect(entry(next).content.equals(prior.content)).toBe(true)
-      expect(reread.slots[0]).toEqual(prior.slot)
+      auditReread(doc, reread, requirePresetExport(doc, request))
+      expect(entry(next).content.equals(expected)).toBe(true)
+      expect(reread.slots[0].presets).toEqual(prior.presets)
+      expect(reread.slots[0].nativePresetLayout?.rows[patch.recordIndex]).toBe('tombstone')
       expect(next.subarray(0, before.start).equals(raw.subarray(0, before.start))).toBe(true)
       expect(next.subarray(before.end).equals(raw.subarray(before.end))).toBe(true)
-      await expect(exportPresetTransaction(raw, request)).rejects.toMatchObject({ code: 'profile' })
       raw = next
     }
     expect(original.equals(originalSnapshot)).toBe(true)
   })
 
-  it.each([1, 100])('restores a canonical empty row at occupancy %i', async (count) => {
+  it.each([1, 100])('preserves the deleted name and rank at occupancy %i', async (count) => {
     const data = sample(count)
     const doc = await parseSave(makeSyntheticContainer(data))
     const result = planRemoveFields(data, doc, deletion(doc))
-    expect(Buffer.from(result.content).equals(sample(count - 1))).toBe(true)
+    expect(Buffer.from(result.content).equals(expectedDeletion(data, count - 1))).toBe(true)
   })
 
   it('rejects a damaged entry before considering a confirmed deletion', async () => {
@@ -175,7 +177,7 @@ describe('restricted inverse of a native preset append', () => {
     expect(raw.equals(snapshot)).toBe(true)
   })
 
-  it('rejects a selected tail, a middle row even at rank zero, and an unselected tail with a nonzero rank', async () => {
+  it('rejects a selected row and accepts independent middle and tail rows regardless of rank', async () => {
     const data = sample()
     const doc = await parseSave(makeSyntheticContainer(data))
     const run = (index: number) => planRemoveFields(data, doc, deletion(doc, index))
@@ -184,8 +186,7 @@ describe('restricted inverse of a native preset append', () => {
     data[heroes + 1] = 0xff
     data[rows + 83] = 0
     data[rows + 163] = 1
-    expect(() => run(1)).toThrow('中间行')
-    expect(() => run(2)).toThrow('rank 必须为 0')
+    for (const i of [1, 2]) expect(Buffer.from(run(i).content)).toEqual(expectedDeletion(data, i))
   })
 
   const tail = rows + 160
@@ -197,10 +198,7 @@ describe('restricted inverse of a native preset append', () => {
     ['rank out of range', rows + 83, 3, '稠密'],
     ['unknown occupied header', rows, 0, '行头'],
     ['unknown target byte 2', tail + 2, 1, '行头'],
-    ['hidden name suffix', tail + 38, 0x55, '无法恢复'],
-    ['hidden name suffix of a surviving row', rows + 38, 0x55, '旧预设行'],
-    ['unknown padding of a surviving row', rows + 42, 0x87, '旧预设行'],
-    ['unknown target padding', tail + 42, 0x88, '无法恢复'],
+    ['unknown target padding', tail + 42, 0x88, '保留字节'],
     ['unrecognized timestamp', tail + 72, 1, '时间字段'],
     ['unexpected empty sentinel', rows + 99 * 80 + 46, 0, '模板'],
     ['unknown empty row byte', rows + 3 * 80 + 40, 3, '模板'],
@@ -214,7 +212,7 @@ describe('restricted inverse of a native preset append', () => {
     expect(data.equals(snapshot)).toBe(true)
   })
 
-  it('rejects a hole, an ambiguous or shifted marker, and a truncated fixed block', async () => {
+  it('recognizes a canonical hole but rejects an ambiguous or shifted marker and a truncated fixed block', async () => {
     const data = sample()
     const doc = await parseSave(makeSyntheticContainer(data))
     const run = (bytes: Uint8Array) => planRemoveFields(bytes, doc, deletion(doc))
@@ -225,7 +223,10 @@ describe('restricted inverse of a native preset append', () => {
     expect(() => run(data.subarray(0, anchor + 8 + 0x2c00 - 1))).toThrow('定长布局')
     data.copy(data, rows, rows + 240, rows + 320)
     const withHole = await parseSave(makeSyntheticContainer(data))
-    expect(() => planRemoveFields(data, withHole, deletion(withHole))).toThrow('不连续')
+    expect(withHole.slots[0].presets?.map((row) => row.recordIndex)).toEqual([1, 2])
+    expect(Buffer.from(planRemoveFields(data, withHole, deletion(withHole)).content)).toEqual(
+      expectedDeletion(data, 2),
+    )
   })
 
   it('checks confirmation, imported identity, the target expectation, equipment and held instances', async () => {
@@ -242,24 +243,16 @@ describe('restricted inverse of a native preset append', () => {
     data.writeUInt32LE(HANDLE, heroes + 12)
     data.writeUInt32LE(HANDLE + 3, tail + 48)
     expect(() => run(patch)).toThrow('未持有')
-    data.writeUInt32LE(HANDLE + 2, tail + 48)
-    data.writeUInt32LE(0, tail + 60)
-    const wrongKind = await parseSave(makeSyntheticContainer(data))
-    expect(() => planRemoveFields(data, wrongKind, deletion(wrongKind))).toThrow('槽位类型')
   })
 
-  it('rejects a readable target outside the evidenced append shape', async () => {
+  it('preserves legacy name bytes and only clears the selected target vessel and references', async () => {
     const data = sample()
     data.write('原', tail + 4, 'utf16le')
-    const unsupportedName = await parseSave(makeSyntheticContainer(data))
-    expect(() => planRemoveFields(data, unsupportedName, deletion(unsupportedName))).toThrow(
-      '名称范围',
-    )
-    data.write('R', tail + 4, 'utf16le')
-    data.writeUInt32LE(100, tail + 44) // Present only in the extra vessel table.
-    const unsupportedPair = await parseSave(makeSyntheticContainer(data))
-    expect(() => planRemoveFields(data, unsupportedPair, deletion(unsupportedPair))).toThrow(
-      '容器组合',
-    )
+    data[tail + 38] = 0x55 // Opaque suffix after the UTF-16 terminator.
+    data[rows + 42] = 0x87 // Opaque padding in a survivor.
+    data.writeUInt32LE(100, tail + 44)
+    const doc = await parseSave(makeSyntheticContainer(data))
+    const next = planRemoveFields(data, doc, deletion(doc))
+    expect(Buffer.from(next.content)).toEqual(expectedDeletion(data, 2))
   })
 })

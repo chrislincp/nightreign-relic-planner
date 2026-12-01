@@ -166,7 +166,7 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
             <div>
               <dt>写入能力</dt>
               <dd className="small-stat">
-                {slot?.nativePresetExport === 'add' ? '可导出新增预设' : '只读'}
+                {slot?.nativePresetExport === 'edit' ? '可导出预设变更' : '只读'}
               </dd>
             </div>
           </dl>

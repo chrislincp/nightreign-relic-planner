@@ -58,6 +58,14 @@ function snapshot(input) {
 // Compare framing and normalized plaintext, so a fresh IV never counts as an
 // edit. The active vessel tables are checked separately from the selectors.
 function context(a, b, slot) {
+  if (
+    a.table.base !== b.table.base ||
+    a.content.length !== b.content.length ||
+    !a.entries.every(
+      (entry, i) => entry.start === b.entries[i].start && entry.end === b.entries[i].end,
+    )
+  )
+    return 'different'
   const equalRange = (start, end) =>
     a.content.subarray(start, end).equals(b.content.subarray(start, end))
   const { heroStart, base } = a.table
@@ -118,9 +126,7 @@ function step(a, b, slot, expected) {
   if (
     !a ||
     !b ||
-    a.table.base !== b.table.base ||
-    a.table.heroStart !== b.table.heroStart ||
-    !a.entries.every((e, i) => e.start === b.entries[i].start && e.end === b.entries[i].end) ||
+    a.table.base - a.table.heroStart !== b.table.base - b.table.heroStart ||
     !a.heroes.every((h, i) => h.id === b.heroes[i].id)
   )
     return answer
@@ -202,11 +208,15 @@ function step(a, b, slot, expected) {
     const vacated = a.rows.filter((r) => !b.table.records[r.index][1])
     if (vacated.length === 1) {
       const after = b.table.records[vacated[0].index]
+      const residual = Buffer.from(empty)
+      vacated[0].bytes.copy(residual, 3, 3, 40)
       report.vacatedRow = after.equals(empty)
         ? 'standard-empty'
-        : zero(after)
-          ? 'all-zero'
-          : 'other'
+        : after.equals(residual)
+          ? 'retained-rank-and-name'
+          : zero(after)
+            ? 'all-zero'
+            : 'other'
       report.vacatedTime =
         after.readBigUInt64LE(72) === 0n
           ? 'zero'

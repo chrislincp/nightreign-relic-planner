@@ -2,7 +2,7 @@ import { withFileDeadline, readLocalFile } from '../../../services/file-operatio
 import SaveWorker from '../../../workers/save.worker?worker&inline'
 import { loadComparatorModule } from '../../integrity/first-difference'
 import { MAX_SAVE_BYTES } from '../container'
-import type { TransactionRequest } from './plan'
+import { checkNativeBatch, type TransactionRequest } from './plan'
 
 /** Re-read an immutable File and compare its content with the imported session.
  * The caller owns the download gesture and may cancel on navigation/reimport. */
@@ -20,8 +20,7 @@ export async function exportVerifiedTransaction(
   signal?: AbortSignal,
 ): Promise<Blob> {
   if (file.size <= 0 || file.size > MAX_SAVE_BYTES) throw new Error('存档副本大小无效。')
-  if (!Array.isArray(request?.patches) || request.patches.length > 4096)
-    throw new Error('预设变更列表无效或超过处理预算。')
+  checkNativeBatch(request?.patches)
   const transaction = structuredClone(request)
   return withFileDeadline(signal, 60_000, '导出校验超时。', async (activeSignal) => {
     const comparatorModule = await loadComparatorModule()

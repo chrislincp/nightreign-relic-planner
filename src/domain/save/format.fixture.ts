@@ -67,9 +67,12 @@ function encryptContent(content: Buffer) {
   ])
 }
 
-export function makeSyntheticContainer(slot = makeSyntheticSlot()) {
+export function makeSyntheticContainer(slot = makeSyntheticSlot(), secondSlot?: Buffer) {
+  const contents = new Map<number, Buffer>([[SLOT, slot]])
+  if (secondSlot) contents.set(7, secondSlot)
   const profile = Buffer.alloc(200)
-  profile[16 + SLOT] = 1
+  for (const index of contents.keys()) profile[16 + index] = 1
+  contents.set(10, profile)
   Buffer.from([39, 0, 0, 70, 65, 67, 69]).copy(profile, 16 + 61)
   const header = Buffer.alloc(64 + 32 * 14 + 32 * 14)
   header.write('BND4')
@@ -82,7 +85,7 @@ export function makeSyntheticContainer(slot = makeSyntheticSlot()) {
   let position = header.length
   const sections = [header]
   for (let i = 0; i < 14; i++) {
-    const entry = encryptContent(i === SLOT ? slot : i === 10 ? profile : Buffer.alloc(32))
+    const entry = encryptContent(contents.get(i) ?? Buffer.alloc(32))
     const p = 64 + 32 * i
     const nameOffset = 64 + 32 * 14 + 32 * i
     header.write('USERDATA_' + String(i).padStart(2, '0'), nameOffset, 'utf16le')

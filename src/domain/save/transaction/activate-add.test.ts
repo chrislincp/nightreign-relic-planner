@@ -7,8 +7,9 @@ import { parseSave, type SaveDocument } from '..'
 import { encodeContainerEntry } from '../container'
 import { HANDLE, makeSyntheticContainer, PRESET_MARKER } from '../format.fixture'
 import { makePresetAddContainer, makePresetAddSlot } from '../preset-add.fixture'
-import { exportPresetTransaction, presetAddError } from '.'
+import { exportPresetTransaction, MAX_NATIVE_EDITS, presetAddError, presetExportError } from '.'
 import { auditAddedRecord } from './audit-add'
+import * as editAudit from './audit-edit'
 import type { TransactionPatch } from './plan'
 
 type Add = Extract<PresetPatch, { action: 'add' }>
@@ -52,6 +53,19 @@ const request = (doc: SaveDocument, ...patches: TransactionPatch[]) => ({
   patches,
 })
 
+function target(doc: SaveDocument, recordIndex: number) {
+  const slot = doc.slots[0]
+  return {
+    sourceSaveFingerprint: doc.sourceHash,
+    slotId: slot.slotId,
+    recordIndex,
+    expected: slot.presets!.find((r) => r.recordIndex === recordIndex)!,
+  }
+}
+
+const remove = (doc: SaveDocument, i: number) =>
+  ({ action: 'delete', ...target(doc, i), confirmed: true }) as const
+
 function unpack(raw: Uint8Array) {
   const file = Buffer.from(raw)
   const index = 64 + 2 * 32
@@ -75,9 +89,9 @@ describe('native single-add export', () => {
     const input = makePresetAddContainer()
     const doc = await parseSave(input)
     expect(doc).toMatchObject({
-      writeCapability: 'preset-add',
+      writeCapability: 'preset-edit',
       supportedVersion: null,
-      slots: [{ nativePresetExport: 'add' }],
+      slots: [{ nativePresetExport: 'edit' }],
     })
     const patch = add(doc)
     expect(doc.slots[0].presets?.some((p) => p.vesselId === patch.build.vesselId)).toBe(false)
@@ -125,15 +139,15 @@ describe('native single-add export', () => {
     })
   })
 
-  it('fills the last empty row and removes add capability on reimport', async () => {
+  it('fills the last empty row and preserves edit capability on reimport', async () => {
     const input = makePresetAddContainer(99)
     const doc = await parseSave(input)
     const output = await exportPresetTransaction(input, request(doc, add(doc)))
     const full = await parseSave(output.bytes)
     expect(full.slots[0].presets).toHaveLength(100)
     expect(full.slots[0].nativePresetLayout?.id).toBe(doc.slots[0].nativePresetLayout?.id)
-    expect(full.slots[0].nativePresetExport).toBeUndefined()
-    expect(full.writeCapability).toBe('read-only')
+    expect(full.slots[0].nativePresetExport).toBe('edit')
+    expect(full.writeCapability).toBe('preset-edit')
     await expect(exportPresetTransaction(output.bytes, request(full, add(full)))).rejects.toThrow(
       '100',
     )
@@ -177,7 +191,7 @@ describe('native single-add export', () => {
     const build = patch.build
     const [normal, , , deep] = build.orderedSlotAssignments
     const rejected: TransactionPatch[][] = [
-      [patch, patch],
+      Array(MAX_NATIVE_EDITS + 1).fill(patch),
       [{ ...patch, name: ' Bad' }],
       [{ ...patch, sourceSaveFingerprint: 'stale' }],
       [{ ...patch, build: { ...build, slotId: 'USERDATA_00' } }],
@@ -218,13 +232,13 @@ describe('native single-add export', () => {
           slotId: build.slotId,
           expected: doc.slots[0].presets![0],
           recordIndex: 0,
-          name: 'Next',
+          name: 'invalid ',
         },
       ],
     ]
     for (const patches of rejected) {
       const req = request(doc, ...patches)
-      const reason = presetAddError(doc, req)
+      const reason = presetExportError(doc, req)
       expect(reason).toBeTruthy()
       await expect(exportPresetTransaction(raw, req)).rejects.toThrow(reason!)
     }
@@ -323,7 +337,13 @@ describe('native single-add export', () => {
       expect(slot.nativePresetExport).toBeUndefined()
       expect(slot.nativePresetLayout).toBeUndefined()
       expect(slot.activeLoadouts).toBeNull()
-      expect(slot.presets).toEqual(before.slots[0].presets)
+      expect(slot.presets).toEqual(
+        before.slots[0].presets?.map((row) => {
+          const readable = { ...row }
+          delete readable.selected
+          return readable
+        }),
+      )
       expect(doc.parseDiagnostics.join('')).toContain('角色表与附加表')
       const patch = add(doc)
       const empty = {
@@ -392,5 +412,147 @@ describe('native single-add export', () => {
         auditAddedRecord(new Uint8Array(input), file, 2, doc.slots[0], patch, time),
       ).rejects.toMatchObject({ code: 'verification' })
     }
+  })
+})
+
+describe('native edit batch eligibility and readback', () => {
+  it('keeps a second occupied slot byte-identical and refuses a cross-slot batch', async () => {
+    const input = makeSyntheticContainer(makePresetAddSlot(7), makePresetAddSlot(4))
+    const doc = await parseSave(input)
+    const second = doc.slots[1]
+    const row = second.presets![2]
+    const rename = {
+      slotId: second.slotId,
+      sourceSaveFingerprint: doc.sourceHash,
+      action: 'rename' as const,
+      recordIndex: row.recordIndex,
+      expected: row,
+      name: 'Second',
+    }
+    const mixed = request(doc, remove(doc, 3), rename)
+    expect(presetExportError(doc, mixed)).toContain('一个存档槽')
+    await expect(exportPresetTransaction(input, mixed)).rejects.toThrow('一个存档槽')
+    const output = await exportPresetTransaction(input, request(doc, rename))
+    const start = input.readUInt32LE(64 + 32 * 2 + 16)
+    const end = start + input.readUInt32LE(64 + 32 * 2 + 8)
+    expect(input.subarray(start, end).equals(output.bytes.subarray(start, end))).toBe(true)
+    const after = await parseSave(output.bytes)
+    expect(after.slots[0]).toEqual(doc.slots[0])
+    expect(after.slots[1].presets![2].name).toBe(rename.name)
+  })
+
+  it('discards a partially audited batch and retries from the same original fingerprints', async () => {
+    const input = makePresetAddContainer()
+    const doc = await parseSave(input)
+    const req = request(doc, add(doc), { ...add(doc), name: 'Next' })
+    const originalAudit = editAudit.auditNativeEdit
+    const audit = vi.spyOn(editAudit, 'auditNativeEdit')
+    audit
+      .mockImplementationOnce(originalAudit)
+      .mockRejectedValueOnce(new Error('synthetic audit failure'))
+    try {
+      await expect(exportPresetTransaction(input, req)).rejects.toThrow('synthetic audit failure')
+      expect(audit).toHaveBeenCalledTimes(2)
+      const [first, second] = audit.mock.calls
+      expect(second[0]).toBe(first[1])
+      expect(second[4].sourceSaveFingerprint).toBe(hash(second[0]))
+      expect(second[4].sourceSaveFingerprint).not.toBe(doc.sourceHash)
+      expect(req.patches.every((p) => p.sourceSaveFingerprint === doc.sourceHash)).toBe(true)
+      expect(hash(input)).toBe(doc.sourceHash)
+    } finally {
+      audit.mockRestore()
+    }
+    const retry = await exportPresetTransaction(input, req)
+    expect(retry.changes).toBe(2)
+    const rows = (await parseSave(retry.bytes)).slots[0].presets!
+    expect(rows.slice(2).map((r) => r.name)).toEqual(['Build 2', 'Next'])
+  })
+
+  it('simulates a full-table delete, rename and add at the single interior tombstone', async () => {
+    const data = makePresetAddSlot(100)
+    data[rows + 98 * 80 + 41] = 0xa7 // Opaque bytes in a surviving row.
+    const input = makeSyntheticContainer(data)
+    const doc = await parseSave(input)
+    const addition = { ...add(doc), name: 'N' }
+    const rename = { ...target(doc, 0), action: 'rename', name: 'S' } as const
+    const req = request(doc, remove(doc, 5), rename, addition)
+    expect(presetExportError(doc, req)).toBeNull()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const result = await exportPresetTransaction(input, req).finally(() => clock.mockRestore())
+    expect(result.changes).toBe(3)
+    expect(hash(input)).toBe(doc.sourceHash)
+    const expected = Buffer.from(unpack(input).data)
+    const p = rows + 5 * 80
+    const oldRank = expected[p + 3]
+    for (let i = 0; i < 100; i++) {
+      const rank = rows + i * 80 + 3
+      if (expected[rank] <= oldRank) expected[rank]++
+    }
+    expected.fill(0, rows + 4, rows + 40)
+    expected.write('S', rows + 4, 'utf16le')
+    expected.fill(0, p, p + 80)
+    expected[p] = expected[p + 1] = 1
+    expected.write('N', p + 4, 'utf16le')
+    expected.writeUInt32LE(1002, p + 44)
+    expected.writeUInt32LE(HANDLE + 1, p + 48)
+    expected.writeUInt32LE(HANDLE + 2, p + 60)
+    expected.writeBigUInt64LE(expectedTime, p + 72)
+    expect(unpack(result.bytes).data.equals(expected)).toBe(true)
+    const reloaded = await parseSave(result.bytes)
+    expect(reloaded.sourceHash).toBe(result.verifiedHash)
+    expect(reloaded.slots[0].presets![0]).toMatchObject({ name: 'S', selected: true })
+    expect(reloaded.slots[0].presets![5]).toMatchObject({ name: 'N', recordIndex: 5 })
+    expect(presetExportError(reloaded, req)).toContain('指纹')
+  })
+
+  it('rejects the entire batch when the planned deletes create two interior holes; reimports both holes for edits', async () => {
+    const input = makePresetAddContainer(9)
+    const doc = await parseSave(input)
+    const deletes = [remove(doc, 2), remove(doc, 7)]
+    const req = request(doc, ...deletes, add(doc))
+    expect(presetExportError(doc, req)).toContain('唯一')
+    await expect(exportPresetTransaction(input, req)).rejects.toThrow('唯一')
+    expect(hash(input)).toBe(doc.sourceHash)
+    const deleted = await exportPresetTransaction(input, request(doc, ...deletes))
+    const reloaded = await parseSave(deleted.bytes)
+    expect(reloaded.slots[0].presets?.map((r) => r.recordIndex)).toEqual([0, 1, 3, 4, 5, 6, 8])
+    expect(presetExportError(reloaded, request(reloaded, add(reloaded)))).toContain('唯一')
+    const next = request(
+      reloaded,
+      remove(reloaded, 8),
+      { ...target(reloaded, 6), action: 'rename', name: 'After' },
+      add(reloaded),
+    )
+    expect(presetExportError(reloaded, next)).toBeNull()
+    const output = await exportPresetTransaction(deleted.bytes, next)
+    const final = await parseSave(output.bytes)
+    expect(final.slots[0].presets?.map((r) => [r.recordIndex, r.name])).toContainEqual([
+      2,
+      'Build 2',
+    ])
+    expect(final.slots[0].presets?.find((r) => r.recordIndex === 6)?.name).toBe('After')
+  })
+
+  it('declines an indistinguishable canonical interior hole; permits an exact trailing tombstone', async () => {
+    const data = makePresetAddSlot(5)
+    data.copy(data, rows + 2 * 80, rows + 5 * 80, rows + 6 * 80)
+    data[rows + 3]--
+    data[rows + 83]--
+    const sparse = makeSyntheticContainer(data)
+    const doc = await parseSave(sparse)
+    expect(doc.writeCapability).toBe('preset-edit')
+    expect(presetExportError(doc, request(doc, add(doc)))).toContain('唯一')
+    await expect(exportPresetTransaction(sparse, request(doc, add(doc)))).rejects.toThrow('唯一')
+
+    const dense = makePresetAddContainer(5)
+    const original = await parseSave(dense)
+    const deleted = await exportPresetTransaction(dense, request(original, remove(original, 4)))
+    const tail = await parseSave(deleted.bytes)
+    expect(tail.slots[0].nativePresetLayout?.rows[4]).toBe('tombstone')
+    const output = await exportPresetTransaction(deleted.bytes, request(tail, add(tail)))
+    expect((await parseSave(output.bytes)).slots[0].presets?.at(-1)).toMatchObject({
+      recordIndex: 4,
+      name: 'Build 2',
+    })
   })
 })

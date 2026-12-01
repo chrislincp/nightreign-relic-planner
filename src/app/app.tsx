@@ -3,7 +3,12 @@ import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
-import { editPresetList, presetChanges, type EditorPatch } from '@/features/presets/session-edits'
+import {
+  editPresetList,
+  stagePresetEdit,
+  type EditorPatch,
+  type PendingEdit,
+} from '@/features/presets/session-edits'
 import { initialPlanner, type Planner } from '@/features/manual-builder/planner'
 import { downloadFile } from '@/features/presets/download-file'
 import { AutoBuilder } from '@/pages/auto-builder'
@@ -35,6 +40,7 @@ export function App() {
   const [path, updatePath] = useState(currentPage)
   const [session, setSession] = useState<SaveSession>()
   const [presetEdits, setPresetEdits] = useState<ReadonlyMap<string, NativePreset[]>>(new Map())
+  const [pendingEdits, setPendingEdits] = useState<PendingEdit[]>([])
   const [slotId, setSlotId] = useState('')
   const [planner, setPlanner] = useState<Planner>()
   const [dirty, setDirty] = useState(false)
@@ -48,10 +54,7 @@ export function App() {
   const slot = session?.document.slots.find((record) => record.slotId === slotId)
   const editedSlot =
     slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
-  const patches = useMemo(
-    () => (session ? presetChanges(session.document, presetEdits) : []),
-    [session, presetEdits],
-  )
+  const patches = useMemo(() => pendingEdits.map((entry) => entry.patch), [pendingEdits])
   useEffect(() => {
     if (!patches.length) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -98,6 +101,7 @@ export function App() {
     )
       return false
     setPresetEdits(new Map())
+    setPendingEdits([])
     setSession(next)
     switchSlot(next.document.slots[0]?.slotId ?? '', next)
     return true
@@ -109,6 +113,7 @@ export function App() {
     )
       return
     setPresetEdits(new Map())
+    setPendingEdits([])
     setSession(undefined)
     setWorkbenchKey((key) => key + 1)
     switchSlot('')
@@ -128,6 +133,7 @@ export function App() {
     if (!editedSlot || !session) return
     try {
       const rows = editPresetList(session.document, editedSlot, patch)
+      setPendingEdits(stagePresetEdit(pendingEdits, patch, rows))
       setPresetEdits(new Map(presetEdits).set(slotId, rows))
       setNotice('预设列表已更新。')
     } catch (error) {
@@ -277,8 +283,8 @@ export function App() {
           <div className="session-controls">
             <span className="tag">
               {session
-                ? session.document.writeCapability === 'preset-add'
-                  ? '支持新增预设导出'
+                ? session.document.writeCapability === 'preset-edit'
+                  ? '支持预设导出'
                   : '只读存档'
                 : '未导入'}
             </span>

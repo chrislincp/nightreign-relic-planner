@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
 import type { EditorPatch } from '@/features/presets/session-edits'
 import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
-import { presetAddError } from '@/domain/save/transaction/add-eligibility'
+import { presetExportError } from '@/domain/save/transaction'
 import { downloadFile } from '@/features/presets/download-file'
 
 export function ExportSave({
@@ -18,8 +18,8 @@ export function ExportSave({
   const [validating, setValidating] = useState(false)
   const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
   const exportIssue = patches.length
-    ? presetAddError(session.document, { sourceHash: session.document.sourceHash, patches })
-    : '添加一条原生预设后，可在这里检查并导出。'
+    ? presetExportError(session.document, { sourceHash: session.document.sourceHash, patches })
+    : '在「预设管理」新增、改名或删除预设后，可在这里核对变更并下载。'
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
@@ -89,8 +89,8 @@ export function ExportSave({
             <div>
               <dt>预设导出能力</dt>
               <dd>
-                {session.document.writeCapability === 'preset-add'
-                  ? '已识别可新增预设的存档槽'
+                {session.document.writeCapability === 'preset-edit'
+                  ? '已识别可修改预设的存档槽'
                   : '仅原样导出'}
               </dd>
             </div>
@@ -112,7 +112,7 @@ export function ExportSave({
             </ul>
           )}
           <p className="notice">
-            {exportIssue ?? '本次新增符合导出条件。下载前会重新读取副本，核对新增记录和当前装备。'}
+            {exportIssue ?? '下载前会重新读取副本，逐项核对预设变更和当前装备。'}
           </p>
           <button
             disabled={validating || exportIssue !== null}

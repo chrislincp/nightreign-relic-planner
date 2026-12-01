@@ -1,6 +1,7 @@
 import type { Build, PresetPatch } from '../../build/types'
 import type { NativePreset, SaveDocument, SaveSlot } from '..'
 import { PRESET_LIMIT, presetNameError } from '../preset-limits'
+import type { PresetRowState } from './profile/add-layout'
 
 type Rename = Extract<PresetPatch, { action: 'rename' }>
 export type TransactionPatch = PresetPatch | (Omit<Rename, 'action'> & { action: 'duplicate' })
@@ -8,10 +9,13 @@ export interface TransactionRequest {
   sourceHash: string
   patches: readonly TransactionPatch[]
 }
+// Each native edit requires a complete container readback before the next edit.
+export const MAX_NATIVE_EDITS = 32
 type PresetValue = Rename['expected']
 export interface SlotPlan {
   existing: Map<number, PresetValue>
   additions: PresetValue[]
+  nativeRows?: PresetRowState[]
 }
 
 export type TransactionErrorCode =
@@ -31,6 +35,14 @@ export function check(
   message: string,
 ): asserts condition {
   if (!condition) throw new TransactionError(code, message)
+}
+
+export function checkNativeBatch(patches: unknown): asserts patches is readonly TransactionPatch[] {
+  check(
+    Array.isArray(patches) && patches.length <= MAX_NATIVE_EDITS,
+    'request',
+    `预设变更列表无效或超过处理预算，每批最多 ${MAX_NATIVE_EDITS} 项。`,
+  )
 }
 
 export function samePreset(a: PresetValue, b: PresetValue): boolean {
