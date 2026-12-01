@@ -6,6 +6,15 @@ on:
       checked-artifact:
         type: string
         required: true
+    secrets:
+      DEPLOY_HOST:
+        required: true
+      DEPLOY_USER:
+        required: true
+      DEPLOY_SSH_KEY:
+        required: true
+      DEPLOY_KNOWN_HOSTS:
+        required: true
 
 permissions:
   contents: read
