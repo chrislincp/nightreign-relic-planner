@@ -74,3 +74,90 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |TEXT-Q2|spawn_agent /root/local_text_smoke|qa · gpt-6.2-sol / high|已返回终态。Chromium 验证两类词条、原始 ID、原文换行、双语及跨行搜索。独立检查公开预览和私有文件路径的访问结果。|
 
 基线为 `62db033`。子线程角色与 turn_context 档位符合项目配置；Provider 后端未独立验证。测试使用公开合成数据与本地文本配置，仅记录脱敏结果。
+
+## 项目内简中 ID 映射
+
+|任务|具名调用|请求与客户端记录|结果|
+|---|---|---|---|
+|TEXT-D3|spawn_agent /root/tracked_map_catalog|game_data · gpt-6.2-sol / high|完成。接入 Git 跟踪词典，验证中文专有 ID 与规则资格独立，数据检查拒绝非法键及缺项。|
+|TEXT-Q3|spawn_agent /root/tracked_map_tests|qa · gpt-6.2-sol / high|独立验证全量映射、普通与深夜词条搜索和静态构建；Chromium 13 项通过。|
+
+基线为 `30601ee`。两份客户端子线程的 session_meta 角色及 turn_context 模型、档位均与角色 TOML 一致。Provider 后端执行未独立验证。
+
+## 六槽配装与自动容器选择
+
+|任务|具名工具及路径|请求与客户端模型 / 档位|终态与验证|
+|---|---|---|---|
+|BUILD-S|spawn_agent /root/vessel_evidence|save_engine · gpt-6.2-astra / xhigh|完成。核对当前装备、容器物品与未知或锁定证据，增加合成读取回归。|
+|BUILD-A|spawn_agent /root/auto_planning|frontend · gpt-6.2-sol / high|完成。验证多容器搜索、必带实例与目标的交集、深夜锁位和窄屏虚拟遗物列表。|
+|BUILD-U|spawn_agent /root/blue_violet|ui_designer · gpt-6.2-astra / high|完成。主题、焦点、六类槽色和六页面十个视口验证。|
+|BUILD-M|spawn_agent /root/manual_six_slots|frontend · gpt-6.2-sol / high|完成。六槽同时显示、候选词条搜索、历史展示和草稿恢复。|
+|BUILD-Q|spawn_agent /root/planner_flow_qa|qa · gpt-6.2-sol / high|完成。Chromium/WebKit 各 16 项；补充持有证据后 followup_task 复验 46 项口径。|
+|BUILD-R|spawn_agent /root/unlock_sources|explorer · gpt-6-luna / high|完成。对照原生容器行、物品号和上游占位实现，记录进度位证据边界。|
+
+基线为 `00d5ebb`。核对了各子线程 session_meta 角色和 turn_context 的模型与档位，均符合配置。Provider 后端未独立验证。
+
+## 三页角色图卡
+
+|任务|具名工具及路径|请求与客户端运行记录|结果|
+|---|---|---|---|
+|UI-H1|spawn_agent /root/portrait_controls|frontend · gpt-6.2-sol / high|完成。手动和智能配装采用原生单选组，预设沿用标签页，取消切换时恢复焦点。|
+|UI-H2|spawn_agent /root/portrait_checks|qa · gpt-6.2-sol / high|完成。Chromium 和 WebKit 分别通过 18 项 E2E，覆盖图像对应关系、窄屏、键盘、切换取消及离线加载。|
+
+基线 `54ee14e`。子线程角色、模型与档位符合项目配置，Provider 后端未独立验证。
+
+## 遗物词条配对和任选目标
+
+基线 `36c1405`。所有角色通过具名 spawn_agent 调用，结束后复核了各子线程 session_meta 和 turn_context 的客户端模型与推理档位。Provider 后端未独立验证。
+
+| 任务 | 工具中的 Agent ID | 角色与请求 / 客户端记录 | 结果与验收证据 |
+| --- | --- | --- | --- |
+| 遗物词条列表 | /root/paired_effects | frontend · gpt-6.2-sol / high，一致 | 已结束。按原始位置配对，双浏览器检查 3000 条合成数据滚动。 |
+| 手动汇总 | /root/manual_summary | frontend · gpt-6.2-sol / high，一致 | 已结束。六槽分组、单槽查看和深夜自动补齐通过窄屏回归。 |
+| 任选目标求解 | /root/alternative_targets | solver_worker · gpt-6.2-sol / high，一致 | 已结束。支持跨 ID 计数、约束和评分，领域与独立穷举对照通过。 |
+| 独立回归 | /root/grouped_effects_qa | qa · gpt-6.2-sol / high，一致 | 已结束。Chromium、WebKit 各 19 项 E2E 通过。WebKit 改用可正常处理 SPA 回退的本地预览后复验通过。 |
+| 计数与剪枝复核 | /root/verify_union | solver · gpt-6.2-astra / high，一致 | 已结束。独立复跑领域和穷举对照 22 项，确认组内只计一次及剪枝上界有效。 |
+
+## 配装交互简化与双配色体系
+
+基线 `37dbcb0`。下列具名任务均结束，已核对子线程 session_meta 和最后的 turn_context 与 TOML 配置，均为客户端运行记录。Provider 后端未独立验证。
+
+| 任务 | spawn_agent 路径 | 请求与客户端记录 | 验证结果 |
+| --- | --- | --- | --- |
+| 目标词条输入及关联版本 | /root/simple_targets | frontend · gpt-6.2-sol / high | 关联版本限定持有数据与已核验映射，键盘与窄屏浏览器操作通过。 |
+| 实际命中与叠加解释 | /root/result_matches | frontend · gpt-6.2-sol / high | 实装版本、同名 ID、组级计数及排除显示通过双浏览器验证。 |
+| 主题与遗物色板 | /root/specified_palette | ui_designer · gpt-6.2-astra / high | 核对主题及六组标识、背景色，浏览器实算色值通过。 |
+| 独立回归 | /root/simpler_flow_qa | qa · gpt-6.2-sol / high | 发现鼠标提交时收起搜索结果造成按钮位移，主 Agent 改为浮层后双浏览器各 19 项通过。 |
+
+## 单件命中优先及配置体验
+
+基线 `95f929e`。以下任务通过具名 spawn_agent 路由，均已结束。子线程 session_meta 与最后的 turn_context 对应所列角色、模型及档位。Provider 后端未独立验证。
+
+| 任务 | 工具中的 Agent 路径 | 请求与客户端记录 | 验证结果 |
+| --- | --- | --- | --- |
+| 单件命中排序与剪枝证明 | /root/coverage_design | solver · gpt-6.2-astra / high | 独立复核多组、两容器的枚举与乐观上界，见求解规格。 |
+| Worker 求解及基准 | /root/coverage_implementation | solver_worker · gpt-6.2-sol / high | 合成的 1000、2000、5000 件遗物各 30 次均精确返回 Top 20。 |
+| 配置与结果交互 | /root/configuration_results | frontend · gpt-6.2-sol / high | 两浏览器验证 390px 下的快捷跳转、输入焦点、单件命中及超时设置。 |
+| 独立验收与默认模式复验 | /root/coverage_checks | qa · gpt-6.2-sol / high | 穷举 oracle 7 项通过，Chromium、WebKit 各 20 项端到端通过。普通模式切换深夜六槽后保留任选目标，另在两浏览器定向复验。 |
+
+## 未出战角色选择
+
+| 基线与任务 | 具名工具及 Agent ID | 请求模型 / 客户端记录 | 结果与回收 |
+| --- | --- | --- | --- |
+| `c2bfb8e`，完整名册回归 | spawn_agent /root/unplayed_roster_qa | qa · gpt-6.2-sol / high，一致 | 已结束。旧版在缺少装备及预设记录的合成样本上只显示六位角色，修复后 Chromium 与 WebKit 均验证十人名册及学者切换。 |
+
+已核对子线程 session_meta 与 turn_context，Provider 后端未独立验证。
+
+## 深夜默认模式、结果反馈与多目标搜索超时
+
+基线 `0d49a3c`。三项均由具名 spawn_agent 派单，客户端 session_meta 及 turn_context 与对应角色 TOML 一致。Provider 后端未独立验证。三名子 Agent 均已返回最终结果。
+
+| 任务及角色 | 工具中的 Agent ID | 请求及客户端记录 | 交付与核对 |
+| --- | --- | --- | --- |
+| 多目标剪枝正确性 · solver | /root/timeout_analysis | gpt-6.2-astra / high | 独立穷举 100 个六槽请求并逐项核对排序与无解结论，更新求解规格。 |
+| 搜索实现与基准 · solver_worker | /root/timeout_fix | gpt-6.2-sol / high | 合成库存 1000、2000、5000 件各执行 30 次，覆盖同槽冲突和各组最多一次的有解请求。 |
+| 回归与验收 · qa | /root/search_feedback_qa | gpt-6.2-sol / high | 独立穷举对照、Chromium 与 WebKit 端到端覆盖模式、结果反馈及连续编辑后重新求解。 |
+
+## 2026-12-01 开发分支交接
+
+基于 `05aa8da` 通过 spawn_agent 调用 /root/handoff_progress（maintenance，gpt-6-luna / high）。客户端 session_meta、turn_context 与角色配置一致，Provider 后端未独立验证。子任务已结束。主 Agent 按测试记录将交接稿中的第二个浏览器更正为 WebKit，并补入可按远端分支状态执行的检出命令。

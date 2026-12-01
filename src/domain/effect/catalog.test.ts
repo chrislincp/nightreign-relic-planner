@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import chineseLabels from '../../../data/effect-labels-1.03.5.zh-CN.json'
 import fixture from '../../../data/nightreign-1.03.5.json'
 import labelFixture from '../../../data/relic-effect-labels-1.03.5.json'
 import { gameRules, getEffectLabel, getEffectSearchTerms, startingHeroIds } from './catalog'
 import { parseEffectLabelCatalog, parseGameRulesCatalog } from './catalog-schema'
 import { evaluateEffects } from './evaluate'
+
+const catalog = parseGameRulesCatalog(fixture)
+const labelCatalog = parseEffectLabelCatalog(labelFixture, catalog.gameVersion)
 
 describe('game rules catalog', () => {
   it('loads known native vessel geometry with evidence and preserves wildcard order', () => {
@@ -68,20 +72,47 @@ describe('game rules catalog', () => {
 
   it('carries a rule revision on definitions and falls back to raw IDs', () => {
     expect(gameRules.effects.get(7_000_002)?.dataVersion).toBe(gameRules.dataVersion)
-    expect(getEffectLabel(7_000_002)).toBe('生命力 +3')
-    expect(getEffectLabel(7_000_002, 'de')).toBe('Vigor +3')
+    expect(getEffectLabel(7_000_002)).toBe(chineseLabels[7_000_002])
+    expect(getEffectLabel(7_000_002, 'de')).toBe(
+      catalog.effects.find(({ effectId }) => effectId === 7_000_002)?.localizations.en,
+    )
     expect(getEffectLabel(12345)).toBe('#12345')
+    expect(getEffectLabel(12345, 'en')).toBe('#12345')
     expect(getEffectSearchTerms(12345)).toEqual([])
   })
 
-  it('labels regular effects, deep tiers, curses and aliases without conferring rule evidence', () => {
-    expect(getEffectSearchTerms(7_001_000)).toEqual(['强韧度 +1', 'Poise +1'])
-    expect(getEffectLabel(7_001_000, 'constructor')).toBe('Poise +1')
-    expect(getEffectLabel(6_001_400)).toBe('物理攻击力 +3')
-    expect(getEffectLabel(6_001_401)).toBe('物理攻击力 +4')
-    expect(getEffectLabel(6_820_000)).toBe('受伤时积累中毒')
-    expect(getEffectLabel(7_001_409)).toBe(getEffectLabel(7_001_402))
+  it('loads the full Chinese mapping for display and search with whitespace intact', () => {
+    const knownIds = new Set([
+      ...catalog.effects.map(({ effectId }) => effectId),
+      ...labelCatalog.labels.flatMap(([ids]) => ids),
+    ])
+    for (const id of knownIds) expect(chineseLabels).toHaveProperty(String(id))
+    for (const [key, label] of Object.entries(chineseLabels)) {
+      const id = Number(key)
+      expect(getEffectLabel(id), key).toBe(label)
+      expect(getEffectSearchTerms(id), key).toContain(label)
+    }
+  })
+
+  it('preserves the catalog rule IDs and metadata when loading Chinese labels', () => {
+    expect(gameRules.effects.size).toBe(catalog.effects.length)
+    const expectedLabels: Readonly<Record<number, string>> = chineseLabels
+    for (const { effectId, localizations, ...definition } of catalog.effects) {
+      expect(gameRules.effects.get(effectId), String(effectId)).toEqual({
+        effectId,
+        ...definition,
+        localizations: { ...localizations, 'zh-CN': expectedLabels[effectId] },
+        dataVersion: catalog.dataVersion,
+      })
+    }
+  })
+
+  it('keeps English fallback and treats display-only curses as unknown rules', () => {
+    const poiseEnglish = labelCatalog.labels.find(([ids]) => ids.includes(7_001_000))?.[2]
+    expect(getEffectSearchTerms(7_001_000)).toEqual([chineseLabels[7_001_000], poiseEnglish])
+    expect(getEffectLabel(7_001_000, 'constructor')).toBe(poiseEnglish)
     const curse = { effectId: 6_820_000, polarity: 'negative' } as const
+    expect(gameRules.effects.has(curse.effectId)).toBe(false)
     const evaluation = evaluateEffects([curse], gameRules.effects, { heroId: 1 })
     expect(evaluation.count(curse)).toEqual({ raw: 1, effective: 0, possibleEffective: 1 })
   })

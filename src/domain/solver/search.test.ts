@@ -150,7 +150,12 @@ describe('solve', () => {
         { now: () => 0 },
       )
 
-      const expected: Array<{ vesselId: number; ids: string[]; score: number }> = []
+      const expected: Array<{
+        vesselId: number
+        ids: string[]
+        score: number
+        slotTargetHits: number[]
+      }> = []
       for (const { vesselId } of vessels) {
         if (locks.length && vesselId !== 2) continue
         const current: Relic[] = []
@@ -176,6 +181,10 @@ describe('solve', () => {
               vesselId,
               ids: current.map((item) => item.stableInstanceId),
               score: 4 * additive + 2 * cap - 2 * lowEffective - curses - wasted,
+              slotTargetHits: current.map(
+                ({ positiveEffects }) =>
+                  Number(positiveEffects.includes(1)) + Number(positiveEffects.includes(2)),
+              ),
             })
             return
           }
@@ -190,17 +199,24 @@ describe('solve', () => {
         }
         enumerate(0)
       }
-      expected.sort(
-        (a, b) =>
+      expected.sort((a, b) => {
+        const aHits = [...a.slotTargetHits].sort((left, right) => right - left)
+        const bHits = [...b.slotTargetHits].sort((left, right) => right - left)
+        for (let index = 0; index < aHits.length; index++) {
+          if (aHits[index] !== bHits[index]) return bHits[index] - aHits[index]
+        }
+        return (
           b.score - a.score ||
           a.vesselId - b.vesselId ||
-          (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0),
-      )
+          (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0)
+        )
+      })
       const rank = ({ results }: SolveResult) =>
-        results.map(({ build, score }) => ({
+        results.map(({ build, score, slotTargetHits }) => ({
           vesselId: build.vesselId,
           ids: build.orderedSlotAssignments,
           score,
+          slotTargetHits,
         }))
       expect(solution.status, 'trial ' + trial).toBe(expected.length ? 'exact' : 'no-solution')
       expect(rank(solution), 'trial ' + trial).toEqual(expected.slice(0, k))
@@ -247,6 +263,76 @@ describe('solve', () => {
       effective: 0,
       possibleEffective: 1,
       preferenceScore: 2,
+    })
+  })
+
+  it('accepts either alternative and applies grouped bounds and weights to all occurrences', async () => {
+    const request = input({
+      relics: [relic('a', [3]), relic('b', [4]), relic('c'), relic('d'), relic('e')],
+      definitions: [
+        effect(3, { tier: 3, stackGroup: 'attack', stackRule: 'strongest' }),
+        effect(4, { tier: 4, stackGroup: 'attack', stackRule: 'strongest' }),
+      ],
+    })
+    const selector = { effectIds: [3, 4], polarity: 'positive' } as const
+    const target = { selector, min: 1, max: 1, preferWeight: 3, avoidWeight: 1 }
+    const raw = await solve({ ...request, targets: [{ ...target, basis: 'raw' }] })
+    expect(raw.status).toBe('exact')
+    expect(raw.results.every(({ targets }) => targets[0].raw === 1)).toBe(true)
+    for (const id of ['a', 'b']) {
+      expect(raw.results.some(({ build }) => build.orderedSlotAssignments.includes(id))).toBe(true)
+    }
+    const effective = await solve({ ...request, targets: [{ ...target, basis: 'effective' }] })
+    expect(effective.status).toBe('exact')
+    expect(effective.results[0].targets[0]).toMatchObject({
+      raw: 2,
+      effective: 1,
+      possibleEffective: 1,
+      preferenceScore: 3,
+      avoidancePenalty: 1,
+    })
+    expect(effective.results[0].score).toBe(2)
+    const excluded = await solve({
+      ...request,
+      targets: [{ selector, basis: 'raw', excludeRaw: true }],
+    })
+    expect(excluded.status).toBe('exact')
+    expect(excluded.results).toHaveLength(6)
+    expect(excluded.results[0].build.orderedSlotAssignments).toEqual(['c', 'd', 'e'])
+  })
+
+  it('rejects empty or invalid alternative ID lists', async () => {
+    for (const effectIds of [[], [1, -1]]) {
+      const result = await solve(
+        input({ targets: [{ selector: { effectIds, polarity: 'positive' }, basis: 'raw' }] }),
+      )
+      expect(result.status).toBe('invalid')
+    }
+  })
+
+  it('keeps a wide target hit count in native slot order and prioritizes it over the score', async () => {
+    const result = await solve(
+      input({
+        relics: [relic('a', [2]), relic('b'), relic('c'), relic('z', [1, 3], [4])],
+        locks: [{ vesselId: 1, slotId: 'n0', stableInstanceId: 'b' }],
+        targets: Array.from({ length: 300 }, () => ({
+          selector: { effectIds: [1, 2, 3], polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+        })),
+        curseWeight: 1,
+      }),
+    )
+    expect(result.status).toBe('exact')
+    expect(result.results[0]).toMatchObject({
+      build: { orderedSlotAssignments: ['b', 'a', 'z'] },
+      slotTargetHits: [0, 300, 300],
+      score: -1,
+    })
+    expect(result.results[2]).toMatchObject({
+      build: { orderedSlotAssignments: ['b', 'a', 'c'] },
+      slotTargetHits: [0, 300, 0],
+      score: 0,
     })
   })
 
@@ -298,6 +384,81 @@ describe('solve', () => {
     expect((await solve(request, { now: () => tick++ })).status).toBe('timeout')
     expect((await solve(request, { now: () => 0, isCancelled: () => true })).status).toBe(
       'cancelled',
+    )
+  })
+
+  it('proves two required effects that compete for one feasible slot cannot both fit', async () => {
+    const normal = vessel(1, ['red'])
+    const mixed = {
+      ...normal,
+      deepSlots: normal.deepSlots.map((slot, index) =>
+        index === 2 ? { ...slot, colors: ['blue'] as const } : slot,
+      ),
+    }
+    const result = await solve(
+      input({
+        mode: 'deep',
+        relics: Array.from({ length: 32 }, (_, index) => [
+          relic('normal-' + index, [100 + index]),
+          relic('deep-' + index, [200 + index], [], 'deep'),
+          {
+            ...relic('blue-' + index, [index % 2 ? 1 : 2], [], 'deep'),
+            color: 'blue' as const,
+          },
+        ]).flat(),
+        vessels: [mixed],
+        targets: [1, 2].map((effectId) => ({
+          selector: { effectId, polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+        })),
+      }),
+      { now: () => 0 },
+    )
+    expect(result.status).toBe('no-solution')
+    expect(result.statistics.nodes).toBe(0)
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'insufficient-target', vesselId: 1 }),
+    )
+  })
+
+  it('proves the exact top set with many equivalent fillers under tightly capped targets', async () => {
+    const items = Array.from({ length: 180 }, (_, index) => {
+      const kind = index < 90 ? 'normal' : 'deep'
+      const hit = index % 3
+      const filler = 100 + index
+      return relic(
+        String(index).padStart(3, '0'),
+        hit === 0 ? [1, 2, filler] : hit === 1 ? [3, 4, filler] : [filler],
+        [],
+        kind,
+      )
+    })
+    let tick = 0
+    const result = await solve(
+      input({
+        mode: 'deep',
+        relics: items.reverse(),
+        targets: [1, 2, 3, 4].map((effectId) => ({
+          selector: { effectId, polarity: 'positive' as const },
+          basis: 'raw' as const,
+          min: 1,
+          max: 1,
+        })),
+        budgetMs: 30,
+      }),
+      { now: () => tick++ },
+    )
+    expect(result.status).toBe('exact')
+    expect(result.results.map(({ build }) => build.orderedSlotAssignments)).toEqual(
+      Array.from({ length: 10 }, (_, index) => [
+        '000',
+        '001',
+        '002',
+        '092',
+        '095',
+        String(98 + 3 * index).padStart(3, '0'),
+      ]),
     )
   })
 

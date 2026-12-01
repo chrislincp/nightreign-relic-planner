@@ -4,12 +4,22 @@ export function compareId(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
+interface RankedBuild {
+  readonly result: SolvedBuild
+  readonly hitRank: readonly number[]
+}
+
 export function compareRank(
+  hitRank: readonly number[],
   score: number,
   vesselId: number,
   assignmentIds: readonly (string | null)[],
-  best: SolvedBuild,
+  { hitRank: bestRank, result: best }: RankedBuild,
 ): number {
+  for (let index = 0; index < hitRank.length; index++) {
+    const difference = bestRank[index] - hitRank[index]
+    if (difference) return difference
+  }
   if (score !== best.score) return best.score > score ? 1 : -1
   if (vesselId !== best.build.vesselId) return vesselId < best.build.vesselId ? -1 : 1
   for (const [index, id] of assignmentIds.entries()) {
@@ -19,12 +29,13 @@ export function compareRank(
   return 0
 }
 
-function compare(left: SolvedBuild, right: SolvedBuild): number {
-  return compareRank(left.score, left.build.vesselId, left.build.orderedSlotAssignments, right)
+function compare({ hitRank, result }: RankedBuild, right: RankedBuild): number {
+  const { score, build } = result
+  return compareRank(hitRank, score, build.vesselId, build.orderedSlotAssignments, right)
 }
 
 export class TopK {
-  private readonly heap: SolvedBuild[] = []
+  private readonly heap: RankedBuild[] = []
   constructor(private readonly limit: number) {}
 
   get size() {
@@ -36,34 +47,35 @@ export class TopK {
   }
 
   sorted(): SolvedBuild[] {
-    return [...this.heap].sort(compare)
+    return [...this.heap].sort(compare).map(({ result }) => result)
   }
 
-  add(result: SolvedBuild) {
+  add(result: SolvedBuild, hitRank: readonly number[]) {
     const { heap } = this
+    const ranked = { result, hitRank }
     if (heap.length < this.limit) {
       let pos = heap.length
-      heap.push(result)
+      heap.push(ranked)
       while (pos > 0) {
         const parent = Math.floor((pos - 1) / 2)
-        if (compare(heap[parent], result) >= 0) break
+        if (compare(heap[parent], ranked) >= 0) break
         heap[pos] = heap[parent]
         pos = parent
       }
-      heap[pos] = result
+      heap[pos] = ranked
       return
     }
 
-    if (compare(result, heap[0]) >= 0) return
+    if (compare(ranked, heap[0]) >= 0) return
     let pos = 0
     while (2 * pos + 1 < heap.length) {
       const left = 2 * pos + 1
       const right = left + 1
       const worse = right < heap.length && compare(heap[right], heap[left]) > 0 ? right : left
-      if (compare(heap[worse], result) <= 0) break
+      if (compare(heap[worse], ranked) <= 0) break
       heap[pos] = heap[worse]
       pos = worse
     }
-    heap[pos] = result
+    heap[pos] = ranked
   }
 }

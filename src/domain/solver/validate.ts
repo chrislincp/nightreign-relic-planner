@@ -134,6 +134,15 @@ function validateSelector(
     requireInput(isCount(selector.effectId), '词条 ID 无效。')
     return
   }
+  if ('effectIds' in selector) {
+    requireInput(
+      Array.isArray(selector.effectIds) &&
+        selector.effectIds.length > 0 &&
+        [...selector.effectIds].every(isCount),
+      '任选词条的 ID 无效或为空。',
+    )
+    return
+  }
   const { polarity, stackGroup, tiers } = selector
   requireInput(isText(stackGroup), '词条组名称无效。')
   requireInput(tiers === undefined || (tiers.length > 0 && tiers.every(isCount)), '词条等级无效。')

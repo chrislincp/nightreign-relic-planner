@@ -1,18 +1,18 @@
-import { useId, useRef, useState } from 'react'
-import { getEffectLabel } from '@/domain/effect/catalog'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Relic } from '@/domain/relic/types'
 import { colors, kinds, qualities, relicLabel } from '@/i18n/labels'
+import { RelicEffects } from './relic-effects'
+import './relic-list.css'
 
-const rowHeight = 80
-const rendered = 16
-const overscan = 4
-
-function effectPreview(relic: Relic): string {
-  const positive = relic.positiveEffects.map((id) => getEffectLabel(id)).join('、')
-  const negative = relic.negativeEffects.map((id) => getEffectLabel(id)).join('、')
-  return [positive && `正面 · ${positive}`, negative && `负面 · ${negative}`]
-    .filter(Boolean)
-    .join(' ｜ ')
+function rowAtOffset(offsets: readonly number[], top: number) {
+  let start = 0
+  let end = offsets.length - 1
+  while (end - start > 1) {
+    const middle = Math.floor((start + end) / 2)
+    if (offsets[middle] <= top) start = middle
+    else end = middle
+  }
+  return start
 }
 
 export function RelicSwatch({ relic }: { relic: Relic }) {
@@ -30,15 +30,73 @@ interface RelicListProps {
   drag?: boolean
 }
 
-export function RelicList({ relics, selectedId, onSelect, drag }: RelicListProps) {
+export function RelicList(props: RelicListProps) {
+  if (!props.relics.length) return <div className="empty">没有符合条件的遗物。</div>
+  return <VirtualRelicList {...props} />
+}
+
+function VirtualRelicList({ relics, selectedId, onSelect, drag }: RelicListProps) {
   const id = useId()
   const [scroll, setScroll] = useState(0)
+  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const list = useRef<HTMLDivElement>(null)
-  if (!relics.length) return <div className="empty">没有符合条件的遗物。</div>
-  const cursor = Math.min(Math.floor(scroll / rowHeight), Math.max(relics.length - 7, 0))
-  const first = Math.max(0, cursor - overscan)
-  const last = Math.min(relics.length, first + rendered)
+  const keyboardSelection = useRef<string | null>(null)
+  const offsets = useMemo(() => {
+    const offsets = [0]
+    for (const relic of relics) {
+      const estimate = 64 + 22 * (relic.positiveEffects.length + relic.negativeEffects.length)
+      offsets.push(offsets[offsets.length - 1] + (heights.get(relic.stableInstanceId) ?? estimate))
+    }
+    return offsets
+  }, [relics, heights])
+  const cursor = rowAtOffset(offsets, scroll)
+  const first = Math.max(0, cursor - 4)
+  const last = Math.min(relics.length, first + 16)
   const activeIndex = relics.findIndex((item) => item.stableInstanceId === selectedId)
+  const previousLayout = useRef({ relics, offsets })
+
+  useLayoutEffect(() => {
+    const viewport = list.current
+    if (!viewport) return
+    const rows = viewport.querySelectorAll<HTMLElement>('[data-relic-id]')
+    const observer = new ResizeObserver((entries) => {
+      const changes = entries.map(({ target }) => {
+        const row = target as HTMLElement
+        return [row.dataset.relicId!, row.getBoundingClientRect().height] as const
+      })
+      setHeights((current) => {
+        const updates = changes.filter(([id, height]) => height > 0 && current.get(id) !== height)
+        return updates.length ? new Map([...current, ...updates]) : current
+      })
+    })
+    rows.forEach((row) => observer.observe(row))
+    return () => observer.disconnect()
+  }, [first, last, relics])
+
+  useLayoutEffect(() => {
+    const viewport = list.current
+    if (!viewport) return
+    const previous = previousLayout.current
+    previousLayout.current = { relics, offsets }
+    // Keep the same visible row when a measured height replaces an estimate.
+    if (previous.relics === relics && previous.offsets !== offsets) {
+      const anchor = rowAtOffset(previous.offsets, scroll)
+      viewport.scrollTop += offsets[anchor] - previous.offsets[anchor]
+    }
+    if (keyboardSelection.current !== null && selectedId === keyboardSelection.current) {
+      const row = document.getElementById(`${id}-row-${activeIndex}`)
+      if (row) {
+        if (row.offsetTop < viewport.scrollTop || row.offsetHeight > viewport.clientHeight) {
+          viewport.scrollTop = row.offsetTop
+        } else if (row.offsetTop + row.offsetHeight > viewport.scrollTop + viewport.clientHeight) {
+          viewport.scrollTop = row.offsetTop + row.offsetHeight - viewport.clientHeight
+        }
+        if (heights.has(selectedId)) keyboardSelection.current = null
+      }
+    }
+    setScroll(viewport.scrollTop)
+  }, [activeIndex, heights, id, offsets, relics, scroll, selectedId])
+
   return (
     <div
       ref={list}
@@ -61,56 +119,56 @@ export function RelicList({ relics, selectedId, onSelect, drag }: RelicListProps
               ? relics.length - 1
               : Math.min(relics.length - 1, Math.max(0, activeIndex + step))
         const relic = relics[nextIndex]
-        if (!relic) return
-        if (list.current) {
-          const top = nextIndex * rowHeight
-          if (top < list.current.scrollTop) list.current.scrollTop = top
-          if (top + rowHeight > list.current.scrollTop + list.current.clientHeight) {
-            list.current.scrollTop = top + rowHeight - list.current.clientHeight
-          }
+        const viewport = event.currentTarget
+        const top = offsets[nextIndex]
+        const bottom = offsets[nextIndex + 1]
+        keyboardSelection.current = relic.stableInstanceId
+        if (top < viewport.scrollTop || bottom - top > viewport.clientHeight) {
+          viewport.scrollTop = top
+        } else if (bottom > viewport.scrollTop + viewport.clientHeight) {
+          viewport.scrollTop = bottom - viewport.clientHeight
         }
+        setScroll(viewport.scrollTop)
         onSelect(relic)
       }}
     >
-      <div style={{ height: first * rowHeight }} aria-hidden="true" />
-      {relics.slice(first, last).map((relic, index) => {
-        const preview = effectPreview(relic)
-        return (
-          <div
-            id={`${id}-row-${first + index}`}
-            role="option"
-            aria-selected={selectedId === relic.stableInstanceId}
-            aria-setsize={relics.length}
-            aria-posinset={first + index + 1}
-            key={relic.stableInstanceId}
-            className="relic-row"
-            style={{ height: rowHeight }}
-            draggable={drag}
-            onDragStart={(event) =>
-              event.dataTransfer.setData('application/x-nightreign-relic', relic.stableInstanceId)
-            }
-            onClick={() => {
-              list.current?.focus({ preventScroll: true })
-              onSelect(relic)
-            }}
-          >
-            <RelicSwatch relic={relic} />
-            <span className="relic-row-name">
-              <strong>{relicLabel(relic)}</strong>
-              {preview && <small title={preview}>{preview}</small>}
-              <small>
-                {colors[relic.color]} · {qualities[relic.quality]} · {relic.positiveEffects.length}{' '}
-                正 / {relic.negativeEffects.length} 负
-              </small>
-            </span>
-            <span className="relic-row-kind">
-              {kinds[relic.kind]}
-              {relic.favorite ? ' ★' : ''}
-            </span>
+      <div style={{ height: offsets[first] }} aria-hidden="true" />
+      {relics.slice(first, last).map((relic, index) => (
+        <div
+          id={`${id}-row-${first + index}`}
+          role="option"
+          aria-selected={selectedId === relic.stableInstanceId}
+          aria-setsize={relics.length}
+          aria-posinset={first + index + 1}
+          key={relic.stableInstanceId}
+          className="relic-row"
+          data-relic-id={relic.stableInstanceId}
+          draggable={drag}
+          onDragStart={(event) =>
+            event.dataTransfer.setData('application/x-nightreign-relic', relic.stableInstanceId)
+          }
+          onClick={() => {
+            keyboardSelection.current = null
+            list.current?.focus({ preventScroll: true })
+            onSelect(relic)
+          }}
+        >
+          <RelicSwatch relic={relic} />
+          <div className="relic-row-name">
+            <strong>{relicLabel(relic)}</strong>
+            <RelicEffects relic={relic} />
+            <small>
+              {colors[relic.color]} · {qualities[relic.quality]} · {relic.positiveEffects.length} 正
+              / {relic.negativeEffects.length} 负
+            </small>
           </div>
-        )
-      })}
-      <div style={{ height: (relics.length - last) * rowHeight }} aria-hidden="true" />
+          <span className="relic-row-kind" data-kind={relic.kind}>
+            {kinds[relic.kind]}
+            {relic.favorite ? ' ★' : ''}
+          </span>
+        </div>
+      ))}
+      <div style={{ height: offsets[relics.length] - offsets[last] }} aria-hidden="true" />
     </div>
   )
 }

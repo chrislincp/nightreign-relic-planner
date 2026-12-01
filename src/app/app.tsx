@@ -304,8 +304,6 @@ export function App() {
                   key={editorKey}
                   slot={slot}
                   planner={planner}
-                  conditions={conditions}
-                  onConditions={setConditions}
                   onPlanner={(value) => {
                     setPlanner(value)
                     setDirty(true)
@@ -321,7 +319,10 @@ export function App() {
                   planner={planner}
                   conditions={conditions}
                   onApply={(build) => {
-                    setPlanner({ ...planner, build })
+                    const sameVessel =
+                      build.heroId === planner.build.heroId &&
+                      build.vesselId === planner.build.vesselId
+                    setPlanner({ build, locks: sameVessel ? planner.locks : [] })
                     setDirty(true)
                     go('/manual')
                   }}

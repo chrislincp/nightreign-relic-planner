@@ -1,5 +1,37 @@
 # Windows 设备接续指南
 
+## 当前协作恢复点 · 2026-12-01
+
+本次交接覆盖从 `30601ee` 到功能提交 `05aa8da` 的八个提交。下一台设备可从 `develop` 接续。先确认该分支已包含功能提交；PR 尚在检查时，可直接检出对应的修复分支。已有本地修改时先保留当前工作区。
+
+~~~powershell
+git fetch origin
+git merge-base --is-ancestor 05aa8da origin/develop
+if ($LASTEXITCODE -eq 0) {
+  git switch develop
+  if ($LASTEXITCODE -eq 0) { git pull --ff-only origin develop }
+} else {
+  git switch fix/deep-search-timeouts
+  if ($LASTEXITCODE -eq 0) { git pull --ff-only origin fix/deep-search-timeouts }
+}
+git status -sb
+git log -1 --oneline
+~~~
+
+|已交接功能|复验入口|
+|---|---|
+|544 个词条 ID 的简中配置，正负词条配对展示，十位角色的图像选择器|导入备份后在仓库、预设管理、手动与智能配装之间切换，核对学者可选及词条颜色。|
+|手动配装按遗物汇总六槽；智能配装支持同组择一、多组同时满足及必带遗物|指定一个普通遗物，添加两组目标，检查普通与深夜槽、锁位和单件遗物命中的目标组数。|
+|已解锁时默认深夜，成功结果省略容器失败提示，60 秒时限下区分部分结果与无解|修改目标后重新求解。合成复现命令为 `node tests/performance/solver-timeouts.mjs`。用户遇到超时的具体目标与库存组合仍待在本地备份上复测。|
+
+`05aa8da` 在 macOS 上通过格式、Lint、类型检查、构建和 137 项单元测试，另有 1 项 Windows 专用测试跳过；Chromium、WebKit 各通过 21 项端到端测试。在 Windows 上按下方「先在 Windows 建立合成测试基线」复验，记录 Git SHA、浏览器版本和实际结果。
+
+### 尚待取得的真实存档证据
+
+真实存档与写入门槛仍未通过：Windows 授权副本的读取与游戏观察已有记录，但候选活动配装表仍有歧义；尚缺名称/容量边界、独立写入允许区间、网站修改副本的离线游戏加载/切换/保存重进/恢复原档验收，以及对这些结果的独立安全复核。原件继续留在本机私有目录，任何修改版存档验收须按 [离线验收清单](docs/OFFLINE_ACCEPTANCE.md) 的授权步骤进行。合成测试通过不构成真实版本可写或发布批准。
+
+## 上次 Windows 实机验收
+
 Windows 已从 `develop` 的 `1f97a19` 接续。实机报告版本为 App 1.03.3 / Regulation 1.03.5。本轮「保存至默认」连续新增两条配置，用户已完成当前采样。Windows 结果见 [项目进度](PROGRESS.md) 与 [PR #3](https://github.com/chrislincp/nightreign-relic-planner/pull/3)。
 
 ### 无人值守恢复点

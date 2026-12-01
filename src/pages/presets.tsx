@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import type { SaveSlot, ActiveLoadout } from '@/domain/save'
-import { heroes, heroLabel, vesselLabel } from '@/i18n/labels'
+import { HeroCard } from '@/features/heroes/hero-card'
+import { heroIds as rosterIds, vesselLabel } from '@/i18n/labels'
 import type { Draft, FilterTemplate } from '@/storage/preferences'
 
 interface HeroPresetsProps {
@@ -32,7 +33,7 @@ function HeroPresets({
     slot?.activeLoadouts?.filter((record) => record.orderedSlotAssignments.some(Boolean)) ?? []
   const heroIds = [
     ...new Set([
-      ...heroes.map((_, index) => index + 1),
+      ...rosterIds,
       ...presets.map((preset) => preset.heroId),
       ...active.map((record) => record.heroId),
       ...drafts.map((draft) => draft.heroId),
@@ -89,11 +90,12 @@ function HeroPresets({
 
   return (
     <>
-      <div className="segmented preset-hero-tabs" role="tablist" aria-label="出击角色">
+      <div className="hero-grid preset-hero-tabs" role="tablist" aria-label="出击角色">
         {heroIds.map((id, index) => (
           <button
             key={id}
             id={tabId(id)}
+            className="hero-tab"
             type="button"
             role="tab"
             aria-selected={id === heroId}
@@ -102,7 +104,7 @@ function HeroPresets({
             onClick={() => setChosenHeroId(id)}
             onKeyDown={(event) => handleTabKey(event, index)}
           >
-            {heroLabel(id)}
+            <HeroCard heroId={id} />
           </button>
         ))}
       </div>

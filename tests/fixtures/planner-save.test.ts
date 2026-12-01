@@ -41,16 +41,16 @@ it('constructs a synthetic browser fixture with two duplicate item IDs and six n
   ])
 })
 
-it('stores display-catalog and unknown effect IDs in their original polarities', async () => {
+it('stores rule, display-only and unknown effect IDs in their original polarities', async () => {
   const { slots } = await parseSave(plannerEffectsSave())
   expect(slots[0].relics[2]).toMatchObject({
     kind: 'normal',
-    positiveEffects: [7001000, 90125],
+    positiveEffects: [7001000, 90125, 7122700],
     negativeEffects: [],
   })
   expect(slots[0].relics[3]).toMatchObject({
     kind: 'deep',
-    positiveEffects: [6001400, 90123],
+    positiveEffects: [6001400, 90123, 7000002],
     negativeEffects: [6820000, 90124],
   })
 })

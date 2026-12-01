@@ -1,84 +1,59 @@
-import { collectRelicEffects, evaluateEffects } from '@/domain/effect/evaluate'
-import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
+import { useId } from 'react'
+import { gameRules } from '@/domain/effect/catalog'
 import type { Relic } from '@/domain/relic/types'
-import { effectStatuses } from '@/i18n/labels'
+import { RelicEffects } from '@/features/inventory/relic-effects'
+import { RelicSwatch } from '@/features/inventory/relic-list'
+import { colors, relicLabel } from '@/i18n/labels'
+import './summary.css'
+
+interface EquippedSlot {
+  label: string
+  occupied: boolean
+  relic?: Relic
+}
 
 interface SummaryProps {
-  relics: readonly Relic[]
-  heroId: number
-  conditions: Readonly<Record<string, boolean>>
-  onConditions: (conditions: Record<string, boolean>) => void
+  slots: readonly EquippedSlot[]
+  selectedSlot?: number
 }
-export function Summary({ relics, heroId, conditions, onConditions }: SummaryProps) {
-  const evaluation = evaluateEffects(collectRelicEffects(relics), gameRules.effects, {
-    heroId,
-    conditions,
-  })
-  const grouped = new Map<string, (typeof evaluation.occurrences)[number][]>()
-  for (const item of evaluation.occurrences) {
-    const key = item.polarity + '/' + item.effectId
-    const existing = grouped.get(key)
-    if (existing) existing.push(item)
-    else grouped.set(key, [item])
-  }
-  const knownConditions = [
-    ...new Set(
-      evaluation.occurrences.flatMap(
-        (item) => gameRules.effects.get(item.effectId)?.conditions ?? [],
-      ),
-    ),
-  ]
+
+export function Summary({ slots, selectedSlot }: SummaryProps) {
+  const headingId = useId()
   return (
-    <section className="panel">
-      <h2>词条汇总</h2>
-      {!grouped.size ? (
-        <p className="muted">放入遗物后显示词条与叠加情况。</p>
-      ) : (
-        <ul className="summary-list">
-          {[...grouped].map(([key, occurrences]) => {
-            const { effectId, polarity } = occurrences[0]
-            const count = evaluation.count({ effectId, polarity })
-            const reasons = [...new Set(occurrences.map((item) => effectStatuses[item.status]))]
-            return (
-              <li data-polarity={polarity} key={key}>
-                <div>
-                  <strong>{getEffectLabel(effectId)}</strong>
-                  <span>{polarity === 'negative' ? '负面' : '正面'}</span>
-                </div>
-                <div className="muted">
-                  原始 {count.raw} · 已验证生效 {count.effective}
-                  {count.possibleEffective > count.effective &&
-                    `（最多可能 ${count.possibleEffective}）`}
-                </div>
-                <small>{reasons.join('、')}</small>
-              </li>
-            )
-          })}
-        </ul>
+    <section className="panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>词条汇总</h2>
+      {selectedSlot === undefined && !slots.some((slot) => slot.occupied) && (
+        <p className="muted">尚未装备遗物。</p>
       )}
-      {knownConditions.length > 0 && (
-        <fieldset className="effect-fields">
-          <legend>触发条件</legend>
-          {knownConditions.map((condition) => (
-            <label key={condition}>
-              {condition}
-              <select
-                value={condition in conditions ? String(conditions[condition]) : ''}
-                onChange={(event) => {
-                  const next = { ...conditions }
-                  if (event.target.value === '') delete next[condition]
-                  else next[condition] = event.target.value === 'true'
-                  onConditions(next)
-                }}
-              >
-                <option value="">未知</option>
-                <option value="true">已触发</option>
-                <option value="false">未触发</option>
-              </select>
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {slots.map(({ label, occupied, relic }, slotIndex) => {
+        if (selectedSlot === undefined ? !occupied : selectedSlot !== slotIndex) return null
+        return (
+          <div className="relic-summary-group" key={label}>
+            <div className="summary-relic-heading">
+              {relic && <RelicSwatch relic={relic} />}
+              <h3>
+                {relic
+                  ? (gameRules.relicIdentities.get(relic.itemId)?.['zh-CN'] ?? relicLabel(relic))
+                  : label}
+              </h3>
+              {relic && (
+                <span>
+                  {relic.color === 'unknown' ? colors.unknown : `${colors[relic.color]}色`}
+                </span>
+              )}
+            </div>
+            {relic ? (
+              relic.positiveEffects.length || relic.negativeEffects.length ? (
+                <RelicEffects relic={relic} />
+              ) : (
+                <p className="muted">无词条</p>
+              )
+            ) : (
+              <p className="muted">{occupied ? '实例待核对' : '空槽位'}</p>
+            )}
+          </div>
+        )
+      })}
     </section>
   )
 }

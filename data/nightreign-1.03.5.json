@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "nightreign-pc-steam-1.03.5-r2",
+  "dataVersion": "nightreign-pc-steam-1.03.5-r3",
   "gameVersion": {
     "app": "1.03.3",
     "regulation": "1.03.5"
@@ -1617,14 +1617,14 @@
     {
       "itemId": 2070,
       "localizations": {
-        "zh-CN": "平衡者纪念遗物",
+        "zh-CN": "安定者的遗志",
         "en": "Balancers victory keepsake"
       }
     },
     {
       "itemId": 2071,
       "localizations": {
-        "zh-CN": "红色平衡纪念遗物",
+        "zh-CN": "安定的遗志",
         "en": "Red balance keepsake"
       }
     },

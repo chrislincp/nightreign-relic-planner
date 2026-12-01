@@ -52,6 +52,8 @@ export interface SolvedBuild {
   readonly build: Build
   readonly dataVersion: string
   readonly slotIds: readonly string[]
+  /** Raw matches to distinct desired target groups, in native slot order. */
+  readonly slotTargetHits: readonly number[]
   readonly score: number
   readonly targets: readonly TargetBreakdown[]
   readonly curseCount: number

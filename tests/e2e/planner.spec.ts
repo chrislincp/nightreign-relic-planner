@@ -1,19 +1,36 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import chineseLabels from '../../data/effect-labels-1.03.5.zh-CN.json' with { type: 'json' }
+import englishLabels from '../../data/relic-effect-labels-1.03.5.json' with { type: 'json' }
+import { parseEffectLabelCatalog } from '../../src/domain/effect/catalog-schema'
 import type { SolveInput, SolverResponse } from '../../src/domain/solver'
 import {
   FIXTURE_NAME,
   GUARDIAN_PRESET_NAME,
   PRESET_NAME,
   WYLDER_SECOND_PRESET_NAME,
+  plannerBalancersSave,
   plannerEffectsSave,
   plannerPresetsSave,
   plannerSave,
+  plannerVesselEvidenceSave,
 } from '../fixtures/planner-save'
 
 const fixture = plannerSave()
 const DRAFT_NAME = '合成离线草稿'
 const TEMPLATE_NAME = '不含测试诅咒'
+const portraits = [
+  ['追踪者', 'wylder'],
+  ['守护者', 'guardian'],
+  ['铁之眼', 'ironeye'],
+  ['女爵', 'duchess'],
+  ['无赖', 'raider'],
+  ['复仇者', 'revenant'],
+  ['隐士', 'recluse'],
+  ['执行者', 'executor'],
+  ['学者', 'scholar'],
+  ['送葬者', 'undertaker'],
+]
 
 interface WorkerTestWindow extends Window {
   duplicateSolverWorker?: Worker
@@ -21,6 +38,34 @@ interface WorkerTestWindow extends Window {
 
 async function navigate(page: Page, name: string) {
   await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+}
+
+function heroRadio(page: Page, name: string | RegExp) {
+  return page
+    .getByRole('radiogroup', { name: '出击角色' })
+    .getByRole('radio', { name, exact: true })
+}
+
+function heroChoice(page: Page, name: string | RegExp) {
+  return page.locator('label').filter({ has: page.getByRole('radio', { name, exact: true }) })
+}
+
+async function expectPortrait(card: Locator, name: string, asset: Buffer) {
+  const image = card.locator('img')
+  await expect(image).toHaveAttribute('alt', '')
+  const { source, width, height } = await image.evaluate(async (element: HTMLImageElement) => {
+    await element.decode()
+    return {
+      source: element.currentSrc,
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }
+  })
+  expect(width, name).toBeGreaterThan(0)
+  expect(height, name).toBeGreaterThan(0)
+  expect(source.startsWith('data:image/webp;base64,'), name).toBe(true)
+  const imageBytes = Buffer.from(source.slice(source.indexOf(',') + 1), 'base64')
+  expect(imageBytes.equals(asset), name).toBe(true)
 }
 
 function watchRequests(context: BrowserContext) {
@@ -70,12 +115,12 @@ async function importFixture(page: Page, buffer = fixture) {
 
 async function applyBasicSolution(page: Page) {
   await navigate(page, '智能配装')
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: '手动配装' })).toBeVisible()
 }
 
-async function downloadOriginal(page: Page, buttonName: string) {
+async function downloadOriginal(page: Page, buttonName: string, original = fixture) {
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 10_000 }),
     page.getByRole('button', { name: buttonName, exact: true }).click(),
@@ -83,7 +128,7 @@ async function downloadOriginal(page: Page, buttonName: string) {
   const path = await download.path()
   expect(path).toBeTruthy()
   const bytes = await readFile(path!)
-  expect(bytes).toEqual(fixture)
+  expect(bytes).toEqual(original)
   return bytes
 }
 
@@ -186,52 +231,244 @@ test('saves explicit local drafts and filter templates, then restores them after
   await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
 })
 
-test('shows and searches known effect names while retaining unrecognized effect IDs', async ({
+test('shows and searches tracked Chinese labels on the static build @production', async ({
   page,
+  context,
 }) => {
+  const requests = watchRequests(context)
   await page.goto('/')
   await importFixture(page, plannerEffectsSave())
   await navigate(page, '遗物仓库')
+  await page.mouse.move(0, 0)
+
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 20, 31)')
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(20, 25, 35)')
+  const currentPage = page.getByRole('navigation').locator('[aria-current="page"]')
+  await expect(currentPage).toHaveCSS('background-color', 'rgb(41, 54, 77)')
+  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(113, 137, 178)')
 
   const list = page.getByRole('listbox', { name: '遗物列表' })
   const detail = page.getByRole('complementary', { name: '遗物详情' })
   const ordinary = list.getByRole('option', { name: /普通遗物 #109/ })
-  await expect(ordinary).toContainText('强韧度 +1')
+  const poiseLabel = chineseLabels[7_001_000]
+  const multilineLabel = chineseLabels[7_122_700]
+  const physicalAttackLabel = chineseLabels[6_001_400]
+  const vigorLabel = chineseLabels[7_000_002]
+  const curseLabel = chineseLabels[6_820_000]
+  const poiseEnglish = parseEffectLabelCatalog(
+    englishLabels,
+    englishLabels.gameVersion,
+  ).labels.find(([ids]) => ids.includes(7_001_000))![2]
+
+  await expect(ordinary).toContainText(poiseLabel)
   await ordinary.click()
-  await expect(detail.getByRole('listitem').filter({ hasText: '强韧度 +1' })).toContainText(
+  await expect(detail.locator('.relic-effect').filter({ hasText: poiseLabel })).toContainText(
     '7001000',
   )
+  expect(multilineLabel).toContain('\n')
+  const multiline = detail.getByText(multilineLabel, { exact: true })
+  await expect(multiline).toBeVisible()
+  expect(await multiline.textContent()).toBe(multilineLabel)
+  await expect(multiline).toHaveCSS('white-space', 'pre-wrap')
 
   const search = page.getByLabel('搜索遗物', { exact: true })
-  await search.fill('受伤时积累中毒')
   const results = list.getByRole('option')
-  await expect(results).toHaveCount(1)
-  await expect(results).toContainText('深夜遗物 #30000')
-  await expect(results).toContainText('物理攻击力 +3')
-  await expect(results).toContainText('受伤时积累中毒')
-  await results.click()
-
-  const positive = detail
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '正面词条' }) })
-  const negative = detail
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '负面词条' }) })
-  await expect(positive.getByRole('listitem').filter({ hasText: '物理攻击力 +3' })).toContainText(
-    '6001400',
-  )
-  await expect(negative.getByRole('listitem').filter({ hasText: '受伤时积累中毒' })).toContainText(
-    '6820000',
-  )
-  await expect(positive.getByRole('listitem').filter({ hasText: '90123' })).toBeVisible()
-  await expect(negative.getByRole('listitem').filter({ hasText: '90124' })).toBeVisible()
-
-  await search.fill('物理攻击力 +3')
-  await expect(results).toHaveCount(1)
-  await expect(results).toContainText('深夜遗物 #30000')
-  await search.fill('90125')
+  await search.fill(multilineLabel.split('\n').join(''))
   await expect(results).toHaveCount(1)
   await expect(results).toContainText('普通遗物 #109')
+
+  await search.fill(curseLabel)
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('深夜遗物 #30000')
+  await expect(results).toContainText(physicalAttackLabel)
+  await expect(results).toContainText(curseLabel)
+  await results.click()
+
+  await expect(detail).toHaveCSS('background-color', 'rgb(26, 33, 48)')
+  const swatch = results.locator('.relic-swatch[data-color="red"]')
+  await expect(swatch).toHaveCSS('border-top-color', 'rgb(184, 77, 80)')
+  await expect(swatch).toHaveCSS('background-color', 'rgb(50, 31, 40)')
+  const deepBadge = results.locator('.relic-row-kind[data-kind="deep"]')
+  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
+  await expect(deepBadge).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+
+  for (const view of [results, detail]) {
+    const rows = view.locator('.relic-effect-slot')
+    await expect(rows).toHaveCount(3)
+    const buffs = rows.locator('[data-polarity="positive"]')
+    await expect(buffs).toHaveCount(3)
+    for (const [index, label] of [physicalAttackLabel, '#90123', vigorLabel].entries()) {
+      await expect(buffs.nth(index)).toContainText(label)
+    }
+    const first = rows.nth(0)
+    const buff = first.locator('[data-polarity="positive"]')
+    const curse = first.locator('[data-polarity="negative"]')
+    await expect(curse).toContainText(curseLabel)
+    await expect(rows.nth(1).locator('[data-polarity="negative"]')).toContainText('#90124')
+    await expect(rows.nth(2).locator('[data-polarity="negative"]')).toHaveCount(0)
+    expect((await curse.boundingBox())!.y).toBeGreaterThan((await buff.boundingBox())!.y)
+    const textColor = (line: Locator) =>
+      line.locator('.relic-effect-text').evaluate((node) => getComputedStyle(node).color)
+    expect(await textColor(curse)).not.toBe(await textColor(buff))
+  }
+  const positive = detail.locator('.relic-effect[data-polarity="positive"]')
+  const negative = detail.locator('.relic-effect[data-polarity="negative"]')
+  await expect(positive.first().locator('.relic-effect-text')).toHaveCSS(
+    'color',
+    'rgb(183, 201, 230)',
+  )
+  await expect(negative.first().locator('.relic-effect-text')).toHaveCSS(
+    'color',
+    'rgb(199, 118, 118)',
+  )
+  await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
+    'ID 6001400 · 等级待确认',
+  )
+  await expect(positive.filter({ hasText: vigorLabel })).toContainText(
+    'ID 7000002 · 等级 3 · 适用所有角色',
+  )
+  await expect(negative.filter({ hasText: curseLabel })).toContainText('ID 6820000 · 等级待确认')
+  await expect(positive.getByText('#90123', { exact: true })).toBeVisible()
+  await expect(negative.getByText('#90124', { exact: true })).toBeVisible()
+
+  for (const [query, itemLabel] of [
+    [physicalAttackLabel, '深夜遗物 #30000'],
+    [vigorLabel, '深夜遗物 #30000'],
+    [poiseEnglish, '普通遗物 #109'],
+    ['90125', '普通遗物 #109'],
+  ]) {
+    await search.fill(query)
+    await expect(results).toHaveCount(1)
+    await expect(results).toContainText(itemLabel)
+  }
+  assertStaticOnly(requests, page.url())
+})
+
+test('shows the matching local portrait for all ten heroes across the three pages offline', async ({
+  page,
+  context,
+}) => {
+  const requests = watchRequests(context)
+  const assets = new Map(
+    await Promise.all(
+      portraits.map(async ([name, file]) => {
+        const asset = new URL(`../../src/assets/heroes/${file}.webp`, import.meta.url)
+        return [name, await readFile(asset)] as const
+      }),
+    ),
+  )
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await context.setOffline(true)
+  const offlineStart = requests.length
+  // Only Wylder and Guardian have equipped relics or a preset in this fixture.
+  await importFixture(page, plannerPresetsSave())
+
+  await navigate(page, '预设管理')
+  const tabs = page.getByRole('tablist', { name: '出击角色' })
+  await expect(tabs.getByRole('tab')).toHaveCount(portraits.length)
+  for (const [name, asset] of assets) {
+    await expectPortrait(tabs.getByRole('tab', { name, exact: true }), name, asset)
+  }
+
+  await tabs.getByRole('tab', { name: '学者', exact: true }).click()
+  const scholarPresets = page.getByRole('tabpanel', { name: '学者', exact: true })
+  await expect(scholarPresets).toContainText('此角色在当前存档槽没有预设。')
+  await expect(scholarPresets.getByText('当前装备', { exact: true })).toHaveCount(0)
+
+  for (const section of ['手动配装', '智能配装']) {
+    await navigate(page, section)
+    const choices = page.getByRole('radiogroup', { name: '出击角色' })
+    await expect(choices.getByRole('radio')).toHaveCount(portraits.length)
+    for (const [name, asset] of assets) {
+      const accessibleName = new RegExp(`^${name}(?: 解锁待确认)?$`)
+      await expectPortrait(heroChoice(page, accessibleName), name, asset)
+    }
+    await expect(heroRadio(page, '女爵 解锁待确认')).toBeVisible()
+    await expect(heroRadio(page, '追踪者')).toBeChecked()
+    const scholar = '学者 解锁待确认'
+    await expect(heroRadio(page, scholar)).toBeEnabled()
+    await heroChoice(page, scholar).click()
+    await expect(heroRadio(page, scholar)).toBeChecked()
+    if (section === '手动配装') {
+      const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+      await expect(vessel).toBeDisabled()
+      await expect(vessel).toHaveValue('')
+    } else {
+      await expect(page.getByRole('button', { name: '生成方案', exact: true })).toBeDisabled()
+      await expect(page.getByText('所选角色尚未确认解锁。', { exact: true })).toBeVisible()
+    }
+    await heroChoice(page, '追踪者').click()
+    await expect(heroRadio(page, '追踪者')).toBeChecked()
+  }
+
+  expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  assertStaticOnly(requests, page.url())
+})
+
+test('keeps the portrait choices usable by keyboard and preserves planner state when switching is canceled', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '手动配装')
+  const wylder = heroRadio(page, '追踪者')
+  const guardian = heroRadio(page, '守护者')
+  const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
+  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  await firstSlot.click()
+  await page.getByRole('listbox', { name: '遗物列表' }).getByRole('option').first().click()
+  await page.getByRole('button', { name: '放入选定槽位', exact: true }).click()
+  await expect(firstSlot).not.toContainText('空槽位')
+  await expect(wylder).toBeChecked()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  let canceledPrompt = ''
+  page.once('dialog', async (dialog) => {
+    canceledPrompt = dialog.message()
+    await dialog.dismiss()
+  })
+  await wylder.press('ArrowRight')
+  expect(canceledPrompt).toContain('切换角色或容器将清空当前已填的 1 个槽位')
+  await expect(wylder).toBeChecked()
+  await expect(wylder).toBeFocused()
+  await expect(guardian).not.toBeChecked()
+  await expect(vessel).toHaveValue('1000')
+  await expect(firstSlot).not.toContainText('空槽位')
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await heroChoice(page, '守护者').click()
+  await expect(guardian).toBeChecked()
+  await expect(vessel).toHaveValue('2000')
+  await expect(firstSlot).toContainText('空槽位')
+
+  await navigate(page, '智能配装')
+  await expect(guardian).toBeChecked()
+  await guardian.press('ArrowLeft')
+  await expect(wylder).toBeFocused()
+  await expect(wylder).toBeChecked()
+  await expect(heroChoice(page, '追踪者')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await navigate(page, '预设管理')
+  const tabs = page.getByRole('tablist', { name: '出击角色' })
+  const wylderTab = tabs.getByRole('tab', { name: '追踪者', exact: true })
+  const undertakerTab = tabs.getByRole('tab', { name: '送葬者', exact: true })
+  await expect(wylderTab).toHaveAttribute('aria-selected', 'true')
+  await wylderTab.press('End')
+  await expect(undertakerTab).toHaveAttribute('aria-selected', 'true')
+  await expect(undertakerTab).toBeFocused()
+  await expect(undertakerTab).toBeInViewport()
+  await expect(page.getByRole('tabpanel', { name: '送葬者', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await navigate(page, '手动配装')
+  await expect(guardian).toBeChecked()
+  await navigate(page, '智能配装')
+  await expect(wylder).toBeChecked()
+  await navigate(page, '预设管理')
+  await expect(undertakerTab).toHaveAttribute('aria-selected', 'true')
 })
 
 test('switches the presets, equipped loadouts and local drafts by hero', async ({ page }) => {
@@ -251,7 +488,6 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   const template = page.getByRole('button', { name: `删除模板 ${TEMPLATE_NAME}`, exact: true })
   const loadout = page.getByRole('button', { name: '查看装备', exact: true })
   const loadoutToggle = page.getByText('当前装备', { exact: true })
-  const heroSelect = page.getByRole('combobox', { name: '出击角色', exact: true })
   const nativeButton = (name: string) =>
     page
       .getByRole('article')
@@ -267,10 +503,10 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await loadoutToggle.click()
   await expect(loadout).toHaveCount(1)
   await loadout.click()
-  await expect(heroSelect).toHaveValue('1')
+  await expect(heroRadio(page, '追踪者')).toBeChecked()
   await navigate(page, '预设管理')
   await nativeButton(WYLDER_SECOND_PRESET_NAME).click()
-  await expect(heroSelect).toHaveValue('1')
+  await expect(heroRadio(page, '追踪者')).toBeChecked()
   await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('追踪者测试草稿')
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await navigate(page, '预设管理')
@@ -289,11 +525,11 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await loadoutToggle.click()
   await expect(loadout).toHaveCount(1)
   await loadout.click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
   await navigate(page, '预设管理')
   await expect(guardian).toHaveAttribute('aria-selected', 'true')
   await nativeButton(GUARDIAN_PRESET_NAME).click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
   await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('守护者测试草稿')
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await navigate(page, '预设管理')
@@ -309,7 +545,7 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await expect(guardianDraft).toBeVisible()
   await expect(wylderDraft).toBeHidden()
   await page.getByRole('button', { name: '载入草稿', exact: true }).click()
-  await expect(heroSelect).toHaveValue('2')
+  await expect(heroRadio(page, '守护者')).toBeChecked()
 
   await navigate(page, '预设管理')
   await tabs.getByRole('tab', { name: '铁之眼', exact: true }).click()
@@ -364,7 +600,9 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(options).toHaveCount(1)
   await expect(options).toContainText('1 负')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
 
   await expect(first).toContainText('普通遗物 #100')
@@ -373,7 +611,7 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(page.getByRole('button', { name: '解锁普通槽 1' })).toBeVisible()
 })
 
-test('reviews an existing six-slot deep preset and retains assignments across view modes', async ({
+test('retains the equipped deep relic and its lock when solving ordinary slots', async ({
   page,
 }) => {
   await page.goto('/')
@@ -383,13 +621,236 @@ test('reviews an existing six-slot deep preset and retains assignments across vi
   await page.getByRole('button', { name: '载入配装', exact: true }).click()
   const deepSlot = page.getByRole('button', { name: '深夜槽 3', exact: true })
   await expect(deepSlot).toContainText('深夜遗物 #30009')
-  await expect(page.getByText(/来自已有配装 · 解锁待确认/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
-  await page.getByRole('button', { name: '普通模式', exact: true }).click()
-  await expect(deepSlot).toHaveCount(0)
-  await expect(page.getByText('深夜槽的遗物已保留。')).toBeVisible()
-  await page.getByRole('button', { name: '深夜模式', exact: true }).click()
+  await page.getByRole('button', { name: '锁定深夜槽 3', exact: true }).click()
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
+  await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
+  await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
+  await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清空深夜槽 3', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '全部遗物', exact: true }).click()
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+})
+
+test('combines fuzzy positive and negative filters for a confirmed deep slot', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '手动配装')
+  const deep = page.getByRole('button', { name: '深夜槽 1', exact: true })
+  await deep.click()
+  await expect(deep).toHaveAttribute('aria-pressed', 'true')
+  const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(candidates).toHaveCount(2)
+  const positive = page.getByRole('combobox', { name: '深夜词条', exact: true })
+  await positive.fill('物理 3')
+  await page.getByRole('option', { name: /#6001400/ }).click()
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates).toContainText(chineseLabels[6_001_400])
+
+  const negative = page.getByRole('combobox', { name: '负面词条', exact: true })
+  await negative.fill('中毒 量表')
+  await page.getByRole('option', { name: /#6820000/ }).click()
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates).toContainText(chineseLabels[6_820_000])
+  await page.getByRole('button', { name: '清除深夜词条', exact: true }).click()
+  await expect(candidates).toHaveCount(1)
+  await candidates.click()
+  await page.getByRole('button', { name: '放入选定槽位' }).click()
+  await expect(deep).toContainText('深夜遗物 #30000')
+  await expect(page.getByRole('button', { name: '锁定深夜槽 1', exact: true })).toBeEnabled()
+})
+
+test('chooses a vessel for a required Balancers relic and a searched effect offline', async ({
+  page,
+  context,
+}) => {
+  const original = plannerBalancersSave()
+  const requests = watchRequests(context)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await context.setOffline(true)
+  const offlineStart = requests.length
+  await importFixture(page, original)
+  await navigate(page, '智能配装')
+  await expect(page.getByText('搜索范围 · 2 个已解锁容器', { exact: true })).toBeVisible()
+  const advanced = page.getByText('高级设置', { exact: true })
+  await advanced.click()
+  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveValue('normal')
+  await advanced.click()
+  await page.getByText('选择必带遗物', { exact: true }).click()
+  await page.getByLabel('搜索必带遗物', { exact: true }).fill('安定者的遗物')
+  await page.getByRole('option', { name: /安定者的遗志 #2070/ }).click()
+  await page.getByRole('button', { name: '添加为必带遗物' }).click()
+  await expect(page.getByRole('button', { name: /移除必带遗物.*c0800013/ })).toBeVisible()
+  const start = page.getByRole('button', { name: '生成方案', exact: true })
+  const results = page.locator('article.result')
+  const addTarget = page.getByRole('button', { name: '添加目标词条', exact: true })
+  const firstTarget = page.getByRole('group', { name: '目标 1', exact: true })
+  const effect = firstTarget.getByRole('combobox', { name: '目标词条', exact: true })
+  await expect(effect).toBeVisible()
+  await expect(start).toHaveCSS('background-color', 'rgb(130, 155, 196)')
+  await start.hover()
+  await expect(start).toHaveCSS('background-color', 'rgb(155, 178, 214)')
+  await page.mouse.down()
+  await expect(start).toHaveCSS('background-color', 'rgb(98, 125, 168)')
+  await page.mouse.up()
+  await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+  await expect(results).not.toHaveCount(0)
+  for (const result of await results.all()) {
+    await expect(result).toContainText('必带遗物 #c0800013')
+  }
+
+  await effect.fill('强韧 1')
+  await start.click()
+  await expect(effect).toBeFocused()
+  expect(await effect.evaluate((input: HTMLInputElement) => input.validity.customError)).toBe(true)
+  await expect(page.getByRole('option', { name: /#7001000/ })).toBeVisible()
+  await effect.press('ArrowDown')
+  await effect.press('Enter')
+  await addTarget.click()
+  const secondTarget = page.getByRole('group', { name: '目标 2', exact: true })
+  await expect(secondTarget).toBeVisible()
+  await start.click()
+  await expect(page.getByRole('alert')).toContainText('目标 2')
+  await expect(results).toHaveCount(0)
+  await secondTarget.getByRole('button', { name: '移除目标 2', exact: true }).click()
+  await advanced.click()
+  const scope = page.getByRole('combobox', { name: '候选容器', exact: true })
+  await scope.selectOption('1000')
+  await start.click()
+  await expect(page.getByRole('status')).toHaveText('当前规则和范围内没有符合条件的方案')
+  const rejectedVessel = page.getByText('此容器的候选遗物无法达到目标次数。', { exact: true })
+  const failureDetails = page.getByText('查看未找到方案的原因', { exact: true })
+  await expect(failureDetails).toBeVisible()
+  await expect(rejectedVessel).toBeHidden()
+  await failureDetails.click()
+  await expect(rejectedVessel).toBeVisible()
+  await scope.selectOption('all')
+  await start.click()
+  await expect(results).toHaveCount(2)
+  await expect(results.getByRole('heading')).toHaveText([
+    '1. 追踪者 · 追忆容器',
+    '2. 追踪者 · 追忆容器',
+  ])
+  await expect(failureDetails).toHaveCount(0)
+  await expect(rejectedVessel).toHaveCount(0)
+  await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
+  await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
+  const result = results.first()
+  await result.getByText('命中词条与遗物', { exact: true }).click()
+  const matches = result.getByRole('list', { name: '目标匹配', exact: true })
+  await expect(matches).toContainText('强韧度＋１')
+  await expect(matches).toContainText('生效次数待确认')
+  await result.getByText('评分明细', { exact: true }).click()
+  await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
+  await result.getByRole('button', { name: '应用方案' }).click()
+  await expect(page.getByRole('combobox', { name: '配装容器', exact: true })).toHaveValue('1002')
+
+  const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
+  await expect(slots).toHaveCount(6)
+  const slotColors = [
+    ['red', '红色', '184, 77, 80', '50, 31, 40'],
+    ['yellow', '黄色', '186, 152, 77', '48, 42, 29'],
+    ['any', '通配', '173, 183, 201', '38, 44, 55'],
+    ['red', '红色', '184, 77, 80', '50, 31, 40'],
+    ['blue', '蓝色', '82, 125, 185', '28, 41, 63'],
+    ['green', '绿色', '77, 152, 127', '28, 48, 45'],
+  ]
+  for (const [index, [color, label, border, background]] of slotColors.entries()) {
+    const slot = slots.nth(index)
+    const card = slot.locator('..')
+    await expect(card).toHaveAttribute('data-slot-color', color)
+    await expect(card).toHaveCSS('border-top-color', `rgb(${border})`)
+    await expect(card).toHaveCSS('background-color', `rgb(${background})`)
+    await expect(slot).toHaveAccessibleDescription(new RegExp(`^${label} · `))
+  }
+  const deepHeading = page.getByRole('heading', { name: '深夜槽', exact: true })
+  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
+  await expect(deepHeading).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+  const wild = slots.nth(2)
+  await expect(wild).toContainText('安定者的遗志 #2070')
+  const summary = page.getByRole('region', { name: '词条汇总' })
+  await expect(summary.getByRole('heading', { name: '安定者的遗志', exact: true })).toBeVisible()
+  await expect(wild.locator('..')).toHaveCSS('border-top-style', 'double')
+  await expect(page.getByText('当前容器的深夜槽解锁状态待确认。')).toBeVisible()
+  await slots.nth(3).click()
+  await expect(page.getByText('槽位尚未确认可用。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
+  await page.getByRole('button', { name: '普通槽 2', exact: true }).click()
+  const options = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(options).toHaveCount(2)
+  const manual = page.getByRole('combobox', { name: '普通词条', exact: true })
+  await manual.fill('强韧')
+  await page.getByRole('option', { name: /#7001000/ }).click()
+  await expect(options).toHaveCount(1)
+  await expect(options).toContainText('普通遗物 #118')
+
+  await navigate(page, '备份与导出')
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  const bytes = await downloadOriginal(page, '校验并下载未修改存档', original)
+  await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
+  await navigate(page, '工作台')
+  page.once('dialog', (dialog) => dialog.accept())
+  await importFixture(page, bytes)
+  await navigate(page, '遗物仓库')
+  await expect(page.getByRole('option', { name: /安定者的遗志 #2070/ })).toBeVisible()
+  expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  assertStaticOnly(requests, page.url())
+})
+
+test('admits supported DLC vessel goods and keeps pending vessels out of planning selectors', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page, plannerVesselEvidenceSave())
+  await navigate(page, '预设管理')
+  await page.getByRole('button', { name: '载入配装', exact: true }).click()
+  await expect(page.getByText(/来自已有配装 · 解锁待确认 · 追踪者 · 覆灰容器/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '普通槽 1', exact: true })).toContainText(
+    '普通遗物 #109',
+  )
+  const confirmed = [
+    '追踪者 · 初始容器',
+    '追踪者 · 追忆容器',
+    '追踪者 · 破旧容器',
+    '追踪者 · 遗忘容器',
+    '红色通用容器',
+  ]
+  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  await expect(vessel).toHaveValue('')
+  await expect(vessel.getByRole('option')).toHaveText(['选择已确认容器', ...confirmed])
+  await page.getByText('历史容器（1）', { exact: true }).click()
+  await expect(page.getByText('追踪者 · 覆灰容器（当前配装）', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
+
+  await navigate(page, '智能配装')
+  await expect(page.getByText('搜索范围 · 5 个已解锁容器', { exact: true })).toBeVisible()
+  await page.getByText('高级设置', { exact: true }).click()
+  const candidates = page.getByRole('combobox', { name: '候选容器', exact: true })
+  await expect(candidates.getByRole('option')).toHaveText(['全部已确认解锁的容器', ...confirmed])
+  await candidates.selectOption('1005')
+  await expect(candidates).toHaveValue('1005')
+
+  await navigate(page, '手动配装')
+  page.once('dialog', (dialog) => dialog.accept())
+  await vessel.selectOption('1006')
+  await expect(vessel).toHaveValue('1006')
+  await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
+  await heroChoice(page, '守护者').click()
+  await expect(vessel.getByRole('option')).toHaveText(['守护者 · 初始容器', '红色通用容器'])
+  await page.getByText('已持有，解锁待确认（1）', { exact: true }).click()
+  await expect(page.getByText('守护者 · 破旧容器', { exact: true })).toBeVisible()
+  await navigate(page, '智能配装')
+  await page.getByText('高级设置', { exact: true }).click()
+  await expect(candidates.getByRole('option')).toHaveText([
+    '全部已确认解锁的容器',
+    '守护者 · 初始容器',
+    '红色通用容器',
+  ])
 })
 
 test('reports exhausted search without silently dropping the curse restriction', async ({
@@ -399,14 +860,15 @@ test('reports exhausted search without silently dropping the curse restriction',
   await importFixture(page)
   await navigate(page, '智能配装')
   await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)
 
   await ban.uncheck()
-  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
 })
@@ -454,7 +916,8 @@ test('distinguishes a compiled Worker cancellation from deadline expiry', async 
       color: 'red',
       kind: 'normal',
       quality: 'grand',
-      positiveEffects: [101],
+      // Distinct effect sequences keep the cancellation workload substantial after compaction.
+      positiveEffects: [101, 10_000 + index],
       negativeEffects: [],
       rawReference: { slotId: 'test', handle: index, stateIndex: index, entryIndex: index },
     })),

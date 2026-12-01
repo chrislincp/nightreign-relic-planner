@@ -43,6 +43,28 @@ describe('evaluateEffects', () => {
     ])
   })
 
+  it('counts selected alternatives together through shared and independent stacking rules', () => {
+    const defs = map(
+      definition({ tier: 3, stackRule: 'strongest' }),
+      definition({ effectId: 12, tier: 4, stackRule: 'strongest', conditions: ['low-hp'] }),
+      definition({ effectId: 13, stackGroup: undefined }),
+    )
+    const results = evaluateEffects(
+      [effect(11), effect(12), effect(13), { effectId: 13, polarity: 'negative' }, effect(99)],
+      defs,
+    )
+    expect(results.count({ polarity: 'positive', effectIds: [11, 12] })).toEqual({
+      raw: 2,
+      effective: 1,
+      possibleEffective: 1,
+    })
+    expect(results.count({ polarity: 'positive', effectIds: [11, 12, 13, 13, 99] })).toEqual({
+      raw: 4,
+      effective: 2,
+      possibleEffective: 3,
+    })
+  })
+
   it('includes matching tier across slots and retains hero/context limits', () => {
     const selected = [effect(11), effect(11), effect(12), effect(13)]
     const defs = map(

@@ -29,11 +29,15 @@ export const heroes = [
   '学者',
   '送葬者',
 ]
+export const heroIds: readonly number[] = heroes.map((_, index) => index + 1)
 export const heroLabel = (id: number) => heroes[id - 1] ?? `角色 #${id}`
 export const vesselLabel = (id: number) =>
   gameRules.vessels.get(id)?.localizations?.['zh-CN'] ?? `容器 #${id}`
 export const effectLabel = (selector: EffectSelector) => {
   if ('effectId' in selector) return getEffectLabel(selector.effectId)
+  if ('effectIds' in selector) {
+    return [...new Set(selector.effectIds)].map((id) => getEffectLabel(id)).join(' 或 ')
+  }
   const family = gameRules.verifiedStackGroups.find(
     (group) => group.polarity === selector.polarity && group.stackGroup === selector.stackGroup,
   )

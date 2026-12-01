@@ -59,7 +59,7 @@ export function suggestedRelaxations({
       changes.push({
         kind: 'target',
         index,
-        patch: { basis: 'raw' },
+        patch: { basis: 'raw', explicitBasis: true },
         label: `目标 ${index + 1} · 改按原始出现次数`,
       })
     }

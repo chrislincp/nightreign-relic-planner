@@ -62,6 +62,7 @@ function candidateIsPossible(candidate: Candidate): boolean {
 function matches(candidate: Candidate, selector: EffectSelector): boolean {
   if (candidate.polarity !== selector.polarity) return false
   if ('effectId' in selector) return candidate.effectId === selector.effectId
+  if ('effectIds' in selector) return selector.effectIds.includes(candidate.effectId)
   const definition = candidate.definition
   if (definition?.stackGroup !== selector.stackGroup) return false
   if (selector.tiers === undefined) return true

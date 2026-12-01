@@ -8,7 +8,7 @@
 |---|---|---|
 |容器及库存|pnpm test，查看 src/domain/save 和 tests/fixtures|逐条校验、普通与深夜、实例身份、非连续存档槽、收藏、词条顺序、同物品不同实例、损坏副本、原生配装引用|
 |槽位和规则|pnpm test，查看 src/domain/vessel 和 src/domain/effect|不同类型、颜色、通配、跨存档槽、重复实例、解锁未知、正负词条与证据区间|
-|精确求解|pnpm test，查看 tests/solver-oracle.test.ts 和 src/domain/solver|独立枚举完整方案并排序，核对槽序、Top-K、规则上下界、评分、正负约束、锁位、指定实例、多个容器。预算和取消用可控时钟或信号验证。|
+|精确求解|pnpm test，查看 tests/solver-oracle.test.ts 和 src/domain/solver|独立枚举完整方案并排序，核对槽序、Top-K、规则上下界、评分、正负约束、锁位、指定实例、多个容器。分别验证单件三组优先于两件各两组、任选词条只计一次、次数上限和大量目标组。预算和取消用可控时钟或信号验证。|
 |桌面浏览器|pnpm build 后 pnpm test:e2e|合成导入、仓库联合筛选、手动和智能配装、只读原生预设、草稿与模板重载、损坏保留会话、备份逐字节比较、重导入|
 |请求与离线|tests/e2e/planner.spec.ts|记录全程请求和 Worker URL，在线只出现同源静态 GET。核心资源加载后断网，首次导入、求解、备份、校验和重导入期间无 HTTP 请求。|
 |窄屏与键盘|同一 E2E 文件|390 CSS 像素宽时无整页横向滚动。通过焦点和方向键区分同物品的不同实例。|

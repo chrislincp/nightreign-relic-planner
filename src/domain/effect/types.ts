@@ -50,6 +50,8 @@ export type EffectSelector = {
   readonly polarity: EffectPolarity
 } & (
   | { readonly effectId: number }
+  /** Accept any listed ID and apply stacking rules to the combined occurrences. */
+  | { readonly effectIds: readonly number[] }
   | { readonly stackGroup: string; readonly tiers?: readonly number[] }
 )
 

@@ -1,3 +1,4 @@
+import { vessels } from '../../../data/nightreign-1.03.5.json'
 import { classifyRelic } from '../relic/classify'
 import { requireSave, SaveError } from './errors'
 
@@ -16,6 +17,7 @@ export interface ParsedRelic extends ReturnType<typeof classifyRelic> {
 const STATE_COUNT = 5120
 const ENTRY_COUNT = 3065
 const NO_EFFECT = 0xffffffff
+const vesselByGoodsId = new Map(vessels.map(({ goodsId, vesselId }) => [goodsId, vesselId]))
 
 export function instanceKey(slotId: string, handle: number) {
   return slotId + '/' + handle.toString(16).padStart(8, '0')
@@ -64,6 +66,7 @@ export function readInventory(bytes: Uint8Array, slotId: string) {
   requireSave(tableEnd <= bytes.length, 'inventory', '持有物品表截断。')
   const name = readText(bytes, nameOffset, 32)
   const relics: ParsedRelic[] = []
+  const ownedVessels = new Set<number>()
   const seen = new Set<number>()
   let count = 0
   for (let index = 0; index < ENTRY_COUNT; index++) {
@@ -71,6 +74,10 @@ export function readInventory(bytes: Uint8Array, slotId: string) {
     const handle = u32(p)
     if (handle === 0) continue
     count++
+    if (handle >>> 28 === 0xb && u32(p + 4) > 0) {
+      const vesselId = vesselByGoodsId.get(handle & 0xffffff)
+      if (vesselId !== undefined) ownedVessels.add(vesselId)
+    }
     if (handle >>> 28 !== 12) continue
     const state = states.get(handle)
     requireSave(
@@ -103,5 +110,5 @@ export function readInventory(bytes: Uint8Array, slotId: string) {
     })
   }
   requireSave(count === u32(countOffset), 'inventory', '持有物品数与表头不一致。')
-  return { name, relics, tableEnd }
+  return { name, relics, tableEnd, ownedVesselIds: [...ownedVessels].sort((a, b) => a - b) }
 }
