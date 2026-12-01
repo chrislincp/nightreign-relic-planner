@@ -112,7 +112,13 @@ describe('independent synthetic preset audit', () => {
     } = await parseSave(original)
     const [expected] = slot.presets!
     const noop = await exportPresetTransaction(original, { sourceHash, patches: [] })
-    expect(noop).toEqual({ kind: 'unchanged', sourceHash, changes: 0, bytes: snapshot })
+    expect(noop).toEqual({
+      kind: 'unchanged',
+      sourceHash,
+      verifiedHash: createHash('sha256').update(snapshot).digest('hex'),
+      changes: 0,
+      bytes: snapshot,
+    })
     expect(noop.bytes.buffer).not.toBe(original.buffer)
     await expect(
       exportPresetTransaction(original, {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
-import type { PresetPatch } from '@/domain/build/types'
+import type { EditorPatch } from '@/features/presets/session-edits'
 import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
 import { downloadFile } from '@/features/presets/download-file'
 
@@ -11,7 +11,7 @@ export function ExportSave({
 }: {
   session: SaveSession
   active: boolean
-  patches: PresetPatch[]
+  patches: EditorPatch[]
 }) {
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
@@ -19,7 +19,7 @@ export function ExportSave({
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
-  async function validate(changes: PresetPatch[]) {
+  async function validate(changes: EditorPatch[]) {
     if (task.current) return
     const controller = new AbortController()
     task.current = controller
@@ -97,8 +97,8 @@ export function ExportSave({
                   {patch.action === 'add'
                     ? `${patch.build.slotId} · 新增 ${patch.name}`
                     : patch.action === 'rename'
-                      ? `${patch.slotId} · 记录 ${patch.recordIndex + 1} · ${patch.expected.name} → ${patch.name}`
-                      : `${patch.slotId} · 记录 ${patch.recordIndex + 1} · 删除 ${patch.expected.name}`}
+                      ? `${patch.slotId} · 记录 #${patch.recordIndex} · ${patch.expected.name} → ${patch.name}`
+                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`}
                 </li>
               ))}
             </ul>

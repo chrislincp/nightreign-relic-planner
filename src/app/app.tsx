@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Build, PresetPatch } from '@/domain/build/types'
+import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
-import { editPresetList, presetChanges } from '@/features/presets/session-edits'
+import { editPresetList, presetChanges, type EditorPatch } from '@/features/presets/session-edits'
 import { initialPlanner, type Planner } from '@/features/manual-builder/planner'
 import { downloadFile } from '@/features/presets/download-file'
 import { AutoBuilder } from '@/pages/auto-builder'
@@ -124,7 +124,7 @@ export function App() {
       return false
     }
   }
-  function editPreset(patch: PresetPatch) {
+  function editPreset(patch: EditorPatch) {
     if (!editedSlot || !session) return
     try {
       const rows = editPresetList(session.document, editedSlot, patch)

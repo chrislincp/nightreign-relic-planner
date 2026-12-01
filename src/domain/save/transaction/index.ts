@@ -34,6 +34,7 @@ const verifiedProfiles: readonly VerifiedProfile[] = []
 export interface TransactionOutput {
   kind: 'unchanged' | 'modified'
   sourceHash: string
+  verifiedHash: string
   changes: number
   bytes: Uint8Array<ArrayBuffer>
 }
@@ -60,7 +61,13 @@ export async function exportPresetTransaction(
   const plan = planPatches(before, request)
   if (request.patches.length === 0) {
     check((await firstDifference(raw, input)) === -1, 'stale', '原始存档在校验期间改变。')
-    return { kind: 'unchanged', sourceHash: before.sourceHash, changes: 0, bytes: raw }
+    return {
+      kind: 'unchanged',
+      sourceHash: before.sourceHash,
+      verifiedHash: before.sourceHash,
+      changes: 0,
+      bytes: raw,
+    }
   }
   const profiles = verifiedProfiles.filter(
     (p) => p.supportedVersion === before.supportedVersion && p.matches(raw, before),
@@ -87,6 +94,7 @@ export async function exportPresetTransaction(
   return {
     kind: changed ? 'modified' : 'unchanged',
     sourceHash: before.sourceHash,
+    verifiedHash: after.sourceHash,
     changes: changed ? request.patches.length : 0,
     bytes: candidate,
   }

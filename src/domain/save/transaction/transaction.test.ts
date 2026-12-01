@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeSyntheticContainer } from '../format.fixture'
 import { parseSave, type SaveDocument, type NativePreset } from '..'
@@ -48,6 +49,8 @@ describe('preset transaction', () => {
     const output = await exportPresetTransaction(bytes, { sourceHash: doc.sourceHash, patches: [] })
     expect(output.kind).toBe('unchanged')
     expect(output.changes).toBe(0)
+    expect(output.verifiedHash).toBe(doc.sourceHash)
+    expect(output.verifiedHash).toBe(createHash('sha256').update(output.bytes).digest('hex'))
     expect(Buffer.from(output.bytes).equals(bytes)).toBe(true)
     expect(await parseSave(output.bytes)).toEqual(doc)
     output.bytes.fill(0)

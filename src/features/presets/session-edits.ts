@@ -2,12 +2,15 @@ import type { NativePreset, SaveDocument, SaveSlot } from '@/domain/save'
 import type { PresetPatch } from '@/domain/build/types'
 import { planPatches, samePreset } from '@/domain/save/transaction/plan'
 
+export type EditorPatch = Exclude<PresetPatch, { action: 'overwrite' }>
+
 // Negative keys identify additions in the editor without claiming a physical save record.
 export function editPresetList(
   document: SaveDocument,
   slot: SaveSlot,
-  patch: PresetPatch,
+  patch: EditorPatch,
 ): NativePreset[] {
+  if (!['add', 'rename', 'delete'].includes(patch.action)) throw new Error('此编辑器不支持该操作。')
   const request = { sourceHash: document.sourceHash, patches: [patch] }
   const plan = planPatches({ ...document, slots: [slot] }, request).get(slot.slotId)
   if (!plan || !slot.presets) throw new Error('当前存档槽的预设不可编辑。')
@@ -36,7 +39,7 @@ export function editPresetList(
 }
 
 export function presetChanges(document: SaveDocument, edits: ReadonlyMap<string, NativePreset[]>) {
-  const patches: PresetPatch[] = []
+  const patches: EditorPatch[] = []
   const sourceSaveFingerprint = document.sourceHash
   for (const { slotId, presets } of document.slots) {
     const edited = edits.get(slotId)

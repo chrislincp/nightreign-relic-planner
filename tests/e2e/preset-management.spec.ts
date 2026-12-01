@@ -9,6 +9,7 @@ import {
 } from '../fixtures/planner-save'
 
 const original = plannerPresetsSave()
+const importedRecordIndex = 0
 
 async function importSave(page: Page, bytes = original) {
   await page.getByLabel('选择存档', { exact: true }).setInputFiles({
@@ -51,10 +52,11 @@ async function expectTotal(page: Page, total: number) {
   await expect(page.getByText(`此存档槽全部角色 ${total}/100`, { exact: true })).toBeVisible()
 }
 
-async function deleteRecord(page: Page, target: Locator, action: '确认删除' | '取消') {
+async function deleteImportedRecord(page: Page, target: Locator, action: '确认删除' | '取消') {
   await target.getByRole('button', { name: '删除', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: /^删除「.*（记录 #-?\d+）」？$/ })
-  await expect(dialog.getByRole('heading')).toContainText(PRESET_NAME)
+  const title = `删除「${PRESET_NAME}（记录 #${importedRecordIndex}）」？`
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: action, exact: true }).click()
   await expect(dialog).toBeHidden()
 }
@@ -122,6 +124,7 @@ test('keeps native preset edits across pages and exports the original save bytes
   const imported = record(page, PRESET_NAME, 6)
   await expect(edited).toBeVisible()
   await expect(imported).toBeVisible()
+  await expect(imported).toContainText(`记录 #${importedRecordIndex}`)
   await expect(record(page, WYLDER_SECOND_PRESET_NAME, 1)).toBeVisible()
   await expectTotal(page, 4)
 
@@ -130,12 +133,17 @@ test('keeps native preset edits across pages and exports the original save bytes
   await expect(record(page, GUARDIAN_PRESET_NAME, 1)).toBeVisible()
   await expectTotal(page, 4)
   await selectHero(page, '追踪者')
-  await deleteRecord(page, imported, '确认删除')
+  await deleteImportedRecord(page, imported, '确认删除')
   await expect(imported).toHaveCount(0)
   await expect(edited).toBeVisible()
   await expectTotal(page, 3)
 
   await navigate(page, '备份与导出')
+  await expect(
+    page.getByText(`USERDATA_02 · 记录 #${importedRecordIndex} · 删除 ${PRESET_NAME}`, {
+      exact: true,
+    }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -205,7 +213,7 @@ test('keeps the selected native preset when deletion is canceled', async ({ page
   await navigate(page, '预设管理')
   await selectHero(page, '追踪者')
   const imported = record(page, PRESET_NAME, 6)
-  await deleteRecord(page, imported, '取消')
+  await deleteImportedRecord(page, imported, '取消')
 
   await navigate(page, '遗物仓库')
   await navigate(page, '预设管理')

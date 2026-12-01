@@ -10,6 +10,28 @@ const FORMAT_KEY = new Uint8Array([
   24, 246, 50, 102, 5, 189, 23, 138, 85, 36, 82, 58, 192, 160, 198, 9,
 ])
 
+/** Frame the normalized plaintext returned by openContainer as one encrypted entry.
+ * Target selection and field authorization belong to the transaction profile. */
+export async function encodeContainerEntry(content: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  // 16-byte IV, 16-byte digest, 12 bytes of WebCrypto padding.
+  const entrySize = content.length + 44
+  requireSave(
+    entrySize >= 64 && entrySize <= MAX_SAVE_BYTES && entrySize % 16 === 0,
+    'size',
+    '规范化条目的长度与容器布局不符。',
+  )
+  requireSave(globalThis.crypto?.subtle, 'runtime', '本地加密需要 HTTPS 或 localhost 安全上下文。')
+  const payload = new Uint8Array(content.length + 16)
+  payload.set(content)
+  payload.set(md5(payload.subarray(4, content.length)), content.length)
+  const entry = new Uint8Array(entrySize)
+  const iv = crypto.getRandomValues(entry.subarray(0, 16))
+  const key = await crypto.subtle.importKey('raw', FORMAT_KEY, 'AES-CBC', false, ['encrypt'])
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, payload)
+  entry.set(new Uint8Array(encrypted), 16)
+  return entry
+}
+
 export async function openContainer(raw: Uint8Array<ArrayBuffer>) {
   requireSave(raw.length >= ENTRY_TABLE_END, 'container', '容器头或条目表不完整。')
   const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)

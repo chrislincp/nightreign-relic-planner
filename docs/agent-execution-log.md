@@ -1,5 +1,19 @@
 # 正式任务运行记录
 
+## Windows 预设编辑、导出与发布候选
+
+基线 `7e5c2a9`。以下均为具名 spawn_agent 委派，最多同时四项。请求档位与客户端 turn_context 一致，服务端模型元数据未独立验证。未向子线程发送真实文件或解密内容。
+
+|任务 / 角色|Agent ID 前缀|请求及客户端档位|交付|
+|---|---|---|---|
+|PRE-UI / frontend|01a231b0-78a3|6.2 Sol high|本次会话编辑、同名按记录定位、键盘流程和满额验证，已回收。|
+|PRE-QA / qa|01a231b0-778f|6.2 Sol high|离线页面增删改、拒绝非法名、原样导出，已回收。|
+|PRE-DEPLOY / devops|01a231b0-79c3|6.2 Sol high|环境、保护及工作流只读核对，已回收。设置内容需仓库所有者确认。|
+|PRE-RULE / save_engine|01a231b0-76c5|6.2 Astra xhigh|输入与容量边界、字段差分、单条目加密及独立合成往返。真实写入待证。|
+|PRE-REVIEW / security_reviewer|01a231b5-2bf4|6.2 Astra xhigh|审查事务边界、记录编号、下载回执和生产环境；由代码所有者修复后复审。|
+|PRE-EVIDENCE / explorer|01a231ba-502d|6 Luna high|固定来源交叉核对计数、空行和游标，发现删除语义分歧，已回收。|
+|PRE-RECEIPT / qa|01a231bc-7b79|6.2 Sol high|独立合成测试校验下载字节、请求预算和删除摘要。|
+
 主线程以具名 spawn_agent 调度，最多四个子任务同时执行。首次正式调用已将项目角色 TOML 与子线程 session_meta.agent_role、agent_path 和 turn_context.model、effort 交叉核对，父线程记录为 gpt-6.2-astra / high。下表模型和档位均为请求及匹配的客户端记录，Provider 实际执行模型及推理强度没有独立回执。返回路径用于关联交接，私有对话记录保留在本机。已结束任务由运行时自动释放槽位，通过 list_agents 核对；本会话未提供独立 close_agent 工具。
 
 |任务|角色|模型 / 档位|工具与返回路径|交付或异常|

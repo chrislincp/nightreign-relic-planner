@@ -43,12 +43,19 @@ export function validateNativeRules(
       keys.add(key)
     }
     const original = new Map(slot.presets?.map((p) => [p.recordIndex, p]))
-    const modified = [...projected.existing]
-      .filter(([index, p]) => !original.has(index) || !samePreset(original.get(index)!, p))
-      .map(([, p]) => p)
-    const inventory = new Map(slot.relics.map((r) => [r.stableInstanceId, r]))
-    for (const record of [...modified, ...projected.additions]) {
+    const changedLoadouts: RecordValue[] = []
+    for (const [index, record] of projected.existing) {
+      const before = original.get(index)
+      check(before, 'verification', '覆盖目标缺少原始记录。')
+      if (before.name !== record.name)
+        check(rules.acceptsName(record.name), 'profile', '预设名称不符合当前游戏版本的输入规则。')
+      // A name-only edit preserves even legacy assignments and their raw bytes.
+      if (!samePreset({ ...before, name: record.name }, record)) changedLoadouts.push(record)
+    }
+    for (const record of projected.additions)
       check(rules.acceptsName(record.name), 'profile', '预设名称不符合当前游戏版本的输入规则。')
+    const inventory = new Map(slot.relics.map((r) => [r.stableInstanceId, r]))
+    for (const record of [...changedLoadouts, ...projected.additions]) {
       const vessel = rules.vessel(slot, record)
       check(
         slot.unlockedHeroes?.includes(record.heroId) &&
