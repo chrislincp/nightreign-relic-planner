@@ -2,17 +2,17 @@
 
 ## 当前协作恢复点 · 2026-12-01
 
-本次交接覆盖从 `30601ee` 到功能提交 `05aa8da` 的八个提交。下一台设备可从 `develop` 接续。先确认该分支已包含功能提交；PR 尚在检查时，可直接检出对应的修复分支。已有本地修改时先保留当前工作区。
+当前功能提交为 `1bd2a71`，在已合入 develop 的 `1ed1751` 上增加匹配策略。已有本地修改时先保留当前工作区，再按以下命令取得包含该功能的分支。
 
 ~~~powershell
 git fetch origin
-git merge-base --is-ancestor 05aa8da origin/develop
+git merge-base --is-ancestor 1bd2a71 origin/develop
 if ($LASTEXITCODE -eq 0) {
   git switch develop
   if ($LASTEXITCODE -eq 0) { git pull --ff-only origin develop }
 } else {
-  git switch fix/deep-search-timeouts
-  if ($LASTEXITCODE -eq 0) { git pull --ff-only origin fix/deep-search-timeouts }
+  git switch feature/solver-match-strategies
+  if ($LASTEXITCODE -eq 0) { git pull --ff-only origin feature/solver-match-strategies }
 }
 git status -sb
 git log -1 --oneline
@@ -23,8 +23,11 @@ git log -1 --oneline
 |544 个词条 ID 的简中配置，正负词条配对展示，十位角色的图像选择器|导入备份后在仓库、预设管理、手动与智能配装之间切换，核对学者可选及词条颜色。|
 |手动配装按遗物汇总六槽；智能配装支持同组择一、多组同时满足及必带遗物|指定一个普通遗物，添加两组目标，检查普通与深夜槽、锁位和单件遗物命中的目标组数。|
 |已解锁时默认深夜，成功结果省略容器失败提示，60 秒时限下区分部分结果与无解|修改目标后重新求解。合成复现命令为 `node tests/performance/solver-timeouts.mjs`。用户遇到超时的具体目标与库存组合仍待在本地备份上复测。|
+|智能配装的「覆盖优先」与「数量优先」|在高级设置切换策略，重新生成后对照每套的覆盖组数、原始出现次数和单件最高命中组数。|
 
-`05aa8da` 在 macOS 上通过格式、Lint、类型检查、构建和 137 项单元测试，另有 1 项 Windows 专用测试跳过；Chromium、WebKit 各通过 21 项端到端测试。在 Windows 上按下方「先在 Windows 建立合成测试基线」复验，记录 Git SHA、浏览器版本和实际结果。
+`1bd2a71` 在 macOS 上通过格式、Lint、类型检查、静态构建和 143 项单元测试，1 项 Windows 专用测试跳过。Chromium 与 WebKit 分别通过 22 项端到端测试。
+
+**Windows 复验匹配策略。** 运行下方的合成测试基线。五组深夜目标的回归中，第五组最少 0 次、优先权重为 1。覆盖优先应选覆盖 5/5 组、出现 7 次的组合，数量优先应选覆盖 4/5 组、出现 8 次的组合。把第五组最少次数改成 1，两种策略都应满足全部五组。将第一组的原始次数上限设为 2 后，逐项检查对该上限的遵守情况。另可在获得授权的 Windows 备份上记录两种策略的排名及用时。基准命令见[求解器基准](docs/SOLVER_BENCHMARK.md)。
 
 ### 尚待取得的真实存档证据
 

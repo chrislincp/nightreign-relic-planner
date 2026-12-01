@@ -104,7 +104,8 @@ export function SolutionCard({
   disabled,
   onApply,
 }: SolutionCardProps) {
-  const { build, slotTargetHits } = solution
+  const { build, slotTargetHits, coveredTargetCount, desiredTargetCount, targetOccurrenceCount } =
+    solution
   const maximumHits = Math.max(0, ...slotTargetHits)
   const [showDetails, setShowDetails] = useState(false)
   const positions = vessel ? vesselSlots(vessel, build.mode) : []
@@ -133,7 +134,15 @@ export function SolutionCard({
         <h3>
           {rank}. {vesselLabel(build.vesselId)}
         </h3>
-        {maximumHits > 0 && <span className="tag">单件最高命中 {maximumHits} 组</span>}
+        {desiredTargetCount > 0 && (
+          <div className="solution-matches">
+            <span className="tag">
+              覆盖 {coveredTargetCount} / {desiredTargetCount} 组
+            </span>
+            <span className="tag">目标词条出现 {targetOccurrenceCount} 次</span>
+            {maximumHits > 0 && <span className="tag">单件最高命中 {maximumHits} 组</span>}
+          </div>
+        )}
       </div>
       <ol className="solution-relics" role="list" aria-label="配装遗物">
         {rows.map(({ id, relic, slotLabel, hits, slotId }) => (

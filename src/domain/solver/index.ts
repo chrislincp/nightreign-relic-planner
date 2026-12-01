@@ -15,6 +15,7 @@ import type {
 import { InvalidSolveInput, requireInput, validateInput } from './validate'
 
 export type {
+  MatchStrategy,
   SolveInput,
   SolveProgress,
   SolveResult,
@@ -35,6 +36,9 @@ interface Candidate {
   readonly raw: readonly number[]
   readonly requiredCoverage: number
   readonly targetHits: number
+  readonly optionalHits: number
+  readonly optionalMask: number
+  readonly targetOccurrences: number
   readonly utility: number
   readonly excluded: boolean
 }
@@ -46,8 +50,16 @@ interface CandidatesBySlot {
   readonly minId: string
   readonly maxRaw: readonly number[]
   readonly maxHits: number
-  readonly maxHitUtility: number
+  readonly maxOptionalHits: number
   readonly maxUtility: number
+}
+
+interface OptionalRankBound {
+  readonly mask: number
+  readonly occurrences: number
+  readonly hits: readonly number[]
+  readonly utility: number
+  readonly ids: readonly string[]
 }
 
 const COLORS = ['red', 'green', 'blue', 'yellow', 'unknown']
@@ -122,6 +134,64 @@ function coverageBounds(
   return suffix
 }
 
+function compareOptionalRank(
+  left: OptionalRankBound,
+  right: OptionalRankBound,
+  quantityFirst: boolean,
+) {
+  if (quantityFirst && left.occurrences !== right.occurrences)
+    return right.occurrences - left.occurrences
+  for (let index = 0; index < left.hits.length; index++) {
+    if (left.hits[index] !== right.hits[index]) return right.hits[index] - left.hits[index]
+  }
+  if (left.utility !== right.utility) return right.utility - left.utility
+  for (let index = 0; index < left.ids.length; index++) {
+    const difference = compareId(left.ids[index], right.ids[index])
+    if (difference) return difference
+  }
+  return 0
+}
+
+/** Keep the best optimistic rank for each possible union of optional goals in each suffix. */
+function* optionalRankBounds(
+  slots: readonly CandidatesBySlot[],
+  order: readonly number[],
+  quantityFirst: boolean,
+): Generator<void, readonly OptionalRankBound[][]> {
+  const suffix: OptionalRankBound[][] = []
+  suffix[order.length] = [
+    { mask: 0, occurrences: 0, hits: [], utility: 0, ids: order.map(() => '') },
+  ]
+  for (let depth = order.length - 1; depth >= 0; depth--) {
+    const index = order[depth]
+    const firstByMask = new Map<number, Candidate>()
+    for (const item of slots[index].candidates) {
+      if (!firstByMask.has(item.optionalMask)) firstByMask.set(item.optionalMask, item)
+    }
+    const bestByMask = new Map<number, OptionalRankBound>()
+    for (const candidate of firstByMask.values()) {
+      yield
+      for (const rest of suffix[depth + 1]) {
+        const mask = candidate.optionalMask | rest.mask
+        const ids = [...rest.ids]
+        ids[index] = candidate.relic.stableInstanceId
+        const bound = {
+          mask,
+          occurrences: candidate.targetOccurrences + rest.occurrences,
+          hits: rankHits([...rest.hits, candidate.targetHits]),
+          utility: candidate.utility + rest.utility,
+          ids,
+        }
+        const best = bestByMask.get(mask)
+        if (!best || compareOptionalRank(bound, best, quantityFirst) < 0)
+          bestByMask.set(mask, bound)
+      }
+    }
+    suffix[depth] = [...bestByMask.values()]
+  }
+  return suffix
+}
+
 export async function solve(
   input: SolveInput,
   { now = () => performance.now(), isCancelled, onProgress, yieldToMessages }: SearchControl = {},
@@ -186,6 +256,7 @@ export async function solve(
       }
 
       const { targets, locks, slotId, requiredInstanceIds, vessels, mode } = input
+      const quantityFirst = input.matchStrategy === 'quantity'
       const required = new Set(requiredInstanceIds)
       requireInput(required.size === requiredInstanceIds.length, '必带遗物重复。')
       const lockedVesselId = locks[0]?.vesselId
@@ -266,6 +337,21 @@ export async function solve(
       const desiredTargetIndices = desiredTargets.flatMap((desired, index) =>
         desired ? [index] : [],
       )
+      const optionalTargetIndices = desiredTargetIndices.filter(
+        (index) => !(targets[index].min ?? 0),
+      )
+      const trackedOptional = optionalTargetIndices.slice(0, 8)
+      const untrackedOptional = optionalTargetIndices.slice(trackedOptional.length)
+      const maskSizes = Array.from({ length: 2 ** trackedOptional.length }, (_, mask) => {
+        let size = 0
+        for (; mask; mask &= mask - 1) size++
+        return size
+      })
+      const requiredTargetCount = desiredTargetIndices.length - optionalTargetIndices.length
+      requireInput(
+        Number.isSafeInteger(desiredTargetIndices.length * maxOccurrences * slotCount),
+        '目标词条次数超出精确计数范围。',
+      )
       const desiredLimits = new Map(
         rawLimits
           .filter(({ index }) => desiredTargets[index])
@@ -281,10 +367,13 @@ export async function solve(
         const excluded =
           (input.banCurses && relic.negativeEffects.length > 0) ||
           targets.some(({ excludeRaw }, i) => excludeRaw && raw[i] > 0)
-        const targetHits = desiredTargets.reduce(
-          (hits, desired, i) => hits + Number(desired && raw[i] > 0),
+        const targetHits = desiredTargetIndices.reduce((hits, i) => hits + Number(raw[i] > 0), 0)
+        const optionalHits = optionalTargetIndices.reduce((hits, i) => hits + Number(raw[i] > 0), 0)
+        const optionalMask = trackedOptional.reduce(
+          (mask, targetIndex, bit) => mask | (raw[targetIndex] > 0 ? 1 << bit : 0),
           0,
         )
+        const targetOccurrences = desiredTargetIndices.reduce((sum, i) => sum + raw[i], 0)
         const utility = targets.reduce(
           (sum, target, i) =>
             sum +
@@ -294,7 +383,17 @@ export async function solve(
           -input.curseWeight * relic.negativeEffects.length,
         )
         if (!excluded) allowedIds.add(relic.stableInstanceId)
-        prepared.push({ relic, raw, requiredCoverage, targetHits, utility, excluded })
+        prepared.push({
+          relic,
+          raw,
+          requiredCoverage,
+          targetHits,
+          optionalHits,
+          optionalMask,
+          targetOccurrences,
+          utility,
+          excluded,
+        })
       }
 
       for (const id of required) {
@@ -307,6 +406,7 @@ export async function solve(
       }
 
       const candidateOrder = (left: Candidate, right: Candidate) =>
+        (quantityFirst ? right.targetOccurrences - left.targetOccurrences : 0) ||
         right.targetHits - left.targetHits ||
         right.utility - left.utility ||
         compareId(left.relic.stableInstanceId, right.relic.stableInstanceId)
@@ -382,6 +482,8 @@ export async function solve(
           const maxRaw = targets.map(() => 0)
           let removed = 0
           let minId = ''
+          let maxHits = 0
+          let maxOptionalHits = 0
           let maxUtility = -Infinity
           let eligibilityUnknown = false
           for (const [index, item] of candidatesToSearch.entries()) {
@@ -400,6 +502,8 @@ export async function solve(
             }
             candidates.push(item)
             candidateIds.add(id)
+            maxHits = Math.max(maxHits, item.targetHits)
+            maxOptionalHits = Math.max(maxOptionalHits, item.optionalHits)
             maxUtility = Math.max(maxUtility, item.utility)
             if (!minId || compareId(id, minId) < 0) minId = id
             item.raw.forEach((count, i) => {
@@ -442,8 +546,8 @@ export async function solve(
             candidateIds,
             minId,
             maxRaw,
-            maxHits: candidates[0].targetHits,
-            maxHitUtility: candidates[0].utility,
+            maxHits,
+            maxOptionalHits,
             maxUtility,
           })
         }
@@ -452,15 +556,20 @@ export async function solve(
         const order = bySlot
           .map((_, index) => index)
           .sort((left, right) => bySlot[left].candidates.length - bySlot[right].candidates.length)
-        const remainingHitUtility = Array<number>(slotCount + 1).fill(0)
+        const remainingRankUtility = Array<number>(slotCount + 1).fill(0)
         const remainingUtility = Array<number>(slotCount + 1).fill(0)
+        const remainingOccurrences = Array<number>(slotCount + 1).fill(0)
+        const remainingOptionalHits = Array<number>(slotCount + 1).fill(0)
         const remainingRaw: number[][] = Array.from({ length: slotCount + 1 }, () =>
           targets.map(() => 0),
         )
         for (let depth = slotCount - 1; depth >= 0; depth--) {
           const entry = bySlot[order[depth]]
-          remainingHitUtility[depth] = remainingHitUtility[depth + 1] + entry.maxHitUtility
+          const best = entry.candidates[0]
+          remainingRankUtility[depth] = remainingRankUtility[depth + 1] + best.utility
           remainingUtility[depth] = remainingUtility[depth + 1] + entry.maxUtility
+          remainingOccurrences[depth] = remainingOccurrences[depth + 1] + best.targetOccurrences
+          remainingOptionalHits[depth] = remainingOptionalHits[depth + 1] + entry.maxOptionalHits
           remainingRaw[depth] = entry.maxRaw.map((value, i) => remainingRaw[depth + 1][i] + value)
         }
 
@@ -496,10 +605,87 @@ export async function solve(
 
         const current: Candidate[] = []
         const bestPossibleIds = bySlot.map((slot) => slot.minId)
-        const bestPossibleHits = bySlot.map((slot) => slot.maxHits)
+        const bestPossibleHits = bySlot.map((slot) => slot.candidates[0].targetHits)
         const runningRaw = targets.map(() => 0)
         const used = new Set<string>()
-        yield* visit(0, 0, required.size, rankHits(bestPossibleHits))
+        const optionalBounds = trackedOptional.length
+          ? yield* optionalRankBounds(bySlot, order, quantityFirst)
+          : undefined
+        const optionalBoundCache = new Map<number, OptionalRankBound>()
+        yield* visit(0, 0, required.size, rankHits(bestPossibleHits), 0)
+
+        function matchRank(hitRank: readonly number[], covered: number, occurrences: number) {
+          return quantityFirst ? [occurrences, covered, ...hitRank] : [covered, ...hitRank]
+        }
+
+        function coverageUpperBound(depth: number) {
+          // Every feasible completion covers the mandatory goals. Each extra group needs
+          // a reachable raw occurrence and consumes one of the remaining slots' hits.
+          let covered = requiredTargetCount
+          let available = 0
+          for (const i of optionalTargetIndices) {
+            if (runningRaw[i] > 0) covered++
+            else if (remainingRaw[depth][i] > 0 && desiredLimits.get(i) !== 0) available++
+          }
+          return covered + Math.min(available, remainingOptionalHits[depth])
+        }
+
+        function bestOptionalBound(depth: number, coveredMask: number) {
+          const key = depth * maskSizes.length + coveredMask
+          const cached = optionalBoundCache.get(key)
+          if (cached) return cached
+          let best: OptionalRankBound | undefined
+          for (const bound of optionalBounds![depth]) {
+            const coverageDifference = best
+              ? maskSizes[best.mask | coveredMask] - maskSizes[bound.mask | coveredMask]
+              : 0
+            const quantityDifference =
+              best && quantityFirst ? best.occurrences - bound.occurrences : 0
+            if (
+              !best ||
+              (quantityDifference ||
+                coverageDifference ||
+                compareOptionalRank(bound, best, quantityFirst)) < 0
+            ) {
+              best = bound
+            }
+          }
+          if (best) optionalBoundCache.set(key, best)
+          return best
+        }
+
+        function canBeatOptionalThreshold(
+          depth: number,
+          utility: number,
+          occurrences: number,
+          threshold: NonNullable<TopK['threshold']>,
+        ) {
+          const coveredMask = trackedOptional.reduce(
+            (mask, targetIndex, bit) => mask | (runningRaw[targetIndex] > 0 ? 1 << bit : 0),
+            0,
+          )
+          const best = bestOptionalBound(depth, coveredMask)
+          if (!best) return false
+          const coveredUntracked = untrackedOptional.reduce(
+            (count, i) => count + Number(runningRaw[i] > 0 || remainingRaw[depth][i] > 0),
+            0,
+          )
+          const hits = [...best.hits]
+          for (let fixed = 0; fixed < depth; fixed++) hits.push(bestPossibleHits[order[fixed]])
+          return (
+            compareRank(
+              matchRank(
+                rankHits(hits),
+                requiredTargetCount + maskSizes[coveredMask | best.mask] + coveredUntracked,
+                occurrences + best.occurrences,
+              ),
+              utility + best.utility,
+              vesselId,
+              best.ids.map((id, index) => id || bestPossibleIds[index]),
+              threshold,
+            ) < 0
+          )
+        }
 
         function withinRawLimits(candidate: Candidate) {
           return rawLimits.every(
@@ -510,12 +696,15 @@ export async function solve(
         function canBeatCappedThreshold(
           depth: number,
           utility: number,
+          occurrences: number,
+          covered: number,
           threshold: NonNullable<TopK['threshold']>,
         ) {
           const ids = [...bestPossibleIds]
           const hits = [...bestPossibleHits]
           const remainingHits: number[] = []
           let independentUtility = utility
+          let independentOccurrences = occurrences
           for (let remaining = depth; remaining < slotCount; remaining++) {
             const index = order[remaining]
             const best = bySlot[index].candidates.find(
@@ -528,21 +717,46 @@ export async function solve(
             hits[index] = best.targetHits
             remainingHits.push(best.targetHits)
             independentUtility += best.utility
+            independentOccurrences += best.targetOccurrences
           }
-          if (compareRank(rankHits(hits), independentUtility, vesselId, ids, threshold) >= 0)
+          if (
+            compareRank(
+              matchRank(rankHits(hits), covered, independentOccurrences),
+              independentUtility,
+              vesselId,
+              ids,
+              threshold,
+            ) >= 0
+          )
             return false
           if (!desiredLimits.size) return true
 
           let hitBudget = 0
+          let occurrenceBudget = occurrences
           for (const i of desiredTargetIndices) {
             const max = desiredLimits.get(i)
-            hitBudget += Math.min(
+            const available = Math.min(
               remainingRaw[depth][i],
-              slotCount - depth,
               max === undefined ? Infinity : max - runningRaw[i],
             )
+            hitBudget += Math.min(available, slotCount - depth)
+            occurrenceBudget += available
           }
-          if (hitBudget >= remainingHits.reduce((total, count) => total + count, 0)) return true
+          if (quantityFirst && occurrenceBudget < independentOccurrences) {
+            // A tighter occurrence bound may be reached by candidates from a lower quantity
+            // tier with higher hit counts or utility. Bounds after quantity must cover all tiers.
+            for (let remaining = depth; remaining < slotCount; remaining++) {
+              remainingHits[remaining - depth] = bySlot[order[remaining]].maxHits
+            }
+          }
+          const occurrenceRank = quantityFirst
+            ? Math.min(occurrenceBudget, independentOccurrences)
+            : 0
+          if (
+            (!quantityFirst || occurrenceRank === independentOccurrences) &&
+            hitBudget >= remainingHits.reduce((total, count) => total + count, 0)
+          )
+            return true
 
           // Give the remaining hit budget to the largest counts first for the best possible rank.
           const cappedRank = rankHits(remainingHits).map((count) => {
@@ -553,7 +767,7 @@ export async function solve(
           for (let fixed = 0; fixed < depth; fixed++) cappedRank.push(hits[order[fixed]])
           return (
             compareRank(
-              rankHits(cappedRank),
+              matchRank(rankHits(cappedRank), covered, occurrenceRank),
               utility + remainingUtility[depth],
               vesselId,
               bestPossibleIds,
@@ -567,10 +781,10 @@ export async function solve(
           utility: number,
           unmetRequired: number,
           hitRank: readonly number[],
+          occurrences: number,
         ): Generator<void> {
-          // Reaching the optimistic hit vector requires attaining each remaining slot's maximum.
-          const upper = utility + remainingHitUtility[depth]
-          const threshold = top.threshold
+          // Reaching the optimistic count and hit rank requires each slot's best matching tier.
+          const upper = utility + remainingRankUtility[depth]
           statistics.nodes++
           if (statistics.nodes % 256 === 0) yield
           const missingCoverage = requiredTargets.reduce(
@@ -587,20 +801,34 @@ export async function solve(
                   !order.slice(depth).some((index) => bySlot[index].candidateIds.has(id)),
               )) ||
             targets.some(({ min }, i) => runningRaw[i] + remainingRaw[depth][i] < (min ?? 0))
+          if (insufficient) {
+            statistics.pruned++
+            return
+          }
+          const threshold = top.threshold
+          const covered = coverageUpperBound(depth)
           if (
-            insufficient ||
-            (threshold && compareRank(hitRank, upper, vesselId, bestPossibleIds, threshold) >= 0) ||
-            (threshold &&
-              rawLimits.length &&
-              depth < slotCount &&
-              !canBeatCappedThreshold(depth, utility, threshold))
+            threshold &&
+            (compareRank(
+              matchRank(hitRank, covered, occurrences + remainingOccurrences[depth]),
+              upper,
+              vesselId,
+              bestPossibleIds,
+              threshold,
+            ) >= 0 ||
+              (optionalBounds &&
+                depth < slotCount &&
+                !canBeatOptionalThreshold(depth, utility, occurrences, threshold)) ||
+              (rawLimits.length &&
+                depth < slotCount &&
+                !canBeatCappedThreshold(depth, utility, occurrences, covered, threshold)))
           ) {
             statistics.pruned++
             return
           }
           if (depth === slotCount) {
             statistics.leaves++
-            addLeaf(hitRank)
+            addLeaf(hitRank, covered, occurrences)
             return
           }
           const index = order[depth]
@@ -608,18 +836,20 @@ export async function solve(
           for (const candidate of bySlot[index].candidates) {
             const id = candidate.relic.stableInstanceId
             if (used.has(id) || (rawLimits.length > 0 && !withinRawLimits(candidate))) continue
+            const branchOccurrences = occurrences + candidate.targetOccurrences
             const threshold = top.threshold
             bestPossibleIds[index] = id
             if (candidate.targetHits !== bestPossibleHits[index]) {
               bestPossibleHits[index] = candidate.targetHits
               branchRank = rankHits(bestPossibleHits)
             }
-            // Each subsequent candidate's hit rank, score bound, and ID can only worsen in order.
+            // The shared parent coverage bound is fixed across siblings. The other components
+            // use the candidate order so the optimistic rank can only worsen.
             if (
               threshold &&
               compareRank(
-                branchRank,
-                utility + candidate.utility + remainingHitUtility[depth + 1],
+                matchRank(branchRank, covered, branchOccurrences + remainingOccurrences[depth + 1]),
+                utility + candidate.utility + remainingRankUtility[depth + 1],
                 vesselId,
                 bestPossibleIds,
                 threshold,
@@ -638,6 +868,7 @@ export async function solve(
               utility + candidate.utility,
               unmetRequired - Number(required.has(id)),
               branchRank,
+              branchOccurrences,
             )
             candidate.raw.forEach((count, i) => {
               runningRaw[i] -= count
@@ -645,10 +876,14 @@ export async function solve(
             used.delete(id)
           }
           bestPossibleIds[index] = bySlot[index].minId
-          bestPossibleHits[index] = bySlot[index].maxHits
+          bestPossibleHits[index] = bySlot[index].candidates[0].targetHits
         }
 
-        function addLeaf(hitRank: readonly number[]) {
+        function addLeaf(
+          hitRank: readonly number[],
+          coveredTargetCount: number,
+          targetOccurrenceCount: number,
+        ) {
           const relics = current.map((candidate) => candidate.relic)
           const evaluation = evaluateEffects(collectRelicEffects(relics), definitions, context)
           const breakdown: TargetBreakdown[] = []
@@ -698,6 +933,9 @@ export async function solve(
               },
               slotIds: bySlot.map((slot) => slot.id),
               slotTargetHits: current.map(({ targetHits }) => targetHits),
+              coveredTargetCount,
+              desiredTargetCount: desiredTargetIndices.length,
+              targetOccurrenceCount,
               dataVersion: input.dataVersion,
               score: score || 0,
               targets: breakdown,
@@ -706,7 +944,7 @@ export async function solve(
               wastedCount,
               wastePenalty,
             },
-            hitRank,
+            matchRank(hitRank, coveredTargetCount, targetOccurrenceCount),
           )
         }
       }

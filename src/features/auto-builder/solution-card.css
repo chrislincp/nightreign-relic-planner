@@ -1,3 +1,10 @@
+.solution-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
 .solution-relics,
 .solution-relic-details {
   list-style: none;

@@ -6,8 +6,8 @@
 /goal 在本机 Windows 上接续 Nightreign Relic Planner，按 nightreign-relic-planner-goal.md 的全部 P0 条件，从真实 PC Steam 备份的只读核验推进至原生预设写入、离线游戏验收和经授权的首次生产发布。以 AGENTS.md、.codex/config.toml、.codex/agents/ 为协作约定。每个阶段用实际结果和证据判定，保存可跨会话恢复的进度。
 
 当前恢复点（优先于下方旧阶段记录）
-1. 按 HANDOFF.md 顶部的 PowerShell 命令核对 origin/develop 是否包含功能提交 05aa8da。优先从已集成的 develop 接续，若 PR 仍在检查则取 fix/deep-search-timeouts。保留现有本地修改。
-2. 功能提交在 macOS 通过 137 项单元测试，1 项 Windows 专用测试跳过。Chromium 和 WebKit 各通过 21 项端到端测试。按 HANDOFF.md 在 Windows 重跑，记录实际 Git SHA、环境、退出码与结果。用已授权的备份核对四组目标、必带遗物和连续修改后搜索的耗时及结果。
+1. 按 HANDOFF.md 顶部的 PowerShell 命令核对 origin/develop 是否包含功能提交 1bd2a71。优先从已集成的 develop 接续，若 PR 仍在检查则取 feature/solver-match-strategies。保留现有本地修改。
+2. 功能提交在 macOS 通过 143 项单元测试，1 项 Windows 专用测试跳过。Chromium 和 WebKit 各通过 22 项端到端测试。按 HANDOFF.md 在 Windows 重跑，记录实际 Git SHA、环境、退出码与结果。按交接指南先复验五组深夜目标在两种策略下的首位方案、最少/最多次数和重新生成，再在已授权的 Windows 备份上核对对应目标、必带遗物和耗时。
 3. 真实存档仍有未关闭门槛：活动配装表判断仍有歧义；名称/容量边界、独立写入允许区间、修改副本离线加载/切换/保存重进/恢复原档和独立安全复核均待完成。合成基线不代表真实存档可写。原始存档留在本机私有目录，仅按单独明确授权范围读取或验收。
 
 起点

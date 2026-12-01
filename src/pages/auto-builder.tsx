@@ -5,6 +5,7 @@ import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
 import type { SaveSlot } from '@/domain/save'
 import type {
+  MatchStrategy,
   SolveInput,
   SolveProgress,
   SolveResult,
@@ -79,6 +80,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [banCurses, setBanCurses] = useState(false)
   const [curseWeight, setCurseWeight] = useState('1')
   const [wasteWeight, setWasteWeight] = useState('0')
+  const [matchStrategy, setMatchStrategy] = useState<MatchStrategy>('coverage')
   const [k, setK] = useState<SolveInput['k']>(20)
   const [budgetSeconds, setBudgetSeconds] = useState('60')
   const [running, setRunning] = useState(false)
@@ -88,6 +90,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [notice, setNotice] = useState('')
   const [newTargetId, setNewTargetId] = useState<string>()
   const formId = useId()
+  const strategyHelpId = useId()
   const conditionsHeading = useRef<HTMLHeadingElement>(null)
   const resultsHeading = useRef<HTMLHeadingElement>(null)
   const results = (outcome ?? progress)?.results ?? []
@@ -287,6 +290,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       banCurses,
       curseWeight: Number(curseWeight),
       wasteWeight: Number(wasteWeight),
+      matchStrategy,
       k,
       budgetMs: Number(budgetSeconds) * 1000,
     }
@@ -535,7 +539,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               >
                 添加目标词条
               </button>
-              <p className="muted">同一目标内任选一个，不同目标须同时满足。</p>
+              <p className="muted">同一目标内任选一个，每组的次数要求都须满足。</p>
               {deepOnlyTarget >= 0 && (
                 <div className="notice">
                   目标 {deepOnlyTarget + 1} 的备选词条只见于当前持有的深夜遗物。
@@ -571,6 +575,26 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 }}
               >
                 <summary>高级设置</summary>
+                <label>
+                  匹配策略
+                  <select
+                    value={matchStrategy}
+                    aria-describedby={strategyHelpId}
+                    onChange={(event) =>
+                      setMatchStrategy(event.target.value === 'quantity' ? 'quantity' : 'coverage')
+                    }
+                  >
+                    <option value="coverage">覆盖优先（默认）</option>
+                    <option value="quantity">数量优先</option>
+                  </select>
+                </label>
+                <p id={strategyHelpId} className="muted">
+                  {matchStrategy === 'coverage'
+                    ? '先比较整套覆盖的不同目标组数，再比较每件遗物命中的组数。'
+                    : '先比较整套目标词条的原始出现总次数，再比较覆盖组数。'}
+                  目标的最少和最多次数均需满足。最少次数或优先权重大于 0
+                  的目标参与排序，排除项另行检查。
+                </p>
                 <div className="form-pair">
                   <label>
                     配装模式
@@ -711,7 +735,10 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <p className="muted">
               已用 {Math.round(stats.elapsedMs / 1000)} 秒 · 已检查 {stats.examinedVessels} /{' '}
               {stats.plannedVessels} 个容器
-              {results[0]?.slotTargetHits.some(Boolean) && ' · 按单件命中的目标组数排序'}
+              {!!results[0]?.desiredTargetCount &&
+                (matchStrategy === 'quantity'
+                  ? ' · 按目标词条出现次数排序'
+                  : ' · 先比较整套覆盖组数，同覆盖时按单件命中的目标组数排序')}
             </p>
           )}
           {(outcome?.status === 'invalid' || outcome?.status === 'error') && diagnosticDetails}

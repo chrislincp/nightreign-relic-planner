@@ -161,3 +161,14 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 ## 2026-12-01 开发分支交接
 
 基于 `05aa8da` 通过 spawn_agent 调用 /root/handoff_progress（maintenance，gpt-6-luna / high）。客户端 session_meta、turn_context 与角色配置一致，Provider 后端未独立验证。子任务已结束。主 Agent 按测试记录将交接稿中的第二个浏览器更正为 WebKit，并补入可按远端分支状态执行的检出命令。
+
+## 整套覆盖优先与词条数量优先
+
+基线 `1ed1751`。以下任务均通过具名 spawn_agent 派单，客户端 session_meta 和 turn_context 已核对角色、模型及档位，Provider 后端未独立验证。四项任务均已结束。
+
+|任务|Agent 路径|请求与客户端记录|交付与验证|
+|---|---|---|---|
+|排序与联合剪枝设计、复审|/root/strategy_proof|solver · gpt-6.2-astra / high|补充规格并复审最终联合上界。640 个合成请求的独立穷举与求解器相符，含超过八个可选目标。|
+|求解器、统计、精确 Top-K|/root/strategy_engine|solver_worker · gpt-6.2-sol / high|调整排序与可选目标联合剪枝，运行求解、基准与浏览器 Worker 对照。|
+|高级设置与结果展示|/root/strategy_ui|frontend · gpt-6.2-sol / high|核对两种策略、清除旧结果、空目标和 320px 窄屏。|
+|穷举与端到端回归|/root/strategy_qa|qa · gpt-6.2-sol / high|双浏览器验证五组目标场景、切换策略和最少/最多约束。|

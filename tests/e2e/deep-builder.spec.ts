@@ -187,6 +187,65 @@ test('matches either selected effect within one target and requires both target 
   await expect(plus4).toHaveCount(4)
 })
 
+test('changes the top build when switching from target coverage to occurrences', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html?scenario=strategy')
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+
+  const ids = [6090000, 6001400, 6610400, 7001000, 7060200]
+  const fifth = page.getByRole('group', { name: '目标 5', exact: true })
+  for (const [index, id] of ids.entries()) {
+    if (index > 0) await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
+    const target = page.getByRole('group', { name: '目标 ' + (index + 1), exact: true })
+    await target.getByRole('combobox', { name: '目标词条', exact: true }).fill('#' + id)
+    await target.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
+    await target.getByText('目标高级设置', { exact: true }).click()
+    await target.getByRole('combobox', { name: '次数口径' }).selectOption('raw')
+  }
+  const minimum = fifth.getByRole('spinbutton', { name: '最少次数' })
+  await minimum.fill('')
+  await fifth.getByRole('spinbutton', { name: '优先权重' }).fill('1')
+
+  await page.getByText('高级设置', { exact: true }).click()
+  const strategy = page.getByRole('combobox', { name: '匹配策略', exact: true })
+  const results = page.locator('article.result')
+  const first = results.first()
+  const start = page.getByRole('button', { name: '生成方案', exact: true })
+  const finished = page.getByText('搜索完成', { exact: true })
+  await expect(strategy).toHaveValue('coverage')
+  await start.click()
+  await expect(finished).toBeVisible()
+  await expect(first).toContainText('覆盖 5 / 5 组')
+  await expect(first).toContainText('目标词条出现 7 次')
+  await expect(first).toContainText('深夜遗物 #30010')
+
+  await strategy.selectOption('quantity')
+  await expect(results).toHaveCount(0)
+  await start.click()
+  await expect(finished).toBeVisible()
+  await expect(first).toContainText('覆盖 4 / 5 组')
+  await expect(first).toContainText('目标词条出现 8 次')
+  await expect(first).toContainText('深夜遗物 #30009')
+  await expect(page.getByText('按目标词条出现次数排序', { exact: false })).toBeVisible()
+
+  await minimum.fill('1')
+  await start.click()
+  await expect(finished).toBeVisible()
+  await expect(first).toContainText('覆盖 5 / 5 组')
+  await expect(first).toContainText('深夜遗物 #30010')
+  await expect(results.filter({ hasText: '深夜遗物 #30009' })).toHaveCount(0)
+
+  await minimum.fill('')
+  await page.getByRole('group', { name: '目标 1', exact: true }).getByLabel('最多次数').fill('2')
+  await start.click()
+  await expect(finished).toBeVisible()
+  await expect(first).toContainText('目标词条出现 7 次')
+  await expect(results.filter({ hasText: '深夜遗物 #30009' })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
 test('defaults to ordinary slots when deep slots are locked and retries after a Worker timeout', async ({
   page,
 }) => {
