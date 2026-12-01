@@ -56,3 +56,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |FIX-D1|game_data · gpt-6.2-sol / high|/root/effect_text|已返回终态。核对两个固定版本的三张参数表、可达 ID、版本化中英文释义及未知 ID 回退，验证读取规则与显示独立。|
 |FIX-F1|frontend · gpt-6.2-sol / high|/root/presets_by_hero|已返回终态。实现角色标签、草稿及当前装备的筛选，验证键盘、窄屏与存档切换。|
 |FIX-Q1|qa · gpt-6.2-sol / high|/root/fix_regression|已返回终态。两项新增回归在基线上复现，修复后静态产物的 Chromium 全套及 WebKit 两项专项通过。|
+
+## 官方简中来源与 Windows 核验调研
+
+|任务|具名角色与调用|客户端模型 / 档位|结果|
+|---|---|---|---|
+|TEXT-R1|explorer · spawn_agent /root/official_sources|gpt-6-luna / high|已返回终态。定位固定版本游戏文本与参数来源并检查许可。|
+|TEXT-D1|game_data · spawn_agent /root/official_extraction|gpt-6.2-sol / high|已返回终态。核对简中归档、Smithbox 成员及 ID 关联。|
+
+基线为 `202b390`。子线程角色、模型与档位记录同角色配置匹配，Provider 执行未独立验证。主线程以项目实际显示的 544 个原始 ID 独立复算了两份公开快照的映射和参考摘要。结果与 Windows 验证步骤见 [官方简中文本核对](OFFICIAL_EFFECT_TEXT.md)。
