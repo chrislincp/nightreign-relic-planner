@@ -157,3 +157,7 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | 多目标剪枝正确性 · solver | /root/timeout_analysis | gpt-6.2-astra / high | 独立穷举 100 个六槽请求并逐项核对排序与无解结论，更新求解规格。 |
 | 搜索实现与基准 · solver_worker | /root/timeout_fix | gpt-6.2-sol / high | 合成库存 1000、2000、5000 件各执行 30 次，覆盖同槽冲突和各组最多一次的有解请求。 |
 | 回归与验收 · qa | /root/search_feedback_qa | gpt-6.2-sol / high | 独立穷举对照、Chromium 与 WebKit 端到端覆盖模式、结果反馈及连续编辑后重新求解。 |
+
+## 2026-12-01 开发分支交接
+
+基于 `05aa8da` 通过 spawn_agent 调用 /root/handoff_progress（maintenance，gpt-6-luna / high）。客户端 session_meta、turn_context 与角色配置一致，Provider 后端未独立验证。子任务已结束。主 Agent 按测试记录将交接稿中的第二个浏览器更正为 WebKit，并补入可按远端分支状态执行的检出命令。

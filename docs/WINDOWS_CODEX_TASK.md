@@ -5,8 +5,13 @@
 ```text
 /goal 在本机 Windows 上接续 Nightreign Relic Planner，按 nightreign-relic-planner-goal.md 的全部 P0 条件，从真实 PC Steam 备份的只读核验推进至原生预设写入、离线游戏验收和经授权的首次生产发布。以 AGENTS.md、.codex/config.toml、.codex/agents/ 为协作约定。每个阶段用实际结果和证据判定，保存可跨会话恢复的进度。
 
+当前恢复点（优先于下方旧阶段记录）
+1. 按 HANDOFF.md 顶部的 PowerShell 命令核对 origin/develop 是否包含功能提交 05aa8da。优先从已集成的 develop 接续，若 PR 仍在检查则取 fix/deep-search-timeouts。保留现有本地修改。
+2. 功能提交在 macOS 通过 137 项单元测试，1 项 Windows 专用测试跳过。Chromium 和 WebKit 各通过 21 项端到端测试。按 HANDOFF.md 在 Windows 重跑，记录实际 Git SHA、环境、退出码与结果。用已授权的备份核对四组目标、必带遗物和连续修改后搜索的耗时及结果。
+3. 真实存档仍有未关闭门槛：活动配装表判断仍有歧义；名称/容量边界、独立写入允许区间、修改副本离线加载/切换/保存重进/恢复原档和独立安全复核均待完成。合成基线不代表真实存档可写。原始存档留在本机私有目录，仅按单独明确授权范围读取或验收。
+
 起点
-1. 读取 HANDOFF.md、PROGRESS.md、TASKS.md、DECISIONS.md、docs/SAVE_FORMAT.md、docs/PRIVATE_COMPARISON.md、docs/OFFLINE_ACCEPTANCE.md、docs/SECURITY.md、DEPLOYMENT.md。核对 git status -sb、远端地址和 origin/develop。PR #1 已并入 develop，合并提交 bb59eba91845707e68b8f0f5008bdd60f04edf9b。以包含该提交和 Windows 交接文档的最新 develop 为基线。保留工作区中的用户修改。
+1. 读取 HANDOFF.md、PROGRESS.md、TASKS.md、DECISIONS.md、docs/SAVE_FORMAT.md、docs/PRIVATE_COMPARISON.md、docs/OFFLINE_ACCEPTANCE.md、docs/SECURITY.md、DEPLOYMENT.md。核对 `git status -sb`、远端地址、`origin/develop` 和当前分支。先核对上方恢复点与 GitHub 中 PR/CI 的实际状态；不得把本地提交差异当成已合入 develop。保留工作区中的用户修改；只有在明确选择从 develop 开始新任务时，才从最新 origin/develop 创建 feature/* 或 fix/*。
 2. 已有浏览器本地解析、普通与深夜仓库、手动配装、精确 Top-K、网页草稿、原生预设读取和原样导出。此前通过的 CI、合成测试和非生产安全复核可复用。当前已验证原生写入配置为空。Steam 研究目标为 App 1.03.3 / Regulation 1.03.5，记录本机标题画面的实际版本。
 3. 按 HANDOFF.md 的 PowerShell 命令核对 Node、pnpm 和 Chromium，先用公开合成 fixture 在 Windows 上建立基线。记录本机 OS、浏览器、SHA、命令与结果。遇到平台差异就定位并修复，区分系统依赖、脚本兼容和游戏格式问题。
 
