@@ -7,6 +7,7 @@ import {
 
 const activeFile = new URL('../data/nightreign-1.03.5.json', import.meta.url)
 const effectLabelsFile = new URL('../data/relic-effect-labels-1.03.5.json', import.meta.url)
+const chineseEffectLabelsFile = new URL('../data/effect-labels-1.03.5.zh-CN.json', import.meta.url)
 const [command, input] = process.argv.slice(2)
 
 if (command === '--check' && input === undefined) {
@@ -15,9 +16,33 @@ if (command === '--check' && input === undefined) {
     JSON.parse(await readFile(effectLabelsFile, 'utf8')),
     catalog.gameVersion,
   )
+  const displayIds = effectLabels.labels.flatMap(([ids]) => ids)
+  const requiredIds = new Set([...displayIds, ...catalog.effects.map(({ effectId }) => effectId)])
+  const chineseEffectLabels = JSON.parse(await readFile(chineseEffectLabelsFile, 'utf8'))
+  if (
+    catalog.gameVersion.regulation !== '1.03.5' ||
+    !chineseEffectLabels ||
+    typeof chineseEffectLabels !== 'object' ||
+    Array.isArray(chineseEffectLabels) ||
+    !Object.entries(chineseEffectLabels).every(
+      ([id, text]) =>
+        /^[1-9]\d*$/.test(id) &&
+        Number(id) < 0xffffffff &&
+        typeof text === 'string' &&
+        text.trim().length > 0 &&
+        text.length <= 512,
+    )
+  ) {
+    throw new TypeError('Invalid Simplified Chinese effect labels for Regulation 1.03.5')
+  }
+  const missingIds = [...requiredIds].filter((id) => !Object.hasOwn(chineseEffectLabels, id))
+  if (missingIds.length > 0) {
+    throw new Error(`Missing Simplified Chinese effect labels for IDs ${missingIds.join(', ')}`)
+  }
   console.log(describe(catalog))
+  console.log(`${effectLabels.dataVersion}: ${displayIds.length} effect labels`)
   console.log(
-    `${effectLabels.dataVersion}: ${effectLabels.labels.flatMap(([ids]) => ids).length} effect labels`,
+    `Regulation ${catalog.gameVersion.regulation}: ${Object.keys(chineseEffectLabels).length} Simplified Chinese effect labels`,
   )
 } else if (command === '--from-reviewed' && input) {
   const previous = parseGameRulesCatalog(JSON.parse(await readFile(activeFile, 'utf8')))

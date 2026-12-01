@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import chineseLabels from '../../data/effect-labels-1.03.5.zh-CN.json' with { type: 'json' }
+import englishLabels from '../../data/relic-effect-labels-1.03.5.json' with { type: 'json' }
+import { parseEffectLabelCatalog } from '../../src/domain/effect/catalog-schema'
 import type { SolveInput, SolverResponse } from '../../src/domain/solver'
 import {
   FIXTURE_NAME,
@@ -186,9 +189,11 @@ test('saves explicit local drafts and filter templates, then restores them after
   await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
 })
 
-test('shows and searches known effect names while retaining unrecognized effect IDs', async ({
+test('shows and searches tracked Chinese labels on the static build @production', async ({
   page,
+  context,
 }) => {
+  const requests = watchRequests(context)
   await page.goto('/')
   await importFixture(page, plannerEffectsSave())
   await navigate(page, '遗物仓库')
@@ -196,19 +201,38 @@ test('shows and searches known effect names while retaining unrecognized effect 
   const list = page.getByRole('listbox', { name: '遗物列表' })
   const detail = page.getByRole('complementary', { name: '遗物详情' })
   const ordinary = list.getByRole('option', { name: /普通遗物 #109/ })
-  await expect(ordinary).toContainText('强韧度 +1')
+  const poiseLabel = chineseLabels[7_001_000]
+  const multilineLabel = chineseLabels[7_122_700]
+  const physicalAttackLabel = chineseLabels[6_001_400]
+  const vigorLabel = chineseLabels[7_000_002]
+  const curseLabel = chineseLabels[6_820_000]
+  const poiseEnglish = parseEffectLabelCatalog(
+    englishLabels,
+    englishLabels.gameVersion,
+  ).labels.find(([ids]) => ids.includes(7_001_000))![2]
+
+  await expect(ordinary).toContainText(poiseLabel)
   await ordinary.click()
-  await expect(detail.getByRole('listitem').filter({ hasText: '强韧度 +1' })).toContainText(
+  await expect(detail.getByRole('listitem').filter({ hasText: poiseLabel })).toContainText(
     '7001000',
   )
+  expect(multilineLabel).toContain('\n')
+  const multiline = detail.getByText(multilineLabel, { exact: true })
+  await expect(multiline).toBeVisible()
+  expect(await multiline.textContent()).toBe(multilineLabel)
+  await expect(multiline).toHaveCSS('white-space', 'pre-wrap')
 
   const search = page.getByLabel('搜索遗物', { exact: true })
-  await search.fill('受伤时积累中毒')
   const results = list.getByRole('option')
+  await search.fill(multilineLabel.split('\n').join(''))
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('普通遗物 #109')
+
+  await search.fill(curseLabel)
   await expect(results).toHaveCount(1)
   await expect(results).toContainText('深夜遗物 #30000')
-  await expect(results).toContainText('物理攻击力 +3')
-  await expect(results).toContainText('受伤时积累中毒')
+  await expect(results).toContainText(physicalAttackLabel)
+  await expect(results).toContainText(curseLabel)
   await results.click()
 
   const positive = detail
@@ -217,21 +241,29 @@ test('shows and searches known effect names while retaining unrecognized effect 
   const negative = detail
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: '负面词条' }) })
-  await expect(positive.getByRole('listitem').filter({ hasText: '物理攻击力 +3' })).toContainText(
-    '6001400',
+  await expect(
+    positive.getByRole('listitem').filter({ hasText: physicalAttackLabel }),
+  ).toContainText('ID 6001400 · 等级待确认')
+  await expect(positive.getByRole('listitem').filter({ hasText: vigorLabel })).toContainText(
+    'ID 7000002 · 等级 3 · 适用所有角色',
   )
-  await expect(negative.getByRole('listitem').filter({ hasText: '受伤时积累中毒' })).toContainText(
-    '6820000',
+  await expect(negative.getByRole('listitem').filter({ hasText: curseLabel })).toContainText(
+    'ID 6820000 · 等级待确认',
   )
-  await expect(positive.getByRole('listitem').filter({ hasText: '90123' })).toBeVisible()
-  await expect(negative.getByRole('listitem').filter({ hasText: '90124' })).toBeVisible()
+  await expect(positive.getByText('#90123', { exact: true })).toBeVisible()
+  await expect(negative.getByText('#90124', { exact: true })).toBeVisible()
 
-  await search.fill('物理攻击力 +3')
-  await expect(results).toHaveCount(1)
-  await expect(results).toContainText('深夜遗物 #30000')
-  await search.fill('90125')
-  await expect(results).toHaveCount(1)
-  await expect(results).toContainText('普通遗物 #109')
+  for (const [query, itemLabel] of [
+    [physicalAttackLabel, '深夜遗物 #30000'],
+    [vigorLabel, '深夜遗物 #30000'],
+    [poiseEnglish, '普通遗物 #109'],
+    ['90125', '普通遗物 #109'],
+  ]) {
+    await search.fill(query)
+    await expect(results).toHaveCount(1)
+    await expect(results).toContainText(itemLabel)
+  }
+  assertStaticOnly(requests, page.url())
 })
 
 test('switches the presets, equipped loadouts and local drafts by hero', async ({ page }) => {

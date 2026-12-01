@@ -1,6 +1,6 @@
 # 游戏规则与数据版本
 
-P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r2` 涵盖 73 个容器布局、31 个词条 ID 的叠加资料、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。显示词典 `nightreign-pc-steam-1.03.5-effect-labels-r1` 为这 840 个模板的 541 个可达词条 ID 提供独立编写的中英文释义。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
+P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r2` 涵盖 73 个容器布局、31 个词条 ID 的叠加资料、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。[简中显示词典](../data/effect-labels-1.03.5.zh-CN.json) 覆盖这 840 个模板的 541 个可达词条 ID 和另外 3 个已有规则的 ID。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
 
 ## 资料与分发范围
 
@@ -15,7 +15,7 @@ P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightre
 | Bandai Namco | [初始玩法](https://en.bandainamcoent.eu/elden-ring/elden-ring-nightreign-the-official-starter-guide)、[深夜模式](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained) | 初始角色、模式开放条件、深夜遗物适用范围 | 规则事实与链接 |
 | Eldenpedia | [容器](https://eldenring.wiki.gg/wiki/Nightreign:Relic_Rites)、[遗物词条](https://eldenring.wiki.gg/wiki/Nightreign:Effects/Relic_Effects) | 辅助核对色序、用途及已知叠加。部分直连返回 403 | 核对链接 |
 
-公开目录采用项目编写的中英文短标签、原生数字标识及互操作所需的机制事实。游戏 FMG 文本、参数原文件、游戏图像、模组数据、真实存档和解密产物留在来源环境。源程序的 MIT 许可对应源程序。Relic Vault 的叠加勘误来自社区表，部分词条按同族推断，因此本项目按词条逐项保守晋级。
+项目目录包含原生数字标识、显示名称及互操作所需的机制事实。词条简中文本的来源记录见 [词典核对记录](OFFICIAL_EFFECT_TEXT.md)。源程序的 MIT 许可对应源程序。Relic Vault 的叠加勘误来自社区表，部分词条按同族推断，因此本项目按词条逐项保守晋级。
 
 ## 遗物与容器
 
@@ -33,7 +33,7 @@ P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightre
 
 Rolling Pool Editor 标为 Regulation 1.03.5 的 `EquipParamAntique`、`AttachEffectTableParam` 和 `AttachEffectParam` 各行与固定版本的 Save Editor 相同。对项目已识别的 840 个模板读取三个正面池和三个诅咒池，按模板引用的池 ID 筛选基础或 DLC 权重大于零的行，再核对原生 `attachEffectId`。普通正面池覆盖 406 个 ID，深夜正面池覆盖 332 个，深夜诅咒池覆盖 24 个。合并去重后得到 541 个 ID，均能在 Relic Browser 的固定映射中找到。这些数量表示池内可达范围，具体词条需读取遗物实例。 [词条表、池表与模板表](https://github.com/ip1259/Rolling_Pool_Editor/tree/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param)、[Browser 词条映射](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/effects.ts)
 
-词典使用存档中的原生 ID，名称相同的变体仍各自保留。变体的显示与被动引用可区别等级。固定遗物上的 `7001409` 指向 `7001402` 的显示与被动引用，因此两者都显示物理攻击力 +2。显示词典以外还有 3 个已有规则标签。名称、触发含义和显示等级依据快照交叉核对，目标版本的游戏内逐项比对仍待完成。规则资格由独立证据确定。无法识别的 ID 原样显示为 `#ID`。 [附加效果表](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AttachEffectParam.csv)
+词典使用存档中的原生 ID，名称相同的变体仍各自保留。变体的显示与被动引用可区别等级。固定遗物上的 `7001409` 指向 `7001402` 的显示与被动引用，因此两者使用相同的中文名称。名称、触发含义和显示等级依据快照交叉核对，目标版本的游戏内逐项比对仍待完成。规则资格由独立证据确定。无法识别的 ID 原样显示为 `#ID`。 [附加效果表](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AttachEffectParam.csv)
 
 ## 叠加计算
 
@@ -51,4 +51,4 @@ Rolling Pool Editor 标为 Regulation 1.03.5 的 `EquipParamAntique`、`AttachEf
 
 ## 更新与验证
 
-运行 `node scripts/update-data.mjs --check` 校验两个目录的字段、来源、ID 唯一性和游戏版本，并核对色序、规则参数和已验证词条族。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的规则目录。显示释义的独立修订存于 `data/relic-effect-labels-1.03.5.json`，每行记录对应的原始 ID 列表与中英文短标签。更新前核对数字事实、来源与分发范围。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。
+运行 `node scripts/update-data.mjs --check` 校验规则和显示目录的字段、来源、ID 唯一性、游戏版本以及简中词典的覆盖范围，并核对色序、规则参数和已验证词条族。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的规则目录。修改词条中文时按原始 ID 更新 `data/effect-labels-1.03.5.zh-CN.json`。原有双语短标签存于 `data/relic-effect-labels-1.03.5.json`，每行记录对应的原始 ID 列表与中英文短标签。更新前核对数字事实、来源与分发范围。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。

@@ -74,3 +74,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |TEXT-Q2|spawn_agent /root/local_text_smoke|qa · gpt-6.2-sol / high|已返回终态。Chromium 验证两类词条、原始 ID、原文换行、双语及跨行搜索。独立检查公开预览和私有文件路径的访问结果。|
 
 基线为 `62db033`。子线程角色与 turn_context 档位符合项目配置；Provider 后端未独立验证。测试使用公开合成数据与本地文本配置，仅记录脱敏结果。
+
+## 项目内简中 ID 映射
+
+|任务|具名调用|请求与客户端记录|结果|
+|---|---|---|---|
+|TEXT-D3|spawn_agent /root/tracked_map_catalog|game_data · gpt-6.2-sol / high|完成。接入 Git 跟踪词典，验证中文专有 ID 与规则资格独立，数据检查拒绝非法键及缺项。|
+|TEXT-Q3|spawn_agent /root/tracked_map_tests|qa · gpt-6.2-sol / high|独立验证全量映射、普通与深夜词条搜索和静态构建；Chromium 13 项通过。|
+
+基线为 `30601ee`。两份客户端子线程的 session_meta 角色及 turn_context 模型、档位均与角色 TOML 一致。Provider 后端执行未独立验证。

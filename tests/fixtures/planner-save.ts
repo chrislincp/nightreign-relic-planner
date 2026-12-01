@@ -71,7 +71,9 @@ export function plannerEffectsSave() {
   const ordinaryRelic = FIRST_RELIC + 2 * RELIC_STATE_BYTES
   const deepRelic = FIRST_RELIC + 3 * RELIC_STATE_BYTES
   slot.writeUInt32LE(7001000, ordinaryRelic + 16)
+  slot.writeUInt32LE(7122700, ordinaryRelic + 24)
   slot.writeUInt32LE(6001400, deepRelic + 16)
+  slot.writeUInt32LE(7000002, deepRelic + 24)
   slot.writeUInt32LE(6820000, deepRelic + 56)
   return makeSyntheticContainer(slot)
 }

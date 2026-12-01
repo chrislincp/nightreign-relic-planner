@@ -1,3 +1,4 @@
+import chineseEffectLabelsJson from '../../../data/effect-labels-1.03.5.zh-CN.json'
 import effectLabelsJson from '../../../data/relic-effect-labels-1.03.5.json'
 import catalogJson from '../../../data/nightreign-1.03.5.json'
 import type { KnownRelicKind } from '../relic/types'
@@ -5,21 +6,24 @@ import type { VesselDefinition, VesselSlot } from '../vessel/types'
 import { type CatalogColor, parseEffectLabelCatalog, parseGameRulesCatalog } from './catalog-schema'
 import type { EffectDefinition, VerifiedEffectFamily } from './types'
 
-declare const __LOCAL_EFFECT_LABELS__: Readonly<Record<number, string>>
-
-function localizedEffectText(effectId: number, labels: Readonly<Record<string, string>>) {
-  const zh = __LOCAL_EFFECT_LABELS__[effectId]
-  return zh === undefined ? labels : { ...labels, 'zh-CN': zh }
-}
-
 const catalog = parseGameRulesCatalog(catalogJson)
 const effectLabelCatalog = parseEffectLabelCatalog(effectLabelsJson, catalog.gameVersion)
-const effectLabels = new Map(
-  effectLabelCatalog.labels.flatMap(([ids, zh, en]) => {
-    const localizations: Readonly<Record<string, string>> = { 'zh-CN': zh, en }
-    return ids.map((id) => [id, localizedEffectText(id, localizations)] as const)
-  }),
+const effectLabels = new Map<number, Readonly<Record<string, string>>>(
+  Object.entries(chineseEffectLabelsJson).map(([id, zh]) => [Number(id), { 'zh-CN': zh }]),
 )
+for (const [ids, , en] of effectLabelCatalog.labels) {
+  for (const id of ids) {
+    effectLabels.set(id, { ...effectLabels.get(id), en })
+  }
+}
+
+function localizedEffectText(effectId: number, localizations: Readonly<Record<string, string>>) {
+  const labels = { ...localizations }
+  const zh = effectLabels.get(effectId)?.['zh-CN']
+  if (zh === undefined) delete labels['zh-CN']
+  else labels['zh-CN'] = zh
+  return labels
+}
 
 function toVesselSlots(
   colors: readonly CatalogColor[],

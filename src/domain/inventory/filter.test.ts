@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest'
+import chineseLabels from '../../../data/effect-labels-1.03.5.zh-CN.json'
+import ruleFixture from '../../../data/nightreign-1.03.5.json'
+import { gameRules } from '../effect/catalog'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
 import { emptyFilter, filterInventory } from './filter'
@@ -65,6 +68,30 @@ it('resolves localized text, unknown IDs and tier boundaries', () => {
   expect(filterInventory(inventory, { ...filters, referenced: true }, context)).toEqual([
     inventory[1],
   ])
+})
+it('finds tracked Chinese labels across lines alongside English and raw IDs', () => {
+  const localizedRelic = {
+    ...relic,
+    positiveEffects: [7_000_002, 7_122_700],
+    negativeEffects: [12345],
+  }
+  const candidates = [localizedRelic, inventory[1]]
+  const filterContext = { definitions: gameRules.effects, referenced: new Set<string>() }
+  const vigorEnglish = ruleFixture.effects.find(({ effectId }) => effectId === 7_000_002)!
+    .localizations.en
+  const lines = chineseLabels[7_122_700].split('\n')
+  expect(lines.length).toBeGreaterThan(1)
+  for (const query of [
+    chineseLabels[7_000_002],
+    vigorEnglish.toLowerCase(),
+    lines.join(''),
+    lines[1],
+    '#12345',
+  ]) {
+    expect(filterInventory(candidates, { ...emptyFilter(), query }, filterContext), query).toEqual([
+      localizedRelic,
+    ])
+  }
 })
 it('checks the requested slot and existing instance assignments', () => {
   expect(
