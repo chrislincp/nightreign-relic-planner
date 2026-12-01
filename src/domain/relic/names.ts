@@ -4,6 +4,11 @@ import type { Relic } from './types'
 type RelicNameFields = Pick<Relic, 'itemId' | 'color' | 'kind' | 'quality' | 'source'>
 type Language = 'zh-CN' | 'en'
 
+const relicSearchAliases: Readonly<Record<number, readonly string[]>> = {
+  2070: ['安定者的遗物', '平衡者纪念遗物'],
+  2071: ['安定者的遗物', '红色平衡纪念遗物'],
+}
+
 const descriptions = {
   'zh-CN': {
     color: { red: '红色', blue: '蓝色', yellow: '黄色', green: '绿色', unknown: '颜色未知' },
@@ -42,6 +47,7 @@ export function getRelicSearchNames(relic: RelicNameFields): readonly string[] {
   const { itemId, color, quality, kind, source } = relic
   const identity = gameRules.relicIdentities.get(itemId)
   return [
+    ...(relicSearchAliases[itemId] ?? []),
     ...new Set(
       (['zh-CN', 'en'] as const).flatMap((language) => {
         const terms = descriptions[language]

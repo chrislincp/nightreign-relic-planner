@@ -78,6 +78,44 @@ export function plannerEffectsSave() {
   return makeSyntheticContainer(slot)
 }
 
+export function plannerBalancersSave() {
+  const slot = makePlannerSlot()
+  // Spare red, blue, and yellow relics make each search constraint observable.
+  const itemIds = [100, 118, 2070, 101, 109, 119]
+  for (const [index, itemId] of itemIds.entries()) {
+    slot.writeUInt32LE(0x80000000 + itemId, FIRST_RELIC + index * RELIC_STATE_BYTES + 4)
+  }
+  slot.writeUInt32LE(7_001_000, FIRST_RELIC + RELIC_STATE_BYTES + 16)
+  slot.writeUInt32LE(1002, ACTIVE_LOADOUT_START + 4)
+  slot.writeUInt32LE(1002, ACTIVE_LOADOUT_START + 8)
+  slot.writeUInt32LE(1002, PRESET_START + 44)
+  // Only the three normal slots are occupied on this vessel.
+  slot.fill(0, ACTIVE_LOADOUT_START + 24, ACTIVE_LOADOUT_START + 36)
+  slot.fill(0, PRESET_START + 60, PRESET_START + 72)
+  return makeSyntheticContainer(slot)
+}
+
+export function plannerVesselEvidenceSave() {
+  const slot = makePlannerSlot()
+  const historicalVesselId = 1003
+  const tableCount = TABLE_COUNT + EXTRA_STATE_BYTES
+  // Wylder's remembrance, shared red, and two DLC vessels have positive goods evidence.
+  // The Guardian's DLC vessel is held with its unlock pending.
+  const goodsIds = [9602, 9660, 9920, 9921, 9925]
+  slot.writeUInt32LE(FIXTURE_IDS.length + goodsIds.length, tableCount)
+  for (const [index, goodsId] of goodsIds.entries()) {
+    const entry = tableCount + 4 + (OWNED_ENTRY_START + FIXTURE_IDS.length + index) * ENTRY_SIZE
+    slot.writeUInt32LE(0xb0000000 + goodsId, entry)
+    slot.writeUInt32LE(1, entry + 4)
+  }
+  // Register a secondary vessel with a preset but leave the equipped vessel at its starter ID.
+  slot.writeUInt32LE(historicalVesselId, ACTIVE_LOADOUT_START + 36)
+  slot.writeUInt32LE(historicalVesselId, PRESET_START + 44)
+  slot.writeUInt32LE(HANDLE + 2, PRESET_START + 48)
+  slot.fill(0, PRESET_START + 52, PRESET_START + 72)
+  return makeSyntheticContainer(slot)
+}
+
 export function plannerPresetsSave() {
   const slot = makePlannerSlot()
   const guardian = ACTIVE_LOADOUT_START + HERO_RECORD_BYTES

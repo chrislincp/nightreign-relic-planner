@@ -6,7 +6,7 @@ export interface Build {
   heroId: number
   vesselId: number
   mode: KnownRelicKind
-  /** Preserve all six assignments, including hidden deep slots in the normal view. */
+  /** Preserve all six assignments, even when only the normal slots count toward the plan. */
   orderedSlotAssignments: readonly (string | null)[]
   name?: string
 }

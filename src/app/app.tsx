@@ -321,7 +321,10 @@ export function App() {
                   planner={planner}
                   conditions={conditions}
                   onApply={(build) => {
-                    setPlanner({ ...planner, build })
+                    const sameVessel =
+                      build.heroId === planner.build.heroId &&
+                      build.vesselId === planner.build.vesselId
+                    setPlanner({ build, locks: sameVessel ? planner.locks : [] })
                     setDirty(true)
                     go('/manual')
                   }}

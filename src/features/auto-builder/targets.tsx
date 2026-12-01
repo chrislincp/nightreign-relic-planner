@@ -1,8 +1,10 @@
-import { useId } from 'react'
-import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
+import { gameRules } from '@/domain/effect/catalog'
+import { evaluateEffects } from '@/domain/effect/evaluate'
 import type { EffectPolarity } from '@/domain/effect/types'
+import { EffectPicker } from '@/features/inventory/effect-picker'
 
 export interface SearchTarget {
+  id: string
   polarity: EffectPolarity
   scope: 'effect' | 'family'
   effect: string
@@ -17,18 +19,26 @@ export interface SearchTarget {
 }
 
 export const emptyTarget = (): SearchTarget => ({
+  id: crypto.randomUUID(),
   polarity: 'positive',
   scope: 'effect',
   effect: '',
   family: '',
   tier: '',
   basis: 'effective',
-  min: '',
+  min: '1',
   max: '',
   prefer: '',
   avoid: '',
   exclude: false,
 })
+
+function hasUnknownEffectRule(effect: string, polarity: EffectPolarity) {
+  if (!effect) return false
+  const status = evaluateEffects([{ effectId: Number(effect), polarity }], gameRules.effects)
+    .occurrences[0]?.status
+  return status === 'unknown-definition' || status === 'unknown-rule'
+}
 
 interface TargetEditorProps {
   value: SearchTarget
@@ -38,8 +48,13 @@ interface TargetEditorProps {
   onDelete: () => void
 }
 export function TargetEditor({ value, index, options, onChange, onDelete }: TargetEditorProps) {
-  const id = useId()
   const change = (updates: Partial<SearchTarget>) => onChange({ ...value, ...updates })
+  const unknownRule = hasUnknownEffectRule(value.effect, value.polarity)
+  const chooseEffect = (effect: string) =>
+    change({
+      effect,
+      basis: hasUnknownEffectRule(effect, value.polarity) ? 'raw' : 'effective',
+    })
   const choices = gameRules.verifiedStackGroups.filter((group) => group.polarity === value.polarity)
   const selected = choices.find((group) => group.stackGroup === value.family)
   const memberTiers =
@@ -62,6 +77,7 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
                 effect: '',
                 family: '',
                 tier: '',
+                basis: 'effective',
               })
             }
           >
@@ -76,36 +92,27 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
               aria-label="目标范围"
               value={value.scope}
               onChange={(event) =>
-                change({ scope: event.target.value === 'family' ? 'family' : 'effect' })
+                change(
+                  event.target.value === 'family'
+                    ? { scope: 'family', effect: '', basis: 'effective' }
+                    : { scope: 'effect', family: '', tier: '', basis: 'effective' },
+                )
               }
             >
-              <option value="effect">指定词条 ID</option>
+              <option value="effect">指定词条</option>
               <option value="family">已核验同族</option>
             </select>
           </label>
         )}
         {value.scope === 'effect' ? (
-          <>
-            <label>
-              目标词条 ID
-              <input
-                type="number"
-                min={0}
-                max={4294967295}
-                list={id}
-                required
-                value={value.effect}
-                onChange={(event) => change({ effect: event.target.value })}
-              />
-            </label>
-            <datalist id={id}>
-              {options.map((effectId) => (
-                <option value={effectId} key={effectId}>
-                  {getEffectLabel(effectId)}
-                </option>
-              ))}
-            </datalist>
-          </>
+          <EffectPicker
+            key={value.polarity}
+            label="目标词条"
+            options={options}
+            required
+            value={value.effect}
+            onChange={chooseEffect}
+          />
         ) : (
           <>
             <label>
@@ -161,6 +168,7 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
             type="number"
             min={0}
             max={100}
+            disabled={value.exclude}
             value={value.min}
             onChange={(event) => change({ min: event.target.value })}
           />
@@ -196,12 +204,18 @@ export function TargetEditor({ value, index, options, onChange, onDelete }: Targ
           />
         </label>
       </div>
+      {value.scope === 'effect' && unknownRule && (
+        <p className="muted">此词条的生效规则待确认，可按遗物上的原始出现次数搜索。</p>
+      )}
       <div className="actions">
         <label className="check-control">
           <input
             type="checkbox"
             checked={value.exclude}
-            onChange={(event) => change({ exclude: event.target.checked })}
+            onChange={(event) => {
+              const exclude = event.target.checked
+              change({ exclude, min: exclude ? '' : '1' })
+            }}
           />
           排除任何出现
         </label>

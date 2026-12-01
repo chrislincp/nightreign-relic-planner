@@ -13,6 +13,8 @@ export interface SaveSlot {
   relics: ParsedRelic[]
   unlockedHeroes: number[] | null
   unlockedVessels: number[] | null
+  /** Positive goods evidence from this slot; older snapshots may omit this field. */
+  ownedVesselIds?: number[]
   deepUnlockState: UnlockState
   presets: NativePreset[] | null
   activeLoadouts: ActiveLoadout[] | null
@@ -67,7 +69,7 @@ export async function parseSave(
     const bytes = await decrypt(i)
     if (i < 10 && flags[i] === 1) {
       const slotId = 'USERDATA_' + String(i).padStart(2, '0')
-      const { name, relics, tableEnd } = readInventory(bytes, slotId)
+      const { name, relics, tableEnd, ownedVesselIds } = readInventory(bytes, slotId)
       let layouts = null
       try {
         layouts = readLoadouts(
@@ -86,6 +88,7 @@ export async function parseSave(
         relics,
         unlockedHeroes: null,
         unlockedVessels: null,
+        ownedVesselIds,
         deepUnlockState: 'unknown',
         presets: layouts?.presets ?? null,
         activeLoadouts: layouts?.activeLoadouts ?? null,

@@ -9,9 +9,11 @@ import {
   GUARDIAN_PRESET_NAME,
   PRESET_NAME,
   WYLDER_SECOND_PRESET_NAME,
+  plannerBalancersSave,
   plannerEffectsSave,
   plannerPresetsSave,
   plannerSave,
+  plannerVesselEvidenceSave,
 } from '../fixtures/planner-save'
 
 const fixture = plannerSave()
@@ -78,7 +80,7 @@ async function applyBasicSolution(page: Page) {
   await expect(page.getByRole('heading', { name: '手动配装' })).toBeVisible()
 }
 
-async function downloadOriginal(page: Page, buttonName: string) {
+async function downloadOriginal(page: Page, buttonName: string, original = fixture) {
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 10_000 }),
     page.getByRole('button', { name: buttonName, exact: true }).click(),
@@ -86,7 +88,7 @@ async function downloadOriginal(page: Page, buttonName: string) {
   const path = await download.path()
   expect(path).toBeTruthy()
   const bytes = await readFile(path!)
-  expect(bytes).toEqual(fixture)
+  expect(bytes).toEqual(original)
   return bytes
 }
 
@@ -405,7 +407,7 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(page.getByRole('button', { name: '解锁普通槽 1' })).toBeVisible()
 })
 
-test('reviews an existing six-slot deep preset and retains assignments across view modes', async ({
+test('retains the equipped deep relic and its lock when solving ordinary slots', async ({
   page,
 }) => {
   await page.goto('/')
@@ -415,13 +417,195 @@ test('reviews an existing six-slot deep preset and retains assignments across vi
   await page.getByRole('button', { name: '载入配装', exact: true }).click()
   const deepSlot = page.getByRole('button', { name: '深夜槽 3', exact: true })
   await expect(deepSlot).toContainText('深夜遗物 #30009')
-  await expect(page.getByText(/来自已有配装 · 解锁待确认/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
-  await page.getByRole('button', { name: '普通模式', exact: true }).click()
-  await expect(deepSlot).toHaveCount(0)
-  await expect(page.getByText('深夜槽的遗物已保留。')).toBeVisible()
-  await page.getByRole('button', { name: '深夜模式', exact: true }).click()
+  await page.getByRole('button', { name: '锁定深夜槽 3', exact: true }).click()
+  await page.getByRole('button', { name: '普通三槽', exact: true }).click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
+  await expect(page.getByRole('button', { name: '普通三槽', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: '自动补齐', exact: true }).click()
+  await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
+  await page.getByRole('button', { name: '开始求解', exact: true }).click()
+  await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+  await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清空深夜槽 3', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '深夜六槽', exact: true }).click()
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+})
+
+test('combines fuzzy positive and negative filters for a confirmed deep slot', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '手动配装')
+  const deep = page.getByRole('button', { name: '深夜槽 1', exact: true })
+  await deep.click()
+  await expect(page.getByRole('button', { name: '深夜六槽', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(candidates).toHaveCount(2)
+  const positive = page.getByRole('combobox', { name: '深夜词条', exact: true })
+  await positive.fill('物理 3')
+  await page.getByRole('option', { name: /#6001400/ }).click()
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates).toContainText(chineseLabels[6_001_400])
+
+  const negative = page.getByRole('combobox', { name: '负面词条', exact: true })
+  await negative.fill('中毒 量表')
+  await page.getByRole('option', { name: /#6820000/ }).click()
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates).toContainText(chineseLabels[6_820_000])
+  await page.getByRole('button', { name: '清除深夜词条', exact: true }).click()
+  await expect(candidates).toHaveCount(1)
+  await candidates.click()
+  await page.getByRole('button', { name: '放入选定槽位' }).click()
+  await expect(deep).toContainText('深夜遗物 #30000')
+  await expect(page.getByRole('button', { name: '锁定深夜槽 1', exact: true })).toBeEnabled()
+})
+
+test('chooses a vessel for a required Balancers relic and a searched effect offline', async ({
+  page,
+  context,
+}) => {
+  const original = plannerBalancersSave()
+  const requests = watchRequests(context)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
+  await context.setOffline(true)
+  const offlineStart = requests.length
+  await importFixture(page, original)
+  await navigate(page, '智能配装')
+  await expect(page.getByText('搜索范围 · 2 个已解锁容器', { exact: true })).toBeVisible()
+  await page.getByText('选择必带遗物', { exact: true }).click()
+  await page.getByLabel('搜索必带遗物', { exact: true }).fill('安定者的遗物')
+  await page.getByRole('option', { name: /安定者的遗志 #2070/ }).click()
+  await page.getByRole('button', { name: '添加为必带遗物' }).click()
+  await expect(page.getByRole('button', { name: /移除必带遗物.*c0800013/ })).toBeVisible()
+  await page.getByRole('button', { name: '添加目标词条' }).click()
+  const effect = page.getByRole('combobox', { name: '目标词条', exact: true })
+  await effect.fill('强韧 1')
+  await expect(page.getByRole('option', { name: /#7001000/ })).toBeVisible()
+  await effect.press('ArrowDown')
+  await effect.press('Enter')
+  const start = page.getByRole('button', { name: '开始求解', exact: true })
+  await page.getByText('高级设置', { exact: true }).click()
+  const scope = page.getByRole('combobox', { name: '候选容器', exact: true })
+  await scope.selectOption('1000')
+  await start.click()
+  await expect(page.getByRole('status')).toHaveText('当前规则和范围内没有符合条件的方案')
+  await scope.selectOption('all')
+  await start.click()
+  const results = page.locator('article.result')
+  await expect(results).toHaveCount(2)
+  await expect(results.getByRole('heading')).toHaveText([
+    '1. 追踪者 · 追忆容器',
+    '2. 追踪者 · 追忆容器',
+  ])
+  await expect(results.locator('ol li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
+  await expect(results.locator('ol li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
+  const result = results.first()
+  await result.getByText('评分明细', { exact: true }).click()
+  await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
+  await result.getByRole('button', { name: '应用方案' }).click()
+  await expect(page.getByRole('combobox', { name: '配装容器', exact: true })).toHaveValue('1002')
+
+  const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
+  await expect(slots).toHaveCount(6)
+  const slotColors = [
+    ['red', '红色'],
+    ['yellow', '黄色'],
+    ['any', '通配'],
+    ['red', '红色'],
+    ['blue', '蓝色'],
+    ['green', '绿色'],
+  ]
+  for (const [index, [color, label]] of slotColors.entries()) {
+    const slot = slots.nth(index)
+    await expect(slot.locator('..')).toHaveAttribute('data-slot-color', color)
+    await expect(slot).toHaveAccessibleDescription(new RegExp(`^${label} · `))
+  }
+  const wild = slots.nth(2)
+  await expect(wild).toContainText('安定者的遗志 #2070')
+  await expect(wild.locator('..')).toHaveCSS('border-top-style', 'double')
+  await expect(page.getByText('当前容器的深夜槽解锁状态待确认。')).toBeVisible()
+  await slots.nth(3).click()
+  await expect(page.getByText('槽位尚未确认可用。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
+  await page.getByRole('button', { name: '普通槽 2', exact: true }).click()
+  const options = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(options).toHaveCount(2)
+  const manual = page.getByRole('combobox', { name: '普通词条', exact: true })
+  await manual.fill('强韧')
+  await page.getByRole('option', { name: /#7001000/ }).click()
+  await expect(options).toHaveCount(1)
+  await expect(options).toContainText('普通遗物 #118')
+
+  await navigate(page, '备份与导出')
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  const bytes = await downloadOriginal(page, '校验并下载未修改存档', original)
+  await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
+  await navigate(page, '工作台')
+  page.once('dialog', (dialog) => dialog.accept())
+  await importFixture(page, bytes)
+  await navigate(page, '遗物仓库')
+  await expect(page.getByRole('option', { name: /安定者的遗志 #2070/ })).toBeVisible()
+  expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  assertStaticOnly(requests, page.url())
+})
+
+test('admits supported DLC vessel goods and keeps pending vessels out of planning selectors', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page, plannerVesselEvidenceSave())
+  await navigate(page, '预设管理')
+  await page.getByRole('button', { name: '载入配装', exact: true }).click()
+  await expect(page.getByText(/来自已有配装 · 解锁待确认 · 追踪者 · 覆灰容器/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '普通槽 1', exact: true })).toContainText(
+    '普通遗物 #109',
+  )
+  const confirmed = [
+    '追踪者 · 初始容器',
+    '追踪者 · 追忆容器',
+    '追踪者 · 破旧容器',
+    '追踪者 · 遗忘容器',
+    '红色通用容器',
+  ]
+  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  await expect(vessel).toHaveValue('')
+  await expect(vessel.getByRole('option')).toHaveText(['选择已确认容器', ...confirmed])
+  await page.getByText('历史容器（1）', { exact: true }).click()
+  await expect(page.getByText('追踪者 · 覆灰容器（当前配装）', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
+
+  await navigate(page, '智能配装')
+  await expect(page.getByText('搜索范围 · 5 个已解锁容器', { exact: true })).toBeVisible()
+  await page.getByText('高级设置', { exact: true }).click()
+  const candidates = page.getByRole('combobox', { name: '候选容器', exact: true })
+  await expect(candidates.getByRole('option')).toHaveText(['全部已确认解锁的容器', ...confirmed])
+  await candidates.selectOption('1005')
+  await expect(candidates).toHaveValue('1005')
+
+  await navigate(page, '手动配装')
+  page.once('dialog', (dialog) => dialog.accept())
+  await vessel.selectOption('1006')
+  await expect(vessel).toHaveValue('1006')
+  await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
+  await page.getByRole('combobox', { name: '出击角色', exact: true }).selectOption('2')
+  await expect(vessel.getByRole('option')).toHaveText(['守护者 · 初始容器', '红色通用容器'])
+  await page.getByText('已持有，解锁待确认（1）', { exact: true }).click()
+  await expect(page.getByText('守护者 · 破旧容器', { exact: true })).toBeVisible()
+  await navigate(page, '智能配装')
+  await page.getByText('高级设置', { exact: true }).click()
+  await expect(candidates.getByRole('option')).toHaveText([
+    '全部已确认解锁的容器',
+    '守护者 · 初始容器',
+    '红色通用容器',
+  ])
 })
 
 test('reports exhausted search without silently dropping the curse restriction', async ({

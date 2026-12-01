@@ -1,6 +1,6 @@
 # 游戏规则与数据版本
 
-P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r2` 涵盖 73 个容器布局、31 个词条 ID 的叠加资料、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。[简中显示词典](../data/effect-labels-1.03.5.zh-CN.json) 覆盖这 840 个模板的 541 个可达词条 ID 和另外 3 个已有规则的 ID。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
+P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r3` 涵盖 73 个容器布局、31 个词条 ID 的叠加资料、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。[简中显示词典](../data/effect-labels-1.03.5.zh-CN.json) 覆盖这 840 个模板的 541 个可达词条 ID 和另外 3 个已有规则的 ID。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
 
 ## 资料与分发范围
 
@@ -23,11 +23,11 @@ P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightre
 - 色序由容器定义提供。通配匹配四种已知颜色。未知颜色和类型保留原始物品 ID，并在槽位校验时返回对应未知状态。
 - `classifyRelic` 对 720 个密集模式 ID 使用算式。普通和深夜的 7 位随机模板分别核对颜色、品质、序列及变体边界。深夜的 36 个 30000–30035 模板在 Editor 中是深夜组的基础行，Browser 将其纳入深夜分类，已核实的 7 位深夜 ID 以排序字段引用这些基础行。基础行的生成来源保留未知。
 - 其余 120 个模板按颜色、普通类型、品质分组，逐个核对 Editor 的模板行与 Browser 的物品表。确认的候选效果池只有单一可能结果时标为固定模板。已有 45 个独特遗物的品质未知。其余异常模板继续透传原始 ID。
-- `getRelicSearchNames` 依据实际解析出的颜色、品质、类型和模板生成方式生成中英文检索词。45 个有资料交叉核对的独特身份采用项目编写的描述，模板和未知遗物均保留原始物品 ID。 [模板行](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv)、[身份映射](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/items.ts)
+- `getRelicSearchNames` 依据实际解析出的颜色、品质、类型和模板生成方式生成中英文检索词。45 个已识别的独特遗物保留物品 ID。安定者的遗志（2070）和安定的遗志（2071）可用「安定者」或原有名称检索。[简中名称表](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Text/zh_CN/AntiqueName_dlc01.fmg.xml) [模板行](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv)、[身份映射](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/resources/items.ts)
 - 74 个 Editor 原生容器中，73 个的六槽颜色可与 Browser 独立映射逐槽对应。10006 的最后一个深夜槽在 Editor 为通配，在 Browser 为绿色。它待目标版本实机核验。
 - `startingHeroIds` 对应官方所列六个可在开始时选择的角色。容器定义的 `starting` 由无额外容器解锁标志的本角色起始容器支持。其他英雄的起始容器仍取决于英雄是否可用。
-- Hero 4、6、9、10 的结构记录可预分配。原生当前容器 ID、空装备或记录存在本身无法证明英雄已解锁。非空且每条遗物引用和色序均校验成功的当前配装或原生预设是过去使用该组合的正面证据，适合标注后供只读规划。空记录与缺失证据一律保留未知。深夜解锁有游戏内进度门槛。已持有深夜遗物或历史深夜配装只支持过去使用的判断。
-- Editor 的 `UnlockStateManager` 对英雄与容器的标志检测均为返回真的占位逻辑。其容器可用性检查仍要求持有与容器对应的物品。容器定义保留其原生 `goodsId` 和独立的 `unlockFlagId`。从已验证的持有物品表读取时，可对物品引用检查高四位为 `0xB`、数量为正、低 24 位精确匹配容器 `goodsId`。这些条件提供持有证据。解锁状态仍取决于独立的标志和角色资格。建议用购买前后备份配合游戏内配装界面，分别验证物品条目、进度标志与可用性。缺少该物品条目的判断保留未知。 [物品条目格式](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L259-L298)、[物品类型](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/globals.py#L19-L26)、[容器判断](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/vessel_handler.py#L18-L27)
+- 角色和容器可用范围按导入的存档槽计算。明确的锁定状态优先。当前非空装备须逐槽核对实例、类别和颜色；通过后可作为对应角色、容器及已装备深夜槽的使用依据。历史预设可在预设管理中查看。
+- 持有表中的容器商品与目录 `goodsId` 精确匹配。已有开启仪式依据的商品支持在已确认角色上规划。其余持有项另外列出，保留独立的进度标志 `unlockFlagId` 待核对。覆盖范围、原版资料及游戏内核对步骤见[存档格式说明](SAVE_FORMAT.md)。
 
 ## 词条名称
 

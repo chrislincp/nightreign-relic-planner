@@ -1,7 +1,7 @@
 import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { SaveSlot } from '@/domain/save'
-import { heroUnlock, observedLoadouts, vesselAccess } from './access'
+import { planningAccess } from './access'
 
 export interface Planner {
   build: Build
@@ -9,37 +9,36 @@ export interface Planner {
 }
 
 export function initialPlanner(slot: SaveSlot, sourceSaveFingerprint: string): Planner {
-  const starter = [...gameRules.vessels.values()].find(
-    (vessel) =>
-      vessel.starting &&
-      vessel.heroEligibility.some((hero) => heroUnlock(slot, hero) === 'unlocked'),
-  )
-  const observed = observedLoadouts(slot)[0]
+  const access = planningAccess(slot)
+  let heroId = 0
+  let vesselId = 0
+  for (const definition of gameRules.vessels.values()) {
+    const hero = definition.heroEligibility.find(
+      (id) => access.vesselState(id, definition.vesselId) === 'unlocked',
+    )
+    if (hero !== undefined) {
+      heroId = hero
+      vesselId = definition.vesselId
+      break
+    }
+  }
   return {
     build: {
       slotId: slot.slotId,
       sourceSaveFingerprint,
-      heroId: starter?.heroEligibility[0] ?? observed?.heroId ?? 1,
-      vesselId: starter?.vesselId ?? observed?.vesselId ?? 0,
+      heroId,
+      vesselId,
       mode: 'normal',
       orderedSlotAssignments: Array<string | null>(6).fill(null),
     },
     locks: [],
   }
 }
-export function vesselOptions(slot: SaveSlot, heroId: number, currentVesselId: number) {
-  const options = new Set(
-    [...gameRules.vessels.values()]
-      .filter(
-        (vessel) =>
-          vessel.heroEligibility.includes(heroId) &&
-          vesselAccess(slot, heroId, vessel.vesselId)?.unlockState === 'unlocked',
-      )
-      .map((vessel) => vessel.vesselId),
+
+export function vesselOptions(slot: SaveSlot, heroId: number, currentVesselId: number): number[] {
+  const access = planningAccess(slot)
+  const ids = [...gameRules.vessels.keys()].filter(
+    (id) => access.vesselState(heroId, id) === 'unlocked',
   )
-  observedLoadouts(slot)
-    .filter((loadout) => loadout.heroId === heroId)
-    .forEach((loadout) => options.add(loadout.vesselId))
-  if (currentVesselId) options.add(currentVesselId)
-  return [...options].sort((a, b) => a - b)
+  return ids.sort((a, b) => Number(b === currentVesselId) - Number(a === currentVesselId) || a - b)
 }

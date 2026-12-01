@@ -83,3 +83,16 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |TEXT-Q3|spawn_agent /root/tracked_map_tests|qa · gpt-6.2-sol / high|独立验证全量映射、普通与深夜词条搜索和静态构建；Chromium 13 项通过。|
 
 基线为 `30601ee`。两份客户端子线程的 session_meta 角色及 turn_context 模型、档位均与角色 TOML 一致。Provider 后端执行未独立验证。
+
+## 六槽配装与自动容器选择
+
+|任务|具名工具及路径|请求与客户端模型 / 档位|终态与验证|
+|---|---|---|---|
+|BUILD-S|spawn_agent /root/vessel_evidence|save_engine · gpt-6.2-astra / xhigh|完成。核对当前装备、容器物品与未知或锁定证据，增加合成读取回归。|
+|BUILD-A|spawn_agent /root/auto_planning|frontend · gpt-6.2-sol / high|完成。验证多容器搜索、必带实例与目标的交集、深夜锁位和窄屏虚拟遗物列表。|
+|BUILD-U|spawn_agent /root/blue_violet|ui_designer · gpt-6.2-astra / high|完成。主题、焦点、六类槽色和六页面十个视口验证。|
+|BUILD-M|spawn_agent /root/manual_six_slots|frontend · gpt-6.2-sol / high|完成。六槽同时显示、候选词条搜索、历史展示和草稿恢复。|
+|BUILD-Q|spawn_agent /root/planner_flow_qa|qa · gpt-6.2-sol / high|完成。Chromium/WebKit 各 16 项；补充持有证据后 followup_task 复验 46 项口径。|
+|BUILD-R|spawn_agent /root/unlock_sources|explorer · gpt-6-luna / high|完成。对照原生容器行、物品号和上游占位实现，记录进度位证据边界。|
+
+基线为 `00d5ebb`。核对了各子线程 session_meta 角色和 turn_context 的模型与档位，均符合配置。Provider 后端未独立验证。

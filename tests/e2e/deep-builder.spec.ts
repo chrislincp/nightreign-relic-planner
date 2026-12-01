@@ -17,7 +17,7 @@ test('fills all six slots and counts a verified effect family across ordinary an
   page,
 }) => {
   await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html')
-  await page.getByRole('button', { name: '深夜模式', exact: true }).click()
+  await page.getByRole('button', { name: '深夜六槽', exact: true }).click()
   await expect(page.getByRole('button', { name: '深夜槽 3', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
   await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
@@ -38,9 +38,12 @@ test('fills all six slots and counts a verified effect family across ordinary an
   await expect(page.getByRole('button', { name: '深夜槽 3', exact: true })).not.toContainText(
     '空槽位',
   )
-  await page.getByRole('button', { name: '普通模式', exact: true }).click()
-  await expect(page.getByText('深夜槽的遗物已保留。')).toBeVisible()
-  await page.getByRole('button', { name: '深夜模式', exact: true }).click()
+  await page.getByRole('button', { name: '普通三槽', exact: true }).click()
+  await expect(page.getByRole('button', { name: '普通三槽', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: '深夜六槽', exact: true }).click()
   await expect(page.getByRole('button', { name: '深夜槽 3', exact: true })).not.toContainText(
     '空槽位',
   )

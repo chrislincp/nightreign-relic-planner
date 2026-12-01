@@ -2,7 +2,7 @@
 
 ## 当前能力
 
-本地 Worker 接收一份内存副本，顺序解密并校验 14 个 BND4 条目。导入成功后，工作台可读取已占用的存档槽、持有的遗物实例、原始词条/诅咒、收藏与获取序号。能够识别的配装区返回每个原生预设的物理记录号、角色、名称、容器和六个有序实例引用。当前装备单独读取。配装区含缺失引用等歧义时，库存保留，预设和当前装备返回 null 并附诊断。
+本地 Worker 接收一份内存副本，顺序解密并校验 14 个 BND4 条目。导入成功后，工作台可读取已占用的存档槽、持有的遗物实例、原始词条/诅咒、收藏、获取序号及可按商品编号确认持有的容器。能够识别的配装区返回每个原生预设的物理记录号、角色、名称、容器和六个有序实例引用。当前装备单独读取。配装区含缺失引用等歧义时，库存保留，预设和当前装备返回 null 并附诊断。
 
 Windows 实机报告 App 1.03.3 / Regulation 1.03.5。该组授权副本的只读结果见 [项目进度](../PROGRESS.md)。允许写入的字节区间当前为空。原始备份下载由 UI 返回导入的原始 File。网站草稿包含 sourceHash 和 slotId，新存档须重新核对。
 
@@ -20,9 +20,27 @@ v2 报告中的 `raw-same` 覆盖槽号、句柄、状态及持有表行号、�
 | 遗物持有关系 | 从完整明文 +0x14 遍历 5120 个变长状态条目；跳过 0x94 到名字区，再 +0x5B8 到持有表头。持有表有 3065 个 14 字节条目。状态表与持有表按完整 32 位句柄关联；只展示数量为 1、关联唯一且存在的持有遗物。相同物品 ID、相同词条保留不同实例。已出售仅余状态的记录不会展示。[InventoryHandler](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py) |
 | 词条和实例 | 80 字节遗物状态的小端物品号取低 24 位；正词条 +16/+20/+24、诅咒 +56/+60/+64，0xffffffff 为空，保留位置对应、原始 ID 和未分类字段。其他字段随原件留在内存。获取序号读取完整 32 位。普通/深夜/颜色通过版本化物品号映射，未收录的返回 unknown。[两种上游解释](https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/utils/RelicParser.ts) |
 | 配装 | 匹配唯一的容器段标志，依次走过 10 组角色记录、通用容器、按结束标志定界的额外容器表，再读取至多 100 个 80 字节候选预设记录。在可读配置中支持六槽、空位和 Unicode 读取。跨槽身份不合并，重复引用或非持有引用降级为配装区未知。未证实名字写入长度、字符集、容量、记录计数器和时间字段语义。[VesselParser](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/vessel_handler.py) |
-| 解锁 | 编辑器 UnlockStateManager 对角色和容器统一返回 True。已读到容器配置或遗物装备并不能证明角色/容器/深夜解锁。返回未知，拒绝原生写入。[上游解锁占位](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L336-L369) |
+| 容器持有 | 在已核对总数的 14 字节持有表中读取高四位为 0xB 且数量大于零的记录。将句柄低 24 位与 1.03.5 容器定义的 goodsId 精确匹配，按槽输出去重后的 ownedVesselIds。即使配装区无法唯一定位，这项持有证据仍可读取。[物品条目](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L259-L280) |
+| 进度标志 | 容器参数有独立的 unlockFlag，0 表示角色起始容器。尚缺少经目标存档实证的事件位区位置和组偏移。原生进度字段保持未知，完整清单与原生写入待验证。[参数说明](https://github.com/vawser/Smithbox/blob/bd28b23df98dfba79b106e19e139fe21a9ecc0d0/src/Smithbox.Data/Assets/PARAM/NR/Param%20Annotations/English/ANTIQUE_STAND_PARAM_ST.json) · [上游进度读取占位](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/inventory_handler.py#L336-L369) |
 
 两份上游实现对武器状态长度的取值不同。Browser 使用标志扫描并以 80 字节跳过，Editor 的结构遍历使用 88 字节。这里选用后者，基于物品表总数和引用作交叉检查。Browser 还会读取第四对词条/诅咒，Editor 将相应位置标为未知或填充。本实现保存这两个原始值，等待实机对照。游戏内允许名称的字符和边界需从游戏输入行为和对照样本确认；编辑器的非 ASCII 开关不能充当规则依据。[上游名称对话框](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/ui/preset_name_dialog.py)
+
+## 网页配装采用的证据
+
+下列判断用于当前导入快照的本地手动规划和求解。原生解锁字段 `unlockedHeroes`、`unlockedVessels` 和 `deepUnlockState` 保留直接读取的进度信息。完整列表为 null 表示尚未解析。已有明确进度结论时，锁定优先。
+
+| 观察 | 规划结果 |
+| --- | --- |
+| 角色在官方六名初始角色中，或该角色有通过核对的当前装备 | 可选该角色及其起始容器。角色独占与通用资格依照版本目录。|
+| 当前非空配装 | 确认角色适配、六个位置、同槽持有、实例不重复，以及每件遗物的普通/深夜类型和颜色后，纳入该容器。通用容器适用于其他已确认角色。当前第 4–6 位有核对通过的深夜遗物时，已确认角色和容器可规划六槽。|
+| 持有能启用遗物仪式的容器商品 | 按 1.03.5 容器行的 goodsId 与独立导出的游戏内 GoodsInfo 用途逐项对应。73 个可解析布局中有 43 个符合，其中含八名基础角色各自的初始、商店、追忆、覆灰和封印容器，以及三个通用杯。正数量持有且角色可用时，支持当前本地规划。|
+| 三个已核实的扩展容器 | DLC 物品用途表逐项列出 9660 通用红杯。另有原版实机菜单的逐槽核对记录，覆盖追踪者的破旧杯和遗忘杯，其持有记录对应 9920、9921。三者均可按持有及角色资格纳入。|
+| 其余 27 个容器的商品 | 已匹配的持有项单独显示。它们尚缺少逐项的 DLC 商品用途或实机使用对照。若另有经核对的当前装备或明确进度，可以纳入规划。|
+| 仅有非空历史预设、预分配的空容器记录或库内深夜遗物 | 非空预设可作为历史记录查看。进度缺失时，此类记录不足以确认当前角色、容器或深夜可用。|
+
+原版官方指南说明购买特定杯可开启新的遗物仪式。这项规划推断适用于游戏正常产生的快照。独立导出的 GoodsInfo 提供商品用途，目标参数提供商品号、容器号、角色和槽位映射，三者与当前快照的正数量记录共同构成持有依据。缺少正面证据的选项保留未知。可用列表表示已确认范围，未必覆盖游戏内全部已解锁容器。[FromSoftware 小壶商人说明](https://nightreign.eldenring.jp/article/250531_1.html) · [GoodsInfo 游戏文本导出](https://github.com/mtuong1031/nightreign-vi/blob/8358244254002621f532a7e8a75976e228738677/Exported%20Text/Sumaries%20Goods.json) · [1.03.5 容器参数](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AntiqueStandParam.csv) · [DLC 用途表](https://github.com/V-Limit/Menial-Archive/blob/05f8bb8f814edde340c5410ffbdb5a79810f19ce/Nightreign_DLC-EN.html#L451-L455) · [追踪者实机核对记录](https://github.com/zestones/Evil-Nightreign/blob/cbf78195cf6c38c760d04d2ed40b882b0aaf2c87/nightreign/datagen/vessels.py#L24-L31) · [深夜槽说明](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained)
+
+进一步核实玩家实际进度的最小对照为同一角色槽、同一版游戏的购买前后两份离线备份。购买前记录目标容器是否可选；只购买该容器且保持当前装备，购买后记录菜单结果并退出保存。在本地比对商品条目及候选进度位，另取一次无操作保存排除自然变化。要确认一个未经核实的 DLC 商品，额外记录物品详情页的用途和同角色遗物仪式菜单即可。完整位表还需其他独立容器的重复对照。
 
 ## 私有备份与独立核查
 
