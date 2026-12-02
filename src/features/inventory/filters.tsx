@@ -1,45 +1,35 @@
 import { useState, type ChangeEvent } from 'react'
+import type { EffectPolarity } from '@/domain/effect/types'
 import type { EffectFilter, InventoryFilter } from '@/domain/inventory/filter'
 import { emptyFilter } from '@/domain/inventory/filter'
 import { Select } from '@/features/controls/select'
 import { colors, heroes, kinds, qualities } from '@/i18n/labels'
 import type { FilterTemplate } from '@/storage/preferences'
+import { EffectFilterInput } from './effect-filter-input'
 
-const parseIds = (value: string) =>
-  value
-    .split(/[,，\s]+/)
-    .filter((token) => /^\d+$/.test(token))
-    .map(Number)
-    .filter(Number.isSafeInteger)
 const numeric = (event: ChangeEvent<HTMLInputElement>) =>
   Number.isSafeInteger(event.target.valueAsNumber) ? event.target.valueAsNumber : undefined
 
 function EffectFields({
   title,
+  options,
   value,
   onChange,
 }: {
   title: string
+  options: readonly number[]
   value: EffectFilter
   onChange: (value: EffectFilter) => void
 }) {
-  // Keep delimiters while typing instead of rewriting the input with every parsed ID.
-  const [include, setInclude] = useState(value.include.join(', '))
-  const [exclude, setExclude] = useState(value.exclude.join(', '))
   return (
     <fieldset className="effect-fields">
       <legend>{title}词条</legend>
-      <label>
-        {title}包含
-        <input
-          value={include}
-          placeholder="词条 ID，用逗号分隔"
-          onChange={(event) => {
-            setInclude(event.target.value)
-            onChange({ ...value, include: parseIds(event.target.value) })
-          }}
-        />
-      </label>
+      <EffectFilterInput
+        label={title + '包含'}
+        options={options}
+        value={value.include}
+        onChange={(include) => onChange({ ...value, include })}
+      />
       <Select
         label={title + '匹配方式'}
         value={value.match}
@@ -49,17 +39,12 @@ function EffectFields({
           { value: 'any', label: '包含任一' },
         ]}
       />
-      <label>
-        {title}排除
-        <input
-          value={exclude}
-          placeholder="排除含任一 ID 的遗物"
-          onChange={(event) => {
-            setExclude(event.target.value)
-            onChange({ ...value, exclude: parseIds(event.target.value) })
-          }}
-        />
-      </label>
+      <EffectFilterInput
+        label={title + '排除'}
+        options={options}
+        value={value.exclude}
+        onChange={(exclude) => onChange({ ...value, exclude })}
+      />
       <div className="form-pair">
         <label>
           {title}最低等级
@@ -86,12 +71,20 @@ function EffectFields({
 
 interface FiltersProps {
   value: InventoryFilter
+  effectOptions: Record<EffectPolarity, readonly number[]>
   templates: FilterTemplate[]
   referencesKnown: boolean
   onChange: (value: InventoryFilter) => void
   onSave: (name: string, filter: InventoryFilter) => boolean
 }
-export function Filters({ value, templates, referencesKnown, onChange, onSave }: FiltersProps) {
+export function Filters({
+  value,
+  effectOptions,
+  templates,
+  referencesKnown,
+  onChange,
+  onSave,
+}: FiltersProps) {
   const [version, setVersion] = useState(0)
   const [name, setName] = useState('')
   const change = (updates: Partial<InventoryFilter>) => onChange({ ...value, ...updates })
@@ -187,12 +180,14 @@ export function Filters({ value, templates, referencesKnown, onChange, onSave }:
         <EffectFields
           key={`positive-${version}`}
           title="正面"
+          options={effectOptions.positive}
           value={value.positive}
           onChange={(positive) => change({ positive })}
         />
         <EffectFields
           key={`negative-${version}`}
           title="负面"
+          options={effectOptions.negative}
           value={value.negative}
           onChange={(negative) => change({ negative })}
         />

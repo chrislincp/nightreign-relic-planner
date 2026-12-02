@@ -86,10 +86,16 @@ it('finds tracked Chinese labels across lines alongside English and raw IDs', ()
     vigorEnglish.toLowerCase(),
     lines.join(''),
     lines[1],
+    '类别 辉剑',
+    '生命 +3',
+    '＃１２３４５',
     '#12345',
   ]) {
     expect(filterInventory(candidates, { ...emptyFilter(), query }, filterContext), query).toEqual([
       localizedRelic,
     ])
   }
+  expect(
+    filterInventory(candidates, { ...emptyFilter(), query: '辉剑 +3' }, filterContext),
+  ).toEqual([])
 })

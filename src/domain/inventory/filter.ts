@@ -1,4 +1,5 @@
 import { getEffectSearchTerms } from '../effect/catalog'
+import { matchesSearchWords, normalizeSearchText, searchWords } from '../effect/search'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
 
@@ -57,17 +58,23 @@ function matchesGroup(
   return group.match === 'all' ? group.include.every(has) : group.include.some(has)
 }
 
-function searchableText(text: string): string {
-  return text.toLowerCase().replace(/[\r\n]+/g, '')
-}
-
 export function filterInventory(
   relics: readonly Relic[],
   filter: InventoryFilter,
   context: FilterContext,
 ) {
   const { definitions, referenced } = context
-  const query = searchableText(filter.query.trim())
+  const words = searchWords(filter.query)
+  const effectMatches = new Map<number, boolean>()
+  function matchesEffect(id: number) {
+    const cached = effectMatches.get(id)
+    if (cached !== undefined) return cached
+    const labels = definitions.get(id)?.localizations
+    const terms = [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
+    const matches = matchesSearchWords(terms.map(normalizeSearchText), words)
+    effectMatches.set(id, matches)
+    return matches
+  }
   const selected = relics.flatMap((relic, index) => {
     if (
       (filter.color && relic.color !== filter.color) ||
@@ -92,16 +99,9 @@ export function filterInventory(
       })
     )
       return []
-    if (query) {
-      const terms = [
-        String(relic.itemId),
-        ...(context.names?.get(relic.itemId) ?? []),
-        ...effects.flatMap((id) => {
-          const labels = definitions.get(id)?.localizations
-          return [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
-        }),
-      ]
-      if (!terms.some((term) => searchableText(term).includes(query))) return []
+    if (words.length && !effects.some(matchesEffect)) {
+      const names = [String(relic.itemId), ...(context.names?.get(relic.itemId) ?? [])]
+      if (!matchesSearchWords(names.map(normalizeSearchText), words)) return []
     }
     const rank =
       filter.order === 'effects'

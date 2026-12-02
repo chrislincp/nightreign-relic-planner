@@ -214,3 +214,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |---|---|---|
 |frontend · /root/floating_select|gpt-6.2-sol / high|迁移全部原生下拉，核对禁用、标签、匹配策略切换与键盘选择。|
 |qa · /root/floating_qa|gpt-6.2-sol / high|使用合成存档验收手机宽度上翻、滚动跟随、外部关闭与父容器布局稳定。Chromium 和 WebKit 各通过 42 项。|
+
+## 词条名称搜索 · 2026-12-02
+
+基线 `e129831`。两项任务均通过具名 spawn_agent 派发，已核对客户端 session_meta 与本次 turn_context；Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与证据|
+|---|---|---|
+|frontend · /root/name_filters|gpt-6.2-sol / high|四个包含和排除字段接入浮层、逐项移除、批量 ID 与旧模板。Chromium 定向 6 项通过。|
+|qa · /root/name_qa|gpt-6.2-sol / high|在旧构建复现输入名称无候选；在合成存档上验证正负筛选、多选、模板还原和键盘操作。自动化场景见 tests/e2e/planner.spec.ts。|

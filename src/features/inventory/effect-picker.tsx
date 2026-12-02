@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DropdownPopup } from '@/features/controls/dropdown-popup'
 import { getEffectLabel, getEffectSearchTerms } from '@/domain/effect/catalog'
+import { matchesSearchWords, normalizeSearchText, searchWords } from '@/domain/effect/search'
 
 interface EffectPickerProps {
   label: string
@@ -10,10 +11,19 @@ interface EffectPickerProps {
   required?: boolean
   openOnFocus?: boolean
   validateQuery?: boolean
+  placeholder?: string
+  getInputOption?: (query: string) => PickerChoice | undefined
+  uncommittedMessage?: string
 }
 
-function searchText(text: string) {
-  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+interface PickerChoice {
+  value: string
+  label: string
+}
+
+export function effectChoiceLabel(id: number) {
+  const name = getEffectLabel(id)
+  return name === '#' + id ? name : name + ' · #' + id
 }
 
 export function EffectPicker({
@@ -24,6 +34,9 @@ export function EffectPicker({
   required,
   openOnFocus = true,
   validateQuery = false,
+  placeholder = '输入词条名称或 ID',
+  getInputOption,
+  uncommittedMessage,
 }: EffectPickerProps) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -32,38 +45,35 @@ export function EffectPicker({
   const [active, setActive] = useState(-1)
   const choices = useMemo(
     () =>
-      options.map((id) => {
-        const name = getEffectLabel(id)
-        return {
-          id,
-          label: name === '#' + id ? name : name + ' · #' + id,
-          terms: [String(id), ...getEffectSearchTerms(id)].map(searchText),
-        }
-      }),
+      options.map((id) => ({
+        id,
+        label: effectChoiceLabel(id),
+        terms: ['#' + id, ...getEffectSearchTerms(id)].map(normalizeSearchText),
+      })),
     [options],
   )
-  const words = query.trim().split(/\s+/).map(searchText)
-  const matches = choices.filter(({ terms, id }) =>
-    words.every((word) =>
-      word.startsWith('#')
-        ? String(id).includes(word.slice(1))
-        : terms.some((term) => term.includes(word)),
-    ),
-  )
+  const words = searchWords(query)
+  const matches = choices.filter(({ terms }) => matchesSearchWords(terms, words))
+  const inputOption = getInputOption?.(query)
+  const results = matches.map(({ id, label }) => ({ value: String(id), label }))
+  const suggestions = inputOption
+    ? [inputOption, ...results.filter(({ value }) => value !== inputOption.value)]
+    : results
   const selection = choices.find(({ id }) => String(id) === value)
   const missingSelection = !selection && (required || (validateQuery && query.trim() !== ''))
+  const showUncommittedMessage = uncommittedMessage && !open && query.trim() !== ''
 
   useEffect(() => {
     input.current?.setCustomValidity(missingSelection ? '请从列表中选择一个词条。' : '')
   }, [missingSelection])
 
-  function choose(id: number) {
-    onChange(String(id))
+  function choose(choice: PickerChoice) {
+    onChange(choice.value)
     setQuery('')
     setActive(-1)
     setOpen(false)
   }
-  const activeId = open && matches[active] ? listId + '-' + matches[active].id : undefined
+  const activeId = open && suggestions[active] ? listId + '-' + active : undefined
 
   return (
     <div className="effect-picker">
@@ -78,15 +88,19 @@ export function EffectPicker({
         aria-controls={open ? listId : undefined}
         aria-expanded={open}
         aria-activedescendant={activeId}
+        aria-describedby={showUncommittedMessage ? listId + '-hint' : undefined}
         required={required}
-        placeholder="输入词条名称或 ID"
+        placeholder={placeholder}
         value={selection ? selection.label.replace(/[\r\n]+/g, ' ') : query}
         onFocus={(event) => {
           if (openOnFocus) setOpen(true)
           if (selection) event.currentTarget.select()
         }}
         onClick={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onBlur={() => {
+          if (inputOption) choose(inputOption)
+          else setOpen(false)
+        }}
         onChange={(event) => {
           if (value) onChange('')
           setQuery(event.target.value)
@@ -106,15 +120,15 @@ export function EffectPicker({
             setOpen(true)
             setActive(
               event.key === 'ArrowDown'
-                ? Math.min(active + 1, matches.length - 1)
+                ? Math.min(active + 1, suggestions.length - 1)
                 : active < 0
-                  ? matches.length - 1
+                  ? suggestions.length - 1
                   : Math.max(0, active - 1),
             )
           } else if (event.key === 'Enter' && open) {
             event.preventDefault()
-            const match = matches[active] ?? matches[0]
-            if (match) choose(match.id)
+            const choice = suggestions[active] ?? suggestions[0]
+            if (choice) choose(choice)
           }
         }}
       />
@@ -130,6 +144,11 @@ export function EffectPicker({
           清除
         </button>
       )}
+      {showUncommittedMessage && (
+        <small className="muted" id={listId + '-hint'}>
+          {uncommittedMessage}
+        </small>
+      )}
       <DropdownPopup
         open={open}
         anchor={input}
@@ -139,22 +158,22 @@ export function EffectPicker({
         onDismiss={() => setOpen(false)}
       >
         {open &&
-          matches.map(({ id, label: optionLabel }, index) => (
+          suggestions.map((choice, index) => (
             <button
               type="button"
               role="option"
               tabIndex={-1}
-              key={id}
-              id={listId + '-' + id}
-              aria-selected={String(id) === value}
+              key={choice.value}
+              id={listId + '-' + index}
+              aria-selected={choice.value === value}
               data-active={index === active}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(id)}
+              onClick={() => choose(choice)}
             >
-              {optionLabel}
+              {choice.label}
             </button>
           ))}
-        {matches.length === 0 && <span role="status">没有匹配的词条</span>}
+        {suggestions.length === 0 && <span role="status">没有匹配的词条</span>}
       </DropdownPopup>
     </div>
   )

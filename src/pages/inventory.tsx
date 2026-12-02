@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
+import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
 import type { SaveSlot } from '@/domain/save'
 import { Select } from '@/features/controls/select'
@@ -27,6 +28,7 @@ export function Inventory({ slot, templates, onSaveFilter }: InventoryProps) {
     [slot],
   )
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
+  const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
   const relics = useMemo(
     () =>
@@ -52,6 +54,7 @@ export function Inventory({ slot, templates, onSaveFilter }: InventoryProps) {
       <div className="inventory-grid">
         <Filters
           value={filter}
+          effectOptions={effectOptions}
           onChange={setFilter}
           templates={templates}
           onSave={onSaveFilter}

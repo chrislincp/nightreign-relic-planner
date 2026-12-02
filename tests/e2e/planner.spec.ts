@@ -115,6 +115,28 @@ async function importFixture(page: Page, buffer = fixture) {
   await expect(page.getByText('存档导入成功。')).toBeVisible()
 }
 
+function inventoryEffectInput(page: Page, label: string) {
+  return page.getByLabel(label, { exact: true }).and(page.locator('input'))
+}
+
+async function enterInventoryEffectIds(page: Page, label: string, ids: string) {
+  const input = inventoryEffectInput(page, label)
+  await input.scrollIntoViewIfNeeded()
+  await input.fill(ids)
+  await input.press('Enter')
+}
+
+async function selectInventoryEffect(page: Page, label: string, query: string, id: number) {
+  const input = inventoryEffectInput(page, label)
+  await input.scrollIntoViewIfNeeded()
+  await input.fill(query)
+  const menu = await dropdownList(input)
+  await menu.getByRole('option', { name: new RegExp(`#${id}$`) }).click()
+  await expect(page.getByRole('list', { name: label + '已选词条', exact: true })).toContainText(
+    chineseLabels[String(id) as keyof typeof chineseLabels],
+  )
+}
+
 async function applyBasicSolution(page: Page) {
   await navigate(page, '智能配装')
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
@@ -152,8 +174,8 @@ test('imports and filters an artificial save on the checked static build @produc
   await navigate(page, '遗物仓库')
   await expect(page.getByRole('option', { name: /普通遗物/ })).toHaveCount(3)
   await expect(page.getByRole('option', { name: /深夜遗物/ })).toHaveCount(3)
-  await page.getByLabel('正面包含', { exact: true }).fill('90123')
-  await page.getByLabel('负面排除', { exact: true }).fill('90124')
+  await enterInventoryEffectIds(page, '正面包含', '90123')
+  await enterInventoryEffectIds(page, '负面排除', '90124')
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(3)
   await page.getByRole('option', { name: /普通遗物 #100/ }).click()
   await expect(page.getByRole('complementary', { name: '遗物详情' })).toContainText('ID 90123')
@@ -213,9 +235,9 @@ test('saves explicit local drafts and filter templates, then restores them after
   await page.goto('/')
   await importFixture(page)
   await navigate(page, '遗物仓库')
-  await page.getByLabel('负面排除', { exact: true }).fill('90124')
-  await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
+  await inventoryEffectInput(page, '负面排除').fill('90124')
   await page.getByRole('textbox', { name: '筛选模板名称' }).fill(TEMPLATE_NAME)
+  await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
   await page.getByRole('button', { name: '保存筛选', exact: true }).click()
   await applyBasicSolution(page)
   await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill(DRAFT_NAME)
@@ -233,7 +255,130 @@ test('saves explicit local drafts and filter templates, then restores them after
     TEMPLATE_NAME,
   )
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
-  await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
+  await expect(page.getByRole('list', { name: '负面排除已选词条' })).toContainText('#90124')
+})
+
+test('selects inventory include and exclude terms by name and restores a name-selected template', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '遗物仓库')
+  const relics = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  const empty = page.getByText('没有符合条件的遗物。', { exact: true })
+  const reset = page.getByRole('button', { name: '重置', exact: true })
+  await expect(relics).toHaveCount(6)
+
+  const role = page.getByRole('combobox', { name: '适用角色', exact: true })
+  await role.focus()
+  await role.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 8)
+  })
+  await page.keyboard.press('Tab')
+  const positiveInclude = inventoryEffectInput(page, '正面包含')
+  await expect(positiveInclude).toBeFocused()
+  await page.keyboard.insertText('强韧')
+  await expect((await dropdownList(positiveInclude)).getByRole('option')).toContainText(
+    chineseLabels[7_001_000],
+  )
+  await positiveInclude.press('ArrowDown')
+  await positiveInclude.press('Enter')
+  await expect(page.getByRole('list', { name: '正面包含已选词条' })).toContainText(
+    chineseLabels[7_001_000],
+  )
+  await expect(relics).toHaveCount(1)
+  await expect(relics).toContainText('普通遗物 #109')
+  await selectInventoryEffect(page, '正面包含', '物理 3', 6_001_400)
+  await expect(empty).toBeVisible()
+  await selectDropdown(
+    page.getByRole('combobox', { name: '正面匹配方式', exact: true }),
+    '包含任一',
+  )
+  await expect(relics).toHaveCount(2)
+  await selectInventoryEffect(page, '正面排除', '辉剑圆阵', 7_122_700)
+  await expect(relics).toHaveCount(1)
+  await expect(relics).toContainText('深夜遗物 #30000')
+
+  await reset.click()
+  const negativeInclude = inventoryEffectInput(page, '负面包含')
+  await negativeInclude.scrollIntoViewIfNeeded()
+  await negativeInclude.fill('强韧')
+  await expect(page.getByText('没有匹配的词条', { exact: true })).toBeVisible()
+  await negativeInclude.press('Escape')
+  await expect(page.getByText('请从候选中选择词条以应用筛选。', { exact: true })).toBeVisible()
+  await expect(relics).toHaveCount(6)
+  await selectInventoryEffect(page, '负面包含', '中毒 量表', 6_820_000)
+  await expect(relics).toHaveCount(1)
+  await expect(relics).toContainText('深夜遗物 #30000')
+  await reset.click()
+  await selectInventoryEffect(page, '负面排除', '累积中毒', 6_820_000)
+  await expect(relics).toHaveCount(5)
+
+  const templateName = '按词条名称选出的模板'
+  await page.getByRole('textbox', { name: '筛选模板名称' }).fill(templateName)
+  await page.getByRole('button', { name: '保存筛选', exact: true }).click()
+  await reset.click()
+  await expect(relics).toHaveCount(6)
+  await selectDropdown(
+    page.getByRole('combobox', { name: '载入筛选模板', exact: true }),
+    templateName,
+  )
+  await expect(relics).toHaveCount(5)
+  await expect(page.getByRole('list', { name: '负面排除已选词条' })).toContainText(
+    chineseLabels[6_820_000],
+  )
+})
+
+test('keeps exact batch IDs and loads an existing ID-only inventory template', async ({ page }) => {
+  const templateName = '旧版 ID 模板'
+  await page.addInitScript((name) => {
+    localStorage.setItem(
+      'nightreign.planner.v1',
+      JSON.stringify({
+        filters: [
+          {
+            id: 'synthetic-legacy-filter',
+            name,
+            filter: {
+              query: '',
+              order: 'matches',
+              positive: { include: [], exclude: [], match: 'all' },
+              negative: { include: [], exclude: [90124], match: 'all' },
+            },
+          },
+        ],
+        drafts: [],
+      }),
+    )
+  }, templateName)
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  const relics = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await selectDropdown(
+    page.getByRole('combobox', { name: '载入筛选模板', exact: true }),
+    templateName,
+  )
+  await expect(relics).toHaveCount(4)
+  await expect(page.getByRole('list', { name: '负面排除已选词条' })).toContainText('#90124')
+
+  const positiveInclude = inventoryEffectInput(page, '正面包含')
+  await positiveInclude.scrollIntoViewIfNeeded()
+  await positiveInclude.fill('90123，90125, 9999999')
+  await positiveInclude.press('Tab')
+  const selected = page.getByRole('list', { name: '正面包含已选词条' })
+  await expect(selected.getByRole('listitem')).toHaveCount(3)
+  for (const id of [90123, 90125, 9999999]) {
+    await expect(selected).toContainText(`#${id}`)
+  }
+  await expect(page.getByText('没有符合条件的遗物。', { exact: true })).toBeVisible()
+  await selectDropdown(
+    page.getByRole('combobox', { name: '正面匹配方式', exact: true }),
+    '包含任一',
+  )
+  await expect(relics).toHaveCount(4)
+  await selected.getByRole('button', { name: '移除正面包含词条 #9999999' }).click()
+  await expect(selected.getByRole('listitem')).toHaveCount(2)
 })
 
 test('shows and searches tracked Chinese labels on the static build @production', async ({
@@ -337,7 +482,7 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await expect(negative.getByText('#90124', { exact: true })).toBeVisible()
 
   for (const [query, itemLabel] of [
-    [physicalAttackLabel, '深夜遗物 #30000'],
+    ['物理 ＋3', '深夜遗物 #30000'],
     [vigorLabel, '深夜遗物 #30000'],
     [poiseEnglish, '普通遗物 #109'],
     ['90125', '普通遗物 #109'],
@@ -649,6 +794,12 @@ test('combines fuzzy positive and negative filters for a confirmed deep slot', a
   await expect(deep).toHaveAttribute('aria-pressed', 'true')
   const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
   await expect(candidates).toHaveCount(2)
+  const search = page.getByRole('searchbox', { name: '搜索候选遗物' })
+  await search.fill('中毒 量表')
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates).toContainText(chineseLabels[6_820_000])
+  await search.clear()
+  await expect(candidates).toHaveCount(2)
   const positive = page.getByRole('combobox', { name: '深夜词条', exact: true })
   await positive.fill('物理 3')
   await page.getByRole('option', { name: /#6001400/ }).click()
@@ -771,7 +922,12 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveText('普通模式')
   await advanced.click()
   await page.getByText('选择必带遗物', { exact: true }).click()
-  await page.getByLabel('搜索必带遗物', { exact: true }).fill('安定者的遗物')
+  const requiredSearch = page.getByRole('searchbox', { name: '搜索必带遗物' })
+  await requiredSearch.fill('强韧 １')
+  await expect(page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')).toContainText(
+    '普通遗物 #118',
+  )
+  await requiredSearch.fill('安定者的遗物')
   await page.getByRole('option', { name: /安定者的遗志 #2070/ }).click()
   await page.getByRole('button', { name: '添加为必带遗物' }).click()
   await expect(page.getByRole('button', { name: /移除必带遗物.*c0800013/ })).toBeVisible()
@@ -1003,7 +1159,7 @@ test('keeps inventory filtering available without a planner slot selector', asyn
   await expect(page.getByRole('combobox', { name: '匹配配装槽位', exact: true })).toHaveCount(0)
   const inventory = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
   await expect(inventory).toHaveCount(6)
-  await page.getByLabel('正面包含', { exact: true }).fill('90125')
+  await enterInventoryEffectIds(page, '正面包含', '90125')
   await expect(inventory).toHaveCount(1)
   await expect(inventory).toContainText('普通遗物 #109')
   await expect(page.getByRole('combobox', { name: '排序', exact: true })).toBeEnabled()
