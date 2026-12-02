@@ -1,5 +1,7 @@
 import { gameRules, startingHeroIds } from '@/domain/effect/catalog'
 import type { ActiveLoadout, SaveSlot } from '@/domain/save'
+import { PRESET_ADD_LAYOUT_ID } from '@/domain/save/transaction/profile/add-layout'
+import { recordCount } from '@/domain/save/transaction/profile/record-layout'
 import { checkSlotEligibility, resolveVessel, vesselSlots } from '@/domain/vessel/eligibility'
 import type { UnlockState } from '@/domain/vessel/types'
 
@@ -82,13 +84,22 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
     if (orderedSlotAssignments.slice(3).some((id) => id !== null)) equippedDepth = true
   }
 
+  const layout = slot.nativePresetLayout
+  const writableRows =
+    slot.nativePresetExport === 'edit' &&
+    layout?.id === PRESET_ADD_LAYOUT_ID &&
+    layout.rows?.length === recordCount
+      ? layout.rows
+      : undefined
   for (const active of slot.activeLoadouts ?? []) {
-    const selected =
-      planning &&
-      slot.presets?.some(
-        (preset) =>
-          preset.selected && preset.heroId === active.heroId && preset.vesselId === active.vesselId,
-      )
+    // The selector addresses a physical row. Its saved assignments supply no current gear evidence.
+    const selected = slot.presets?.some(
+      (preset) =>
+        preset.selected &&
+        preset.heroId === active.heroId &&
+        preset.vesselId === active.vesselId &&
+        (planning || typeof writableRows?.[preset.recordIndex] === 'number'),
+    )
     observe(active, selected)
   }
   if (planning) {

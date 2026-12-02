@@ -13,6 +13,8 @@ export const NATIVE_VESSEL = 1000
 export const NATIVE_EXISTING_NAME = 'Synthetic Wylder'
 export const NATIVE_OTHER_HERO_NAME = 'Synthetic Guardian'
 export const NATIVE_DUPLICATE_NAME = 'Synthetic Twin'
+export const NATIVE_SCHOLAR = { heroId: 9, vesselId: 9000 }
+export const NATIVE_SCHOLAR_PRESET_NAME = 'Synthetic Scholar'
 export const NATIVE_RELIC_IDS = [100, 101, 109, 30000, 30001, 30009]
 export const NATIVE_EQUIPPED = [0, 1, 2, 3, 4, 5]
 export const NATIVE_EXISTING = [1, 0, 2, 3, 4, 5]
@@ -38,7 +40,15 @@ function writeHandles(slot: Buffer, start: number, relics: readonly number[]) {
   }
 }
 
-export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
+export function nativeExportSave(
+  presetCount = 2,
+  {
+    opaqueEmptyRow,
+    selectedScholar = false,
+  }: { opaqueEmptyRow?: number; selectedScholar?: boolean } = {},
+) {
+  const totalPresets = presetCount + Number(selectedScholar)
+  if (totalPresets > 100) throw new Error('Fixture exceeds the native preset capacity')
   const baseline = makeSyntheticSlot()
   const slot = Buffer.alloc(anchor + 8 + 0x2c00 + 32)
   const fourRelicsEnd = firstRelic + 4 * 80
@@ -70,6 +80,7 @@ export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
 
   const inlineVessels = [NATIVE_VESSEL, 2000, 3000]
   const selectedRows = [0, presetCount > 4 ? 4 : 1]
+  if (selectedScholar) selectedRows[NATIVE_SCHOLAR.heroId - 1] = presetCount
   for (let i = 0; i < 10; i++) {
     const hero = heroStart + i * 120
     slot[hero] = i + 1
@@ -97,9 +108,18 @@ export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
     { name: NATIVE_DUPLICATE_NAME, hero: 1, vessel: NATIVE_VESSEL, relics: NATIVE_TWIN },
     { name: 'Selected Guardian', hero: 2, vessel: 2000, relics: [0] },
   ]
+  if (selectedScholar) {
+    // Scholar's active starter vessel in the extra table has six empty slots.
+    existing[presetCount] = {
+      name: NATIVE_SCHOLAR_PRESET_NAME,
+      hero: NATIVE_SCHOLAR.heroId,
+      vessel: NATIVE_SCHOLAR.vesselId,
+      relics: [],
+    }
+  }
   for (let i = 0; i < 100; i++) {
     const row = NATIVE_ROWS_START + i * NATIVE_ROW_BYTES
-    if (i >= presetCount) {
+    if (i >= totalPresets) {
       slot.writeUInt32LE(0xffffffff, row + 44)
       continue
     }
@@ -111,7 +131,7 @@ export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
     }
     slot[row] = 1
     slot[row + 1] = preset.hero
-    slot[row + 3] = presetCount - 1 - i
+    slot[row + 3] = totalPresets - 1 - i
     slot.write(preset.name, row + 4, 'utf16le')
     if (i < 2) slot[row + 40] = 0x73
     slot.writeUInt32LE(preset.vessel, row + 44)

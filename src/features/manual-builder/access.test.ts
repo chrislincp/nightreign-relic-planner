@@ -96,7 +96,7 @@ describe('ROSTER-EMPTY selected native preset evidence', () => {
     { vesselId: 4000, deepRelic: true },
     { vesselId: 4001, deepRelic: false },
   ])(
-    'makes Duchess available for planning with vessel $vesselId and saved depth relic $deepRelic',
+    'confirms Duchess with vessel $vesselId and saved depth relic $deepRelic',
     async ({ vesselId, deepRelic }) => {
       const slot = await emptyDuchessSnapshot(vesselId, {
         heroId: 4,
@@ -112,8 +112,9 @@ describe('ROSTER-EMPTY selected native preset evidence', () => {
       expect(planning.deepState).toBe('unknown')
 
       const native = nativePresetAccess(slot)
-      expect(native.heroState(4)).toBe('unknown')
-      expect(native.vesselState(4, 4000)).toBe('unknown')
+      expect(native.heroState(4)).toBe('unlocked')
+      expect(native.heroState(6)).toBe('unknown')
+      expect(native.vesselEvidence(4, 4000)).toBe('starting')
       expect(native.vesselState(4, 4001)).toBe('unknown')
       expect(native.deepState).toBe('unknown')
     },
@@ -139,22 +140,39 @@ describe('ROSTER-EMPTY selected native preset evidence', () => {
   ])('keeps Duchess unknown with $reason', async ({ currentVesselId, history }) => {
     const slot = await emptyDuchessSnapshot(currentVesselId, history)
     expect(planningAccess(slot).heroState(4)).toBe('unknown')
+    expect(nativePresetAccess(slot).heroState(4)).toBe('unknown')
     expect(vesselOptions(slot, 4, currentVesselId)).toEqual([])
   })
 
-  it('honors explicit hero, vessel and depth locks with a matching selected preset', async () => {
+  it.each([
+    ['planning', planningAccess],
+    ['native export', nativePresetAccess],
+  ] as const)('honors explicit locks in %s', async (_purpose, access) => {
     const slot = await emptyDuchessSnapshot(4000, { heroId: 4, vesselId: 4000, selected: true })
-    const heroLocked = planningAccess({ ...slot, unlockedHeroes: [1] })
+    const heroLocked = access({ ...slot, unlockedHeroes: [1] })
     expect(heroLocked.heroState(4)).toBe('locked')
     expect(heroLocked.vesselState(4, 4000)).toBe('locked')
 
-    const vesselLocked = planningAccess({ ...slot, unlockedVessels: [1000] })
+    const vesselLocked = access({ ...slot, unlockedVessels: [1000] })
     expect(vesselLocked.heroState(4)).toBe('unknown')
     expect(vesselLocked.vesselState(4, 4000)).toBe('locked')
 
-    const depthLocked = planningAccess({ ...slot, deepUnlockState: 'locked' })
+    const depthLocked = access({ ...slot, deepUnlockState: 'locked' })
     expect(depthLocked.heroState(4)).toBe('unlocked')
     expect(depthLocked.deepState).toBe('locked')
+  })
+
+  it('requires an editable layout and a live physical row for native selection evidence', async () => {
+    const slot = await emptyDuchessSnapshot(4000, { heroId: 4, vesselId: 4000, selected: true })
+    const layout = slot.nativePresetLayout!
+    for (const candidate of [
+      { ...slot, nativePresetExport: undefined },
+      { ...slot, nativePresetLayout: undefined },
+      { ...slot, nativePresetLayout: { ...layout, rows: layout.rows.slice(0, 1) } },
+      { ...slot, presets: slot.presets!.map((row) => ({ ...row, recordIndex: 1 })) },
+    ]) {
+      expect(nativePresetAccess(candidate).heroState(4)).toBe('unknown')
+    }
   })
 })
 

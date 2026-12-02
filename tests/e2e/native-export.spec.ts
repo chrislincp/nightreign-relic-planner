@@ -10,6 +10,8 @@ import {
   NATIVE_RELIC_IDS,
   NATIVE_ROW_BYTES,
   NATIVE_ROWS_START,
+  NATIVE_SCHOLAR,
+  NATIVE_SCHOLAR_PRESET_NAME,
   NATIVE_SLOT_INDEX,
   NATIVE_TWIN,
   NATIVE_VESSEL,
@@ -112,6 +114,7 @@ function writeExpectedAddition(
   order: readonly (number | null)[],
   startedAt: number,
   finishedAt: number,
+  target = { heroId: 1, vesselId: NATIVE_VESSEL },
 ) {
   const addedRow = rowOffset(index)
   expect(expected[addedRow]).toBe(0)
@@ -127,9 +130,9 @@ function writeExpectedAddition(
   }
   clearExpectedRow(expected, index)
   expected[addedRow] = 1
-  expected[addedRow + 1] = 1
+  expected[addedRow + 1] = target.heroId
   writeExpectedName(expected, index, name)
-  expected.writeUInt32LE(NATIVE_VESSEL, addedRow + 44)
+  expected.writeUInt32LE(target.vesselId, addedRow + 44)
   for (const [slot, relic] of order.entries()) {
     expected.writeUInt32LE(nativeRelicHandle(relic), addedRow + 48 + slot * 4)
   }
@@ -248,6 +251,29 @@ async function addPreset(page: Page, name: string) {
   await expect(preset(page, name)).toBeVisible()
 }
 
+async function saveLocalPreset(page: Page, name: string) {
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(name)
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  const local = page.getByRole('article', { name, exact: true })
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+}
+
+async function stageLocalPreset(page: Page, localName: string, gameName: string) {
+  const local = page.getByRole('article', { name: localName, exact: true })
+  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `将「${localName}」加入游戏预设` })
+  const gameInput = dialog.getByRole('textbox', { name: '预设名称', exact: true })
+  await expect(gameInput).toHaveValue('')
+  const stage = dialog.getByRole('button', { name: '加入游戏预设', exact: true })
+  await expect(stage).toBeDisabled()
+  await gameInput.fill(gameName)
+  await stage.click()
+  await expect(dialog).toBeHidden()
+  await expect(preset(page, gameName).getByText('待导出', { exact: true })).toBeVisible()
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+}
+
 async function renamePreset(page: Page, index: number, name: string, newName: string) {
   await preset(page, name, index).getByRole('button', { name: '编辑名称', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: `编辑「${name}（记录 #${index}）」的名称` })
@@ -268,7 +294,7 @@ async function deletePreset(page: Page, index: number, name: string) {
   await expect(dialog).toBeHidden()
 }
 
-async function reimportSave(page: Page, path: string, exported: Buffer) {
+async function reimportSave(page: Page, path: string, exported: Buffer, hero = '追踪者') {
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: '关闭存档', exact: true }).click()
   await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
@@ -276,7 +302,7 @@ async function reimportSave(page: Page, path: string, exported: Buffer) {
   await navigate(page, '备份与导出')
   await expect(page.getByText(sha256(exported), { exact: true })).toBeVisible()
   await navigate(page, '预设管理')
-  await selectHero(page, '追踪者')
+  await selectHero(page, hero)
 }
 
 async function expectOriginalBackup(
@@ -368,11 +394,7 @@ test('stages the selected local preset for export without replacing the current 
     nativeExportSave(),
   )
   await buildLoadout(page, order)
-  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(localName)
-  await page.getByRole('button', { name: '保存预设', exact: true }).click()
-  await page.getByRole('button', { name: '前往查看', exact: true }).click()
-  const local = page.getByRole('article', { name: localName, exact: true })
-  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await saveLocalPreset(page, localName)
   await expectTotal(page, 2)
 
   await navigate(page, '备份与导出')
@@ -381,17 +403,7 @@ test('stages the selected local preset for export without replacing the current 
   await expectCurrentEquipment(page)
   await navigate(page, '预设管理')
 
-  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: `将「${localName}」加入游戏预设` })
-  const gameInput = dialog.getByRole('textbox', { name: '预设名称', exact: true })
-  await expect(gameInput).toHaveValue('')
-  const stage = dialog.getByRole('button', { name: '加入游戏预设', exact: true })
-  await expect(stage).toBeDisabled()
-  await gameInput.fill(gameName)
-  await stage.click()
-  await expect(dialog).toBeHidden()
-  await expect(preset(page, gameName).getByText('待导出', { exact: true })).toBeVisible()
-  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await stageLocalPreset(page, localName, gameName)
   await expectTotal(page, 3)
 
   await navigate(page, '备份与导出')
@@ -402,6 +414,77 @@ test('stages the selected local preset for export without replacing the current 
   })
   await reimportSave(page, output, exported)
   await expectPresetLoadout(page, 2, gameName, order)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('exports a local Scholar preset with an empty selected starter loadout offline', async ({
+  page,
+  context,
+}, testInfo) => {
+  const localName = '学者离线预设'
+  const gameName = 'Scholar Local'
+  const starter = '学者 · 初始容器'
+  const empty = [null, null, null, null, null, null]
+  const order = [0, null, null, null, null, null]
+  const output = testInfo.outputPath('synthetic-scholar.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(2, { selectedScholar: true }),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '学者')
+  await expectTotal(page, 3)
+  const selected = preset(page, NATIVE_SCHOLAR_PRESET_NAME, 2)
+  await expect(selected).toContainText(`${starter} · 已填 0 槽`)
+  await expect(selected).toContainText('游戏当前选中')
+  await expect(preset(page, gameName)).toHaveCount(0)
+  await expectPresetLoadout(page, 2, NATIVE_SCHOLAR_PRESET_NAME, empty)
+
+  await buildLoadout(page, order)
+  await expect(page.getByRole('radio', { name: '学者', exact: true })).toBeChecked()
+  await expect(page.getByRole('button', { name: starter, exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await saveLocalPreset(page, localName)
+  await selectHero(page, '追踪者')
+  await expectCurrentEquipment(page)
+  await navigate(page, '预设管理')
+  await selectHero(page, '学者')
+  await stageLocalPreset(page, localName, gameName)
+  await expectTotal(page, 4)
+  await expect(selected).toContainText('游戏当前选中')
+
+  await navigate(page, '手动配装')
+  await expect(page.getByRole('radio', { name: '追踪者', exact: true })).toBeChecked()
+  await expectLoadout(page, NATIVE_EQUIPPED)
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedAddition(
+      expected,
+      decrypted,
+      3,
+      gameName,
+      order,
+      startedAt,
+      Date.now(),
+      NATIVE_SCHOLAR,
+    )
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, output, exported, '学者')
+  await expectTotal(page, 4)
+  await expect(preset(page, gameName, 3).getByText('游戏原生', { exact: true })).toBeVisible()
+  await expect(selected).toContainText('游戏当前选中')
+  await expectPresetLoadout(page, 3, gameName, order)
+  await expectPresetLoadout(page, 2, NATIVE_SCHOLAR_PRESET_NAME, empty)
+  await selectHero(page, '追踪者')
   await expectCurrentEquipment(page)
   expectPrivate()
 })
@@ -811,7 +894,7 @@ test('preflight refuses addition when an apparent empty row has an unknown shape
     page,
     context,
     testInfo,
-    nativeExportSave(2, 2),
+    nativeExportSave(2, { opaqueEmptyRow: 2 }),
   )
   await navigate(page, '预设管理')
   await selectHero(page, '追踪者')

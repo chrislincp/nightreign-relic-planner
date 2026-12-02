@@ -5,7 +5,7 @@ import type { PresetPatch } from '../../build/types'
 import { useComparatorModule } from '../../integrity/first-difference'
 import { parseSave, type SaveDocument } from '..'
 import { encodeContainerEntry } from '../container'
-import { HANDLE, makeSyntheticContainer, PRESET_MARKER } from '../format.fixture'
+import { HANDLE, makeSyntheticContainer, PRESET_MARKER, TABLE_COUNT } from '../format.fixture'
 import { makePresetAddContainer, makePresetAddSlot } from '../preset-add.fixture'
 import { exportPresetTransaction, MAX_NATIVE_EDITS, presetAddError, presetExportError } from '.'
 import { auditAddedRecord } from './audit-add'
@@ -412,6 +412,128 @@ describe('native single-add export', () => {
         auditAddedRecord(new Uint8Array(input), file, 2, doc.slots[0], patch, time),
       ).rejects.toMatchObject({ code: 'verification' })
     }
+  })
+})
+
+describe('native additions with an empty selected Scholar loadout', () => {
+  function scholarSlot(selected: boolean) {
+    const data = makePresetAddSlot(2)
+    data[heroes + 120 + 1] = 0xff // Reassign Guardian's physical row 1 to Scholar.
+    data[heroes + 8 * 120 + 1] = selected ? 1 : 0xff
+    data[rows + 80 + 1] = 9
+    data.writeUInt32LE(9000, rows + 80 + 44)
+    data.writeUInt32LE(HANDLE + 2, rows + 80 + 60) // Saved depth gear only.
+    data.fill(0, heroes + 1200 + 4, heroes + 1200 + 28)
+    // The fixture already has three relics and a Wylder vessel in inventory rows 50–53.
+    data.writeUInt32LE(10, TABLE_COUNT)
+    for (let i = 0; i < 6; i++) {
+      const goods = TABLE_COUNT + 4 + (54 + i) * 14
+      data.writeUInt32LE(0xb0000000 + 9901 + i, goods)
+      data.writeUInt32LE(1, goods + 4)
+    }
+    return makeSyntheticContainer(data)
+  }
+
+  function scholarAdd(doc: SaveDocument): Add {
+    const patch = add(doc)
+    return {
+      ...patch,
+      build: {
+        ...patch.build,
+        heroId: 9,
+        vesselId: 9000,
+        mode: 'normal',
+        orderedSlotAssignments: [
+          doc.slots[0].relics[0].stableInstanceId,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+      },
+    }
+  }
+
+  it('preflights two additions and rereads the same selected physical row as ranks change', async () => {
+    const input = scholarSlot(true)
+    const doc = await parseSave(input)
+    const slot = doc.slots[0]
+    expect(slot.activeLoadouts?.find((row) => row.heroId === 9)?.orderedSlotAssignments).toEqual(
+      Array(6).fill(null),
+    )
+    expect(slot.nativePresetLayout?.rows[1]).toBe(0)
+    const first = scholarAdd(doc)
+    const second = { ...first, name: 'Second' }
+    const batch = request(doc, first, second)
+    expect(presetExportError(doc, batch)).toBeNull()
+    const output = await exportPresetTransaction(input, batch)
+    expect(output.changes).toBe(2)
+    expect(hash(input)).toBe(doc.sourceHash)
+    const reimport = await parseSave(output.bytes)
+    expect(reimport.sourceHash).toBe(output.verifiedHash)
+    const after = reimport.slots[0]
+    expect(after.nativePresetLayout?.rows[1]).toBe(2)
+    expect(after.presets?.[1]).toMatchObject({ recordIndex: 1, heroId: 9, selected: true })
+    expect(after.presets?.slice(2)).toEqual(
+      [first, second].map((patch, i) => ({
+        recordIndex: 2 + i,
+        heroId: 9,
+        vesselId: 9000,
+        name: patch.name,
+        orderedSlotAssignments: patch.build.orderedSlotAssignments,
+      })),
+    )
+    expect(after.activeLoadouts).toEqual(slot.activeLoadouts)
+    const expected = Buffer.from(unpack(input).data)
+    expected[rows + 3] += 2
+    expected[rows + 80 + 3] += 2
+    const actual = unpack(output.bytes).data
+    const firstNew = rows + 2 * 80
+    const endNew = rows + 4 * 80
+    expect(actual.subarray(0, firstNew).equals(expected.subarray(0, firstNew))).toBe(true)
+    expect(actual.subarray(endNew).equals(expected.subarray(endNew))).toBe(true)
+  })
+
+  it('rejects a later addition based only on held Scholar goods or saved depth gear', async () => {
+    const input = scholarSlot(true)
+    const doc = await parseSave(input)
+    const starter = scholarAdd(doc)
+    const cups = [9001, 9002, 9003, 9004, 9005, 9006]
+    expect(doc.slots[0].ownedVesselIds).toEqual([1002, ...cups])
+    const unproven = cups.map((vesselId) => ({
+      build: { ...starter.build, vesselId, orderedSlotAssignments: Array(6).fill(null) },
+      code: 'profile',
+    }))
+    const depth = {
+      ...starter.build,
+      mode: 'deep' as const,
+      orderedSlotAssignments: [...starter.build.orderedSlotAssignments],
+    }
+    depth.orderedSlotAssignments[3] = doc.slots[0].relics[2].stableInstanceId
+    for (const { build, code } of [...unproven, { build: depth, code: 'reference' }]) {
+      const batch = request(doc, starter, { ...starter, name: 'Second', build })
+      const reason = presetExportError(doc, batch)
+      expect(reason).toBeTruthy()
+      await expect(exportPresetTransaction(input, batch)).rejects.toMatchObject({
+        code,
+        message: reason,
+      })
+    }
+    expect(hash(input)).toBe(doc.sourceHash)
+  })
+
+  it('rechecks the source selector even if the preview document marks the row selected', async () => {
+    const input = scholarSlot(false)
+    const doc = await parseSave(input)
+    const patch = scholarAdd(doc)
+    const batch = request(doc, patch, { ...patch, name: 'Second' })
+    const reason = presetExportError(doc, batch)
+    expect(reason).toBeTruthy()
+    doc.slots[0].presets![1].selected = true
+    expect(presetExportError(doc, batch)).toBeNull()
+    await expect(exportPresetTransaction(input, batch)).rejects.toThrow(reason!)
+    expect(hash(input)).toBe(doc.sourceHash)
   })
 })
 
