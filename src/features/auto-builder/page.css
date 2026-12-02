@@ -16,12 +16,36 @@
   gap: 0.35rem;
 }
 
-.solver-toolbar-controls > :last-child {
+.solver-toolbar-controls > button {
   margin-inline-start: auto;
 }
 
-.solver-section-heading {
-  scroll-margin-block-start: 6.5rem;
+.solver-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.solver-tabs [role='tab'] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.solver-tabs [aria-selected='true'] {
+  color: var(--highlight);
+  background: var(--selected);
+  border-color: var(--selected-border);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.solver-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.solver-panels > .panel {
+  margin: 0;
 }
 
 .solver-toolbar > .solver-notice {
@@ -33,7 +57,7 @@
     gap: 0.25rem;
   }
 
-  .solver-toolbar-controls > button {
+  .solver-toolbar-controls button {
     padding-inline: 0.45rem;
   }
 }
