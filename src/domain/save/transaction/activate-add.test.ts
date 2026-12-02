@@ -656,11 +656,14 @@ describe('REV-HERO native equipment evidence', () => {
     expect(hash(next)).toBe(reread.sourceHash)
   })
 
-  it('rejects zero quantity, another slot’s goods, and a second location under another hero', async () => {
-    for (const cause of ['zero quantity', 'duplicate location']) {
+  it('requires same-slot possession, unique equipment and consistent hero pointers', async () => {
+    for (const [cause, offset, value] of [
+      ['zero quantity', heldCup + 4, 0],
+      ['duplicate location', heroes + 8, 6005],
+      ['Duchess points to Revenant equipment', heroes + 3 * 120 + 4, 6005],
+    ] as const) {
       const data = revenantSlot()
-      if (cause === 'zero quantity') data.writeUInt32LE(0, heldCup + 4)
-      else data.writeUInt32LE(6005, heroes + 8)
+      data.writeUInt32LE(value, offset)
       const input = makeSyntheticContainer(data, revenantSlot())
       const doc = await parseSave(input)
       expect(doc.slots[0].nativePresetExport).toBe('edit')
@@ -765,6 +768,7 @@ describe('REV-HERO native equipment evidence', () => {
       ['current 6005', current, 6005, 6006, '原样复制'],
       ['current 6005 cannot unlock itself', current, 6005, 6005, '原样复制'],
       ['current starter', current, 6000, 6006, '原样复制'],
+      ['Duchess also points to 6006', heroes + 3 * 120 + 4, 6006, 6006, '原样复制'],
       ['zero amount', forgottenGoods + 4, 0, 6006, '原样复制'],
       ['unconfirmed hero', inactiveEquipment, 0, 6006, '资格'],
       ['second location under Wylder', heroes + 8, 6006, 6006, '原样复制'],

@@ -106,7 +106,16 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
       allVessels.indexOf(vesselId) === allVessels.lastIndexOf(vesselId)
     )
   }
-  for (const active of slot.activeLoadouts ?? []) {
+  const currentLoadouts = slot.activeLoadouts ?? []
+  const currentVesselIds = currentLoadouts.map((row) => row.vesselId)
+  for (const active of currentLoadouts) {
+    // Every current pointer is relevant, including a conflicting pointer from an ineligible hero.
+    if (
+      !planning &&
+      gameRules.vessels.get(active.vesselId)?.heroEligibility.length === 1 &&
+      currentVesselIds.indexOf(active.vesselId) !== currentVesselIds.lastIndexOf(active.vesselId)
+    )
+      continue
     // The selector addresses a physical row. Its saved assignments supply no current gear evidence.
     const selected = slot.presets?.some(
       (preset) =>
@@ -140,10 +149,11 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
         availableHeroes.add(hero)
       }
     }
-  } else if (writableLayout) {
+  } else if (writableLayout && slot.activeLoadouts) {
     // These 28-byte equipment rows are preserved by every native preset transaction.
     for (const row of slot.planningLoadouts ?? []) {
-      if (hasUniqueHeldVessel(row)) observe(row, 'hero-only')
+      if (!currentVesselIds.includes(row.vesselId) && hasUniqueHeldVessel(row))
+        observe(row, 'hero-only')
     }
   }
 

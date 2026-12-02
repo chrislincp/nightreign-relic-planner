@@ -1003,7 +1003,7 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(page.getByRole('button', { name: '解锁普通槽 1' })).toBeVisible()
 })
 
-test('retains the equipped deep relic and its lock when solving ordinary slots', async ({
+test('retains the equipped deep relic and its lock when applying or saving an ordinary solution', async ({
   page,
 }) => {
   await page.goto('/')
@@ -1019,12 +1019,25 @@ test('retains the equipped deep relic and its lock when solving ordinary slots',
   await selectDropdown(page.getByRole('combobox', { name: '配装模式', exact: true }), '普通模式')
   await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
-  await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
+  const solution = page.getByRole('article').filter({
+    has: page.getByRole('heading', { name: '1. 追踪者 · 初始容器', exact: true }),
+  })
+  await solution.getByRole('button', { name: '直接存为本地预设', exact: true }).click()
+  await page.getByRole('button', { name: '留在此页', exact: true }).click()
+  await solution.getByRole('button', { name: '应用方案', exact: true }).click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
   await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '清空深夜槽 3', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '全部遗物', exact: true }).click()
   await expect(deepSlot).toContainText('深夜遗物 #30009')
+
+  await page.reload()
+  await navigate(page, '工作台')
+  await importFixture(page)
+  await navigate(page, '预设管理')
+  await page.getByRole('button', { name: '载入本地预设', exact: true }).click()
+  await expect(deepSlot).toContainText('深夜遗物 #30009')
+  await expect(page.getByRole('button', { name: '解锁深夜槽 3', exact: true })).toBeVisible()
 })
 
 test('combines fuzzy positive and negative filters for a confirmed deep slot', async ({ page }) => {
