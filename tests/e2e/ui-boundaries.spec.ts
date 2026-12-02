@@ -87,7 +87,7 @@ test('supports drag and keyboard assignment while keeping the curse restriction 
   )
 
   await nav.getByRole('button', { name: '智能配装', exact: true }).click()
-  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
   const start = page.getByRole('button', { name: '生成方案', exact: true })
@@ -96,6 +96,10 @@ test('supports drag and keyboard assignment while keeping the curse restriction 
   await expect(ban).toBeHidden()
   await page.getByRole('button', { name: '取消禁止全部诅咒，保留已设惩罚' }).click()
   await expect(page.getByRole('tab', { name: '编辑条件', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(page.getByRole('tab', { name: '高级设置', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
