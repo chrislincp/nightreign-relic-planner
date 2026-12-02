@@ -306,8 +306,11 @@ async function deletePreset(page: Page, index: number, name: string) {
 }
 
 async function reimportSave(page: Page, path: string, exported: Buffer, hero = '追踪者') {
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: '关闭存档', exact: true }).click()
+  const closeDialog = page.getByRole('dialog', { name: '关闭当前存档？', exact: true })
+  if (await closeDialog.isVisible()) {
+    await closeDialog.getByRole('button', { name: '关闭存档', exact: true }).click()
+  }
   await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
   await importSave(page, path)
   await navigate(page, '备份与导出')

@@ -9,10 +9,16 @@ export function ExportSave({
   session,
   active,
   patches,
+  onUndoPatch,
+  onClearPatches,
+  onPresets,
 }: {
   session: SaveSession
   active: boolean
   patches: EditorPatch[]
+  onUndoPatch?: (index: number) => void
+  onClearPatches?: () => void
+  onPresets?: () => void
 }) {
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
@@ -125,18 +131,46 @@ export function ExportSave({
           </dl>
         </section>
         <section className="panel panel-altar">
-          <h2>待导出的变更</h2>
+          <div className="section-heading">
+            <h2>待导出的变更</h2>
+            <div className="actions" style={{ marginTop: 0 }}>
+              {patches.length > 1 && onClearPatches && (
+                <button type="button" className="danger" onClick={onClearPatches}>
+                  全部撤销
+                </button>
+              )}
+              {onPresets && (
+                <button type="button" className="quiet" onClick={onPresets}>
+                  返回预设管理
+                </button>
+              )}
+            </div>
+          </div>
           {!!patches.length && (
             <ul className="patch-list">
-              {patches.map((patch, index) => (
-                <li key={index} className="patch-item" data-action={patch.action}>
-                  {patch.action === 'add'
+              {patches.map((patch, index) => {
+                const summary =
+                  patch.action === 'add'
                     ? `${patch.build.slotId} · 新增 ${patch.name}`
                     : patch.action === 'rename'
                       ? `${patch.slotId} · 记录 #${patch.recordIndex} · ${patch.expected.name} → ${patch.name}`
-                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`}
-                </li>
-              ))}
+                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`
+                return (
+                  <li key={index} className="patch-item" data-action={patch.action}>
+                    <span>{summary}</span>
+                    {onUndoPatch && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={`撤销变更：${summary}`}
+                        onClick={() => onUndoPatch(index)}
+                      >
+                        撤销
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
           <div className="safety-checklist" aria-hidden="true">

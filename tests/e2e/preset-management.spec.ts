@@ -224,3 +224,32 @@ test('keeps the selected native preset when deletion is canceled', async ({ page
   await expect(nativeRecords(page)).toHaveCount(2)
   await expectTotal(page, 3)
 })
+
+test('undoes a staged export patch and restores a deleted local preset', async ({ page }) => {
+  await importSave(page)
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  const imported = record(page, PRESET_NAME, 6)
+  await deleteImportedRecord(page, imported, '确认删除')
+  await expect(imported).toHaveCount(0)
+
+  await navigate(page, '备份与导出')
+  await page.getByRole('button', { name: new RegExp(`撤销变更：.*删除 ${PRESET_NAME}`) }).click()
+  await expect(page.getByText('已撤销该条待导出预设变更。', { exact: true })).toBeVisible()
+
+  await navigate(page, '预设管理')
+  await selectHero(page, '追踪者')
+  await expect(imported).toBeVisible()
+  await expectTotal(page, 3)
+
+  await fillOrdinaryLoadout(page)
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill('可撤销本地预设')
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  const local = page.getByRole('article', { name: '可撤销本地预设', exact: true })
+  await expect(local).toBeVisible()
+  await local.getByRole('button', { name: '删除本地预设 可撤销本地预设', exact: true }).click()
+  await expect(local).toHaveCount(0)
+  await page.locator('.global-notice').getByRole('button', { name: '撤销', exact: true }).click()
+  await expect(local).toBeVisible()
+})

@@ -13,7 +13,7 @@ interface WorkbenchProps {
   slot?: SaveSlot
   drafts?: readonly Draft[]
   pendingCount?: number
-  onImport: (session: SaveSession) => boolean
+  onImport: (session: SaveSession) => boolean | Promise<boolean>
   onDownloadBackup?: () => void
   onInventory: () => void
   onManual?: () => void
@@ -63,7 +63,7 @@ export function Workbench({
         },
       })
       if (request.current !== controller || controller.signal.aborted) return
-      const opened = onImport({ file, document })
+      const opened = await onImport({ file, document })
       setMessage(
         opened ? { text: '存档导入成功。', status: 'success' } : { text: '已保留当前存档。' },
       )

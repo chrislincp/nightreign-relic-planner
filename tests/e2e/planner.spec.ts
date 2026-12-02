@@ -226,8 +226,8 @@ test('retains the last valid save after a corrupt import and reimports an identi
     const bytes = await downloadOriginal(page, '校验并下载未修改存档')
     await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
     await navigate(page, '工作台')
-    page.once('dialog', (dialog) => dialog.accept())
     await selectFile(page, bytes, 'synth-backup-copy.sl2')
+    await page.getByRole('dialog').getByRole('button', { name: '替换会话', exact: true }).click()
     await expect(page.getByText('存档导入成功。')).toBeVisible()
     await applyBasicSolution(page)
     expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
@@ -677,6 +677,10 @@ test('shows the matching local portrait for all ten heroes across the three page
   for (const [name, asset] of assets) {
     await expectPortrait(tabs.getByRole('tab', { name, exact: true }), name, asset)
   }
+  const presetCardBox = (await tabs
+    .getByRole('tab', { name: '追踪者', exact: true })
+    .locator('.hero-card')
+    .boundingBox())!
 
   await tabs.getByRole('tab', { name: '学者', exact: true }).click()
   const scholarPresets = page.getByRole('tabpanel', { name: '学者', exact: true })
@@ -687,6 +691,15 @@ test('shows the matching local portrait for all ten heroes across the three page
     await navigate(page, section)
     const choices = page.getByRole('radiogroup', { name: '出击角色' })
     await expect(choices.getByRole('radio')).toHaveCount(portraits.length)
+    const plannerCardBox = (await heroChoice(page, '追踪者').locator('.hero-card').boundingBox())!
+    expect(
+      Math.abs(presetCardBox.width - plannerCardBox.width),
+      section + ' hero width',
+    ).toBeLessThanOrEqual(2)
+    expect(
+      Math.abs(presetCardBox.height - plannerCardBox.height),
+      section + ' hero height',
+    ).toBeLessThanOrEqual(2)
     for (const [name, asset] of assets) {
       const accessibleName = new RegExp(`^${name}(?: 解锁待确认)?$`)
       await expectPortrait(heroChoice(page, accessibleName), name, asset)
@@ -733,21 +746,24 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   await expect(wylder).toBeChecked()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  let canceledPrompt = ''
-  page.once('dialog', async (dialog) => {
-    canceledPrompt = dialog.message()
-    await dialog.dismiss()
-  })
   await wylder.press('ArrowRight')
-  expect(canceledPrompt).toContain('切换角色或容器将清空当前已填的 1 个槽位')
+  const switchDialog = page.getByRole('dialog', { name: '切换到守护者？', exact: true })
+  await expect(switchDialog).toBeVisible()
+  await expect(switchDialog).toContainText('切换角色或容器将清空当前已填的 1 个槽位')
+  await expect(switchDialog).toContainText('普通槽 1')
+  await expect(switchDialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  await switchDialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(switchDialog).toBeHidden()
   await expect(wylder).toBeChecked()
   await expect(wylder).toBeFocused()
   await expect(guardian).not.toBeChecked()
   await expect(activeVessel()).toHaveText('追踪者 · 初始容器')
   await expect(firstSlot).not.toContainText('空槽位')
 
-  page.once('dialog', (dialog) => dialog.accept())
   await heroChoice(page, '守护者').click()
+  await expect(switchDialog).toBeVisible()
+  await switchDialog.getByRole('button', { name: '清空并切换', exact: true }).click()
+  await expect(switchDialog).toBeHidden()
   await expect(guardian).toBeChecked()
   await expect(activeVessel()).toHaveText('守护者 · 初始容器')
   await expect(firstSlot).toContainText('空槽位')
@@ -1314,8 +1330,10 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   const bytes = await downloadOriginal(page, '校验并下载未修改存档', original)
   await expect(page.getByText(/校验通过 · 容器与来源 SHA-256 一致/)).toBeVisible()
   await navigate(page, '工作台')
-  page.once('dialog', (dialog) => dialog.accept())
-  await importFixture(page, bytes)
+  await selectFile(page, bytes)
+  await page.getByRole('dialog').getByRole('button', { name: '替换会话', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '导入结果' })).toBeVisible()
+  await expect(page.getByText('存档导入成功。')).toBeVisible()
   await navigate(page, '遗物仓库')
   await expect(page.getByRole('option', { name: /安定者的遗志 #2070/ })).toBeVisible()
   expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
@@ -1360,8 +1378,8 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
   await expect(candidates).toHaveText('追踪者 · 破旧容器')
 
   await navigate(page, '手动配装')
-  page.once('dialog', (dialog) => dialog.accept())
   await vesselGroup.getByRole('button', { name: '追踪者 · 遗忘容器', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '清空并切换', exact: true }).click()
   await expect(vesselGroup.locator('button[aria-pressed="true"]')).toHaveText('追踪者 · 遗忘容器')
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
   await heroChoice(page, '守护者').click()

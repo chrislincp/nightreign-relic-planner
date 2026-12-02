@@ -18,7 +18,32 @@ function rowAtOffset(offsets: readonly number[], top: number) {
 export function RelicSwatch({ relic }: { relic: Relic }) {
   return (
     <span className="relic-swatch" data-color={relic.color} aria-hidden="true">
-      <span />
+      <svg viewBox="0 0 16 16" fill="none">
+        {relic.color === 'red' ? (
+          <polygon points="8,1 15,8 8,15 1,8" fill="currentColor" />
+        ) : relic.color === 'blue' ? (
+          <polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" fill="currentColor" />
+        ) : relic.color === 'yellow' ? (
+          <polygon
+            points="5,1.5 11,1.5 14.5,5 14.5,11 11,14.5 5,14.5 1.5,11 1.5,5"
+            fill="currentColor"
+          />
+        ) : relic.color === 'green' ? (
+          <polygon
+            points="3.5,1.5 12.5,1.5 14.5,3.5 14.5,12.5 12.5,14.5 3.5,14.5 1.5,12.5 1.5,3.5"
+            fill="currentColor"
+          />
+        ) : (
+          <circle
+            cx="8"
+            cy="8"
+            r="5"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeDasharray="2.5 2"
+          />
+        )}
+      </svg>
     </span>
   )
 }
@@ -28,13 +53,24 @@ interface RelicListProps {
   selectedId?: string
   onSelect: (relic: Relic) => void
   onActivate?: (relic: Relic) => void
+  onReset?: () => void
   actionLabel?: string
   equippedId?: string
   drag?: boolean
 }
 
 export function RelicList(props: RelicListProps) {
-  if (!props.relics.length) return <div className="empty">没有符合条件的遗物。</div>
+  if (!props.relics.length)
+    return (
+      <div className="empty empty-with-action">
+        <p>没有符合条件的遗物。</p>
+        {props.onReset && (
+          <button type="button" onClick={props.onReset}>
+            清空筛选
+          </button>
+        )}
+      </div>
+    )
   return <VirtualRelicList {...props} />
 }
 
@@ -120,6 +156,11 @@ function VirtualRelicList({
       tabIndex={0}
       onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
       onKeyDown={(event) => {
+        if (event.key === 'Enter' && onActivate && activeIndex >= 0) {
+          event.preventDefault()
+          onActivate(relics[activeIndex])
+          return
+        }
         const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
         if (!step && event.key !== 'Home' && event.key !== 'End') return
         event.preventDefault()
