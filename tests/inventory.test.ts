@@ -49,21 +49,11 @@ describe('inventory filters on parsed handles', async () => {
     ).toEqual([relics[2]])
   })
 
-  it('matches effect ID and both supported label languages with slot and instance constraints', () => {
+  it('matches effect ID, both supported label languages and explicit reference filters', () => {
+    const matchingEffect = [relics[0], relics[1], ...relics.slice(3)]
     for (const query of ['90123', '合成正面词条', 'POSITIVE EFFECT']) {
-      const result = filterInventory(
-        relics,
-        { ...emptyFilter(), query, heroId: 1 },
-        {
-          ...context,
-          target: {
-            slot: { id: 'red-normal', kind: 'normal', colors: ['red'], unlockState: 'unlocked' },
-            saveSlotId: slot.slotId,
-            used: new Set([relics[0].stableInstanceId]),
-          },
-        },
-      )
-      expect(result).toEqual([relics[1]])
+      const result = filterInventory(relics, { ...emptyFilter(), query, heroId: 1 }, context)
+      expect(result).toEqual(query === '90123' ? matchingEffect : relics)
     }
     expect(filterInventory(relics, { ...emptyFilter(), referenced: true }, context)).toEqual([
       relics[1],

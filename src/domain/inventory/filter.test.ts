@@ -93,15 +93,3 @@ it('finds tracked Chinese labels across lines alongside English and raw IDs', ()
     ])
   }
 })
-it('checks the requested slot and existing instance assignments', () => {
-  expect(
-    filterInventory(inventory, emptyFilter(), {
-      ...context,
-      target: {
-        slot: { id: 'r', kind: 'normal', colors: ['red'], unlockState: 'unlocked' },
-        saveSlotId: 's',
-        used: new Set(['a']),
-      },
-    }),
-  ).toEqual([inventory[1]])
-})

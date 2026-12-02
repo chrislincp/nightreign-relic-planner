@@ -80,7 +80,11 @@ export function nativeExportSave(presetCount = 2, opaqueEmptyRow?: number) {
   writeHandles(slot, heroStart + 12, NATIVE_EQUIPPED)
   writeHandles(slot, heroStart + 120 + 12, [0])
 
-  const extraVessels = rules.vessels.filter(({ vesselId }) => !inlineVessels.includes(vesselId))
+  // Keep the original export profile's vessel rows and fixed preset offset.
+  // The later 10006 catalog entry is covered by read-only planning tests.
+  const extraVessels = rules.vessels.filter(
+    ({ vesselId }) => !inlineVessels.includes(vesselId) && vesselId !== 10006,
+  )
   if (extraVessels.length !== extraVesselCount) throw new Error('Unexpected fixture vessel count')
   for (const [i, { vesselId }] of extraVessels.entries()) {
     slot.writeUInt32LE(vesselId, extraStart + i * 28)

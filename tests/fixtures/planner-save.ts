@@ -14,6 +14,7 @@ export const WYLDER_SECOND_PRESET_NAME = 'Synthetic Wylder'
 export const GUARDIAN_PRESET_NAME = 'Synthetic Guardian'
 const WYLDER_STARTER_VESSEL_ID = 1000
 const GUARDIAN_STARTER_VESSEL_ID = 2000
+const REVENANT_HERO_ID = 6
 const OWNED_ENTRY_START = 50
 const ENTRY_SIZE = 14
 const NAMELESS_STATE_BYTES = 8
@@ -62,6 +63,16 @@ function makePlannerSlot() {
   return slot
 }
 
+function addHeldVesselGoods(slot: Buffer, goodsIds: number[]) {
+  const tableCount = TABLE_COUNT + EXTRA_STATE_BYTES
+  slot.writeUInt32LE(FIXTURE_IDS.length + goodsIds.length, tableCount)
+  for (const [index, goodsId] of goodsIds.entries()) {
+    const entry = tableCount + 4 + (OWNED_ENTRY_START + FIXTURE_IDS.length + index) * ENTRY_SIZE
+    slot.writeUInt32LE(0xb0000000 + goodsId, entry)
+    slot.writeUInt32LE(1, entry + 4)
+  }
+}
+
 export function plannerSave() {
   return makeSyntheticContainer(makePlannerSlot())
 }
@@ -98,21 +109,41 @@ export function plannerBalancersSave() {
 export function plannerVesselEvidenceSave() {
   const slot = makePlannerSlot()
   const historicalVesselId = 1003
-  const tableCount = TABLE_COUNT + EXTRA_STATE_BYTES
-  // Wylder's remembrance, shared red, and two DLC vessels have positive goods evidence.
-  // The Guardian's DLC vessel is held with its unlock pending.
-  const goodsIds = [9602, 9660, 9920, 9921, 9925]
-  slot.writeUInt32LE(FIXTURE_IDS.length + goodsIds.length, tableCount)
-  for (const [index, goodsId] of goodsIds.entries()) {
-    const entry = tableCount + 4 + (OWNED_ENTRY_START + FIXTURE_IDS.length + index) * ENTRY_SIZE
-    slot.writeUInt32LE(0xb0000000 + goodsId, entry)
-    slot.writeUInt32LE(1, entry + 4)
-  }
+  // The inventory contains Wylder's remembrance and two DLC vessels, the shared red vessel,
+  // and Guardian's DLC vessel. Wylder's historical soot-covered vessel is not held.
+  addHeldVesselGoods(slot, [9602, 9660, 9920, 9921, 9925])
   // Register a secondary vessel with a preset but leave the equipped vessel at its starter ID.
   slot.writeUInt32LE(historicalVesselId, ACTIVE_LOADOUT_START + 36)
   slot.writeUInt32LE(historicalVesselId, PRESET_START + 44)
   slot.writeUInt32LE(HANDLE + 2, PRESET_START + 48)
   slot.fill(0, PRESET_START + 52, PRESET_START + 72)
+  return makeSyntheticContainer(slot)
+}
+
+export function plannerRevenantVesselSave(evidence: 'remembrance' | 'shop-and-preset') {
+  const slot = makePlannerSlot()
+  for (let index = 0; index < 10; index++) {
+    const equipment = ACTIVE_LOADOUT_START + index * HERO_RECORD_BYTES
+    slot.fill(0, equipment + 12, equipment + 36)
+  }
+  slot.fill(0, PRESET_START, PRESET_START + PRESET_RECORD_BYTES)
+  if (evidence === 'remembrance') {
+    // A blue, green and red relic fit the blue, green and wildcard slots.
+    slot.writeUInt32LE(0x80000000 + 127, FIRST_RELIC + 4)
+    addHeldVesselGoods(slot, [9617, 9660])
+  } else {
+    // Two red relics and one green relic fit the shop vessel's native preset.
+    slot.writeUInt32LE(0x80000000 + 127, FIRST_RELIC + 2 * RELIC_STATE_BYTES + 4)
+    const revenantEquipment = ACTIVE_LOADOUT_START + (REVENANT_HERO_ID - 1) * HERO_RECORD_BYTES
+    slot.writeUInt32LE(6001, revenantEquipment + 36)
+    slot[PRESET_START + 1] = REVENANT_HERO_ID
+    slot.write(PRESET_NAME, PRESET_START + 4, 'utf16le')
+    slot.writeUInt32LE(6001, PRESET_START + 44)
+    slot.writeUInt32LE(HANDLE, PRESET_START + 48)
+    slot.writeUInt32LE(HANDLE + 1, PRESET_START + 52)
+    slot.writeUInt32LE(HANDLE + 2, PRESET_START + 56)
+    addHeldVesselGoods(slot, [9616, 9660])
+  }
   return makeSyntheticContainer(slot)
 }
 

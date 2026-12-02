@@ -1,3 +1,4 @@
+import { vessels } from '../../../data/nightreign-1.03.5.json'
 import { locate, requireSave, SaveError } from './errors'
 import { instanceKey, readText } from './inventory'
 
@@ -18,6 +19,30 @@ export interface NativePreset extends ActiveLoadout {
   opaqueDeletePadding?: true
 }
 
+type VesselRows = Map<number, (string | null)[]>
+
+/** The four local rows belong to their hero. The global table carries no hero
+ * field, so only catalogued single-owner vessels can supply that association. */
+function readPlanningLoadouts(byHero: Map<number, VesselRows>, extras: VesselRows) {
+  const records: ActiveLoadout[] = []
+  const localIds = new Set([...byHero.values()].flatMap((rows) => [...rows.keys()]))
+  for (const { vesselId, heroEligibility } of vessels) {
+    if (heroEligibility.length === 1) {
+      const extra = extras.get(vesselId)
+      if (extra?.some((id) => id !== null) && !localIds.has(vesselId))
+        records.push({ heroId: heroEligibility[0]!, vesselId, orderedSlotAssignments: extra })
+      continue
+    }
+    if (extras.has(vesselId)) continue
+    for (const heroId of heroEligibility) {
+      const assignments = byHero.get(heroId)?.get(vesselId)
+      if (assignments?.some((id) => id !== null))
+        records.push({ heroId, vesselId, orderedSlotAssignments: assignments })
+    }
+  }
+  return records
+}
+
 export function readLoadouts(
   bytes: Uint8Array,
   slotId: string,
@@ -33,7 +58,7 @@ export function readLoadouts(
   let cursor = start + MARKER.length
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const active = new Map<number, number>()
-  const byHero = new Map<number, Map<number, (string | null)[]>>()
+  const byHero = new Map<number, VesselRows>()
   const extras = new Map<number, (string | null)[]>()
   function readVessel() {
     requireSave(cursor + 28 <= bytes.length, 'presets', '容器记录截断。')
@@ -130,7 +155,10 @@ export function readLoadouts(
     ),
     extra: [...extras.keys()],
   }
-  // Current equipment supplies slot-wide unlock evidence. A partial or
-  // arbitrarily resolved list must never reach planning or export.
-  return { presets, activeLoadouts: ambiguousActiveVessel ? null : activeLoadouts, vesselTable }
+  return {
+    presets,
+    activeLoadouts: ambiguousActiveVessel ? null : activeLoadouts,
+    planningLoadouts: readPlanningLoadouts(byHero, extras),
+    vesselTable,
+  }
 }

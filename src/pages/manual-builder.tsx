@@ -12,7 +12,6 @@ import { EffectPicker } from '@/features/inventory/effect-picker'
 import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import {
-  observedLoadouts,
   pendingVesselOptions,
   planningAccess,
   vesselAccess,
@@ -66,7 +65,6 @@ export function ManualBuilder({
     [slot.relics],
   )
   const { heroState } = useMemo(() => planningAccess(slot), [slot])
-  const loadouts = observedLoadouts(slot)
   const vessels = useMemo(
     () => vesselOptions(slot, build.heroId, build.vesselId),
     [slot, build.heroId, build.vesselId],
@@ -78,19 +76,10 @@ export function ManualBuilder({
   const currentHero = heroState(build.heroId)
   const currentVesselAvailable = vessels.includes(build.vesselId)
   const currentVesselLabel = vesselLabel(build.vesselId)
-  const historicalVessels = new Set(
-    loadouts
-      .filter((record) => record.heroId === build.heroId && !vessels.includes(record.vesselId))
-      .map((record) => record.vesselId),
-  )
   const pendingVessels = useMemo(
     () => pendingVesselOptions(slot, build.heroId),
     [slot, build.heroId],
   )
-  const pendingHeldVessels = new Set(
-    pendingVessels.filter((item) => item.held).map((item) => item.vesselId),
-  )
-  const heldOnlyVessels = pendingVessels.filter((item) => item.held && !item.historical)
   const depthKnown =
     vessel?.deepSlots.length === 3 &&
     vessel.deepSlots.every((item) => item.unlockState === 'unlocked')
@@ -269,32 +258,28 @@ export function ManualBuilder({
           </label>
           {!currentVesselAvailable && build.vesselId !== 0 && (
             <p className="notice">
-              {historicalVessels.has(build.vesselId) ? '来自已有配装' : '当前配装容器'} ·{' '}
-              {vessel?.unlockState === 'locked' ? '未解锁' : '解锁待确认'} · {currentVesselLabel}。
-              可查看槽位并保存草稿。
+              {pendingVessels.some((item) => item.vesselId === build.vesselId && item.historical)
+                ? '来自已有配装'
+                : '当前配装容器'}{' '}
+              · {vessel?.unlockState === 'locked' ? '未解锁' : '解锁待确认'} · {currentVesselLabel}
+              。 可查看槽位并保存草稿。
             </p>
           )}
-          {historicalVessels.size > 0 && (
-            <details className="historical-vessels">
-              <summary>历史容器（{historicalVessels.size}）</summary>
-              <ul>
-                {[...historicalVessels].map((id) => (
-                  <li key={id}>
-                    {vesselLabel(id)}
-                    {pendingHeldVessels.has(id) && '（已持有，解锁待确认）'}
-                    {id === build.vesselId && '（当前配装）'}
-                  </li>
-                ))}
-              </ul>
-              <p className="muted">这些容器见于已有配装，可在预设管理中载入对应记录。</p>
-            </details>
+          {currentHero === 'unknown' && (
+            <p className="muted">当前存档槽还缺少能确认该角色可用的记录。</p>
           )}
-          {heldOnlyVessels.length > 0 && (
+          {pendingVessels.length > 0 && (
             <details className="historical-vessels">
-              <summary>已持有，解锁待确认（{heldOnlyVessels.length}）</summary>
+              <summary>其他容器线索（{pendingVessels.length}）</summary>
+              <p className="muted">以下记录可在存档中找到，当前证据还不足以用于该角色配装。</p>
               <ul>
-                {heldOnlyVessels.map(({ vesselId }) => (
-                  <li key={vesselId}>{vesselLabel(vesselId)}</li>
+                {pendingVessels.map(({ vesselId, held, historical }) => (
+                  <li key={vesselId}>
+                    {vesselLabel(vesselId)}
+                    {historical && ' · 已有配装记录'}
+                    {held && ' · 持有容器道具'}
+                    {vesselId === build.vesselId && '（当前配装）'}
+                  </li>
                 ))}
               </ul>
             </details>

@@ -7,7 +7,7 @@ import {
   makeSyntheticContainer,
   makeSyntheticSlot,
 } from '@/domain/save/format.fixture'
-import { heroUnlock, pendingVesselOptions, vesselAccess } from './access'
+import { heroUnlock, nativePresetAccess, pendingVesselOptions, vesselAccess } from './access'
 import { initialPlanner, vesselOptions } from './planner'
 
 async function snapshot(): Promise<SaveSlot> {
@@ -39,7 +39,7 @@ describe('snapshot evidence for local planning', () => {
       [0xb0000000 + 9601, 1], // Wylder shop vessel
       [0xb0000000 + 9650, 1], // shared grail
       [0xb0000000 + 9920, 1], // expansion vessel
-      [0xb0000000 + 9925, 1], // unconfirmed Guardian expansion vessel
+      [0xb0000000 + 9925, 1], // Guardian expansion vessel
       [0xb0000000 + 9660, 1], // shared expansion grail
       [0xb0000000 + 9700, 0], // no quantity
       [0xa0000000 + 9800, 1], // not a goods handle
@@ -65,11 +65,10 @@ describe('snapshot evidence for local planning', () => {
     expect(slot.activeLoadouts).toBeNull()
     expect(vesselOptions(slot, 1, 1005)).toEqual([1005, 1000, 1001, 19000, 19010])
     expect(vesselAccess(slot, 1, 1001)?.planningEvidence).toBe('owned')
-    expect(vesselOptions(slot, 2, 0)).toEqual([2000, 19000, 19010])
+    expect(vesselOptions(slot, 2, 0)).toEqual([2000, 2005, 19000, 19010])
     expect(vesselOptions(slot, 4, 0)).toEqual([])
-    expect(pendingVesselOptions(slot, 2)).toEqual([
-      { vesselId: 2005, held: true, historical: false },
-    ])
+    expect(pendingVesselOptions(slot, 2)).toEqual([])
+    expect(nativePresetAccess(slot).vesselState(2, 2005)).toBe('unknown')
   })
 
   it('uses a current, correctly filled shared vessel as evidence for the hero, the vessel and the depth slots', async () => {
@@ -84,18 +83,52 @@ describe('snapshot evidence for local planning', () => {
     expect(slot.deepUnlockState).toBe('unknown')
   })
 
-  it('keeps only historical records, held expansion goods and preallocated empties out of confirmed choices', async () => {
+  it('requires matching held goods before using a historical preset as planning evidence', async () => {
     const slot = await snapshot()
     slot.activeLoadouts = [equipped(slot, 4, 4000)]
     slot.presets = [{ ...equipped(slot, 4, 19010, 0, null, null, 2), name: 'Past', recordIndex: 0 }]
-    slot.ownedVesselIds = [4001, 19010]
+    slot.ownedVesselIds = [4001]
     expect(heroUnlock(slot, 4)).toBe('unknown')
     expect(vesselOptions(slot, 4, 19010)).toEqual([])
     expect(pendingVesselOptions(slot, 4)).toEqual([
       { vesselId: 4001, held: true, historical: false },
-      { vesselId: 19010, held: true, historical: true },
+      { vesselId: 19010, held: false, historical: true },
     ])
     expect(vesselAccess(slot, 1, 1000)?.deepSlots[0].unlockState).toBe('unknown')
+  })
+
+  it('uses corroborated native presets, including the hero recorded on a shared cup, for planning', async () => {
+    const slot = await snapshot()
+    slot.presets = [{ ...equipped(slot, 6, 19010, 0, null, null, 2), name: 'Past', recordIndex: 0 }]
+    slot.ownedVesselIds = [19010]
+    expect(heroUnlock(slot, 6)).toBe('unlocked')
+    expect(heroUnlock(slot, 4)).toBe('unknown')
+    expect(vesselOptions(slot, 6, 0)).toEqual([6000, 19010])
+    expect(nativePresetAccess(slot).heroState(6)).toBe('unknown')
+    expect(nativePresetAccess(slot).deepState).toBe('unknown')
+    expect(heroUnlock({ ...slot, unlockedHeroes: [1] }, 6)).toBe('locked')
+  })
+
+  it('reserves hero-specific remembrance rewards and non-current equipment for planning', async () => {
+    const slot = await snapshot()
+    for (const [heroId, cup] of [
+      [4, 4002],
+      [6, 6002],
+      [9, 9002],
+      [10, 10002],
+    ]) {
+      slot.ownedVesselIds = [cup]
+      expect(heroUnlock(slot, heroId)).toBe('unlocked')
+      expect(nativePresetAccess(slot).heroState(heroId)).toBe('unknown')
+    }
+    slot.ownedVesselIds = []
+    slot.planningLoadouts = [equipped(slot, 6, 19010, 0)]
+    expect(heroUnlock(slot, 6)).toBe('unlocked')
+    expect(nativePresetAccess(slot).heroState(6)).toBe('unknown')
+    slot.unlockedHeroes = [10]
+    slot.ownedVesselIds = [10006]
+    expect(vesselOptions(slot, 10, 0)).toContain(10006)
+    expect(nativePresetAccess(slot).vesselState(10, 10006)).toBe('locked')
   })
 
   it('checks color, kind, unique owned instance, hero eligibility and save slot before trusting current gear', async () => {

@@ -353,12 +353,7 @@ export function App() {
           {slot && planner && (
             <div key={'planner/' + contextKey}>
               <div hidden={path !== '/inventory'}>
-                <Inventory
-                  slot={slot}
-                  planner={planner}
-                  templates={preferences.filters}
-                  onSaveFilter={saveFilter}
-                />
+                <Inventory slot={slot} templates={preferences.filters} onSaveFilter={saveFilter} />
               </div>
               <div hidden={path !== '/manual'}>
                 <ManualBuilder
