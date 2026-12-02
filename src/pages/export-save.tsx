@@ -19,7 +19,9 @@ export function ExportSave({
   const [message, setMessage] = useState<{ text: string; status?: 'success' | 'error' }>()
   const exportIssue = patches.length
     ? presetExportError(session.document, { sourceHash: session.document.sourceHash, patches })
-    : '在「预设管理」新增、改名或删除预设后，可在这里核对变更并下载。'
+    : session.document.writeCapability !== 'preset-edit'
+      ? '此存档仅支持原样导出。可使用「校验并下载未修改存档」。'
+      : '没有待导出的游戏预设变更。可在「预设管理」将本地预设加入游戏预设，或新增、改名、删除游戏预设。'
 
   useEffect(() => () => task.current?.abort(), [active, session])
 
@@ -111,10 +113,11 @@ export function ExportSave({
               ))}
             </ul>
           )}
-          <p className="notice">
+          <p className="notice" id="export-eligibility">
             {exportIssue ?? '下载前会重新读取副本，逐项核对预设变更和当前装备。'}
           </p>
           <button
+            aria-describedby="export-eligibility"
             disabled={validating || exportIssue !== null}
             onClick={() => void validate(patches)}
           >

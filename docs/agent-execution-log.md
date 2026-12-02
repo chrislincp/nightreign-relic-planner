@@ -254,3 +254,14 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |---|---|---|
 |frontend · /root/relaxation_cards|gpt-6.2-sol / high|按具体遗物或目标展示调整建议、当前词条与可执行操作。|
 |qa · /root/relaxation_qa|gpt-6.2-sol / high|用合成存档验证同名实例、正负配对、目标多选、仅调整所选条件及窄屏。Chromium 和 WebKit 各通过 48 项端到端测试。|
+
+## 本地预设与智能配装角色切换 · 2026-12-02
+
+基线 `dd07b84`。各任务经具名 spawn_agent 分派，已结束。本轮工具未提供独立回收操作。逐一核对子线程自身 session_meta 角色和最新 turn_context 模型及档位，与项目 TOML 一致。Provider 后端未独立验证。
+
+|任务及 Agent ID|请求及客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/preset_lists|gpt-6.2-sol / high|本地、游戏与待导出预设列表，按角色定位、命名及暂存交互。|
+|frontend · /root/hero_switch|gpt-6.2-sol / high|角色切换保留、清空、取消分支及键盘操作。|
+|solver · /root/ranking_explanation|gpt-6.2-astra / high|只读核对上下限、权重、惩罚和排序比较顺序。|
+|qa · /root/flow_qa|gpt-6.2-sol / high|验证旧版缺失流程、旧本地数据、保存直达、显式加入及导出重读。集成产物 Chromium、WebKit 各 50 项通过，见 tests/e2e/planner.spec.ts 与 tests/e2e/native-export.spec.ts。|

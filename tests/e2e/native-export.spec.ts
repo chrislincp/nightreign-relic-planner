@@ -350,6 +350,59 @@ for (const { mode, name, order } of scenarios) {
   })
 }
 
+test('stages the selected local preset for export without replacing the current loadout', async ({
+  page,
+  context,
+}, testInfo) => {
+  const localName = '本地测试配装'
+  const gameName = 'Local to Game'
+  const order = [1, 0, 2, 4, 3, 5] as const
+  const output = testInfo.outputPath('synthetic-from-local.sl2')
+  const { original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(),
+  )
+  await buildLoadout(page, order)
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(localName)
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  const local = page.getByRole('article', { name: localName, exact: true })
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await expectTotal(page, 2)
+
+  await navigate(page, '备份与导出')
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  await navigate(page, '预设管理')
+  await expectCurrentEquipment(page)
+  await navigate(page, '预设管理')
+
+  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `将「${localName}」加入游戏预设` })
+  const gameInput = dialog.getByRole('textbox', { name: '预设名称', exact: true })
+  await expect(gameInput).toHaveValue('')
+  const stage = dialog.getByRole('button', { name: '加入游戏预设', exact: true })
+  await expect(stage).toBeDisabled()
+  await gameInput.fill(gameName)
+  await stage.click()
+  await expect(dialog).toBeHidden()
+  await expect(preset(page, gameName).getByText('待导出', { exact: true })).toBeVisible()
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await expectTotal(page, 3)
+
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedAddition(expected, decrypted, 2, gameName, order, startedAt, Date.now())
+  })
+  await reimportSave(page, output, exported)
+  await expectPresetLoadout(page, 2, gameName, order)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
 test('renames only the chosen same-name physical record and reimports all 43 presets', async ({
   page,
   context,

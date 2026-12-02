@@ -56,7 +56,7 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
     <>
       <header className="page-header">
         <h1>存档工作台</h1>
-        <p>导入 PC Steam 存档副本，查看遗物、规划配装并保存网页草稿。</p>
+        <p>导入 PC Steam 存档副本，查看遗物、规划配装并保存本地预设。</p>
       </header>
       <section className="workbench-grid" aria-label="导入和隐私">
         <div
@@ -125,7 +125,7 @@ export function Workbench({ session, slot, onImport, onInventory }: WorkbenchPro
           <p className="eyebrow">本地处理</p>
           <h2>存档留在浏览器中</h2>
           <p>
-            文件在本页的独立线程内读取。主动保存的筛选模板和网页草稿存放在本浏览器，可在预设管理中清理。
+            文件在本页的独立线程内读取。主动保存的筛选模板和本地预设存放在本浏览器，可在预设管理中清理。
           </p>
           <ul className="check-list">
             <li>退出或刷新后，需重新导入文件</li>

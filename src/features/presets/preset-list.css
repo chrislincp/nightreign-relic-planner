@@ -1,0 +1,15 @@
+.preset-record-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.local-preset-record {
+  scroll-margin-block: 1rem;
+}
+
+.local-preset-record:focus {
+  outline: 2px solid var(--highlight);
+  outline-offset: 3px;
+}
