@@ -323,11 +323,8 @@ test('selects inventory include and exclude terms by name and restores a name-se
   const reset = page.getByRole('button', { name: '重置', exact: true })
   await expect(relics).toHaveCount(6)
 
-  const role = page.getByRole('combobox', { name: '适用角色', exact: true })
-  await role.focus()
-  await role.evaluate((element) => {
-    window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 8)
-  })
+  const favToggle = page.getByRole('button', { name: '★ 仅看收藏', exact: true })
+  await favToggle.focus()
   await page.keyboard.press('Tab')
   const positiveInclude = inventoryEffectInput(page, '正面包含')
   await expect(positiveInclude).toBeFocused()
@@ -487,7 +484,7 @@ test('shows the exact relics and target alternatives in no-solution adjustments'
   const noSolution = page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })
   await generate.click()
   await expect(noSolution).toBeVisible()
-  const results = page.getByRole('tabpanel', { name: '查看方案', exact: true })
+  const results = page.getByRole('region', { name: '求解结果', exact: true })
   const requiredAdvice = results.getByRole('region', { name: '必带遗物', exact: true })
   await expect(
     requiredAdvice.getByRole('heading', { name: '深夜遗物 #30000', exact: true }),
@@ -551,11 +548,11 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await navigate(page, '遗物仓库')
   await page.mouse.move(0, 0)
 
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 20, 31)')
-  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(20, 25, 35)')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(10, 14, 24)')
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(15, 21, 36)')
   const currentPage = page.getByRole('navigation').locator('[aria-current="page"]')
-  await expect(currentPage).toHaveCSS('background-color', 'rgb(41, 54, 77)')
-  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(113, 137, 178)')
+  await expect(currentPage).toHaveCSS('background-color', 'rgb(35, 51, 84)')
+  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(108, 158, 232)')
 
   const list = page.getByRole('listbox', { name: '遗物列表' })
   const detail = page.getByRole('complementary', { name: '遗物详情' })
@@ -594,13 +591,13 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await expect(results).toContainText(curseLabel)
   await results.click()
 
-  await expect(detail).toHaveCSS('background-color', 'rgb(26, 33, 48)')
+  await expect(detail).toHaveCSS('background-color', 'rgb(21, 28, 46)')
   const swatch = results.locator('.relic-swatch[data-color="red"]')
-  await expect(swatch).toHaveCSS('border-top-color', 'rgb(184, 77, 80)')
-  await expect(swatch).toHaveCSS('background-color', 'rgb(50, 31, 40)')
+  await expect(swatch).toHaveCSS('border-top-color', 'rgb(222, 91, 96)')
+  await expect(swatch).toHaveCSS('background-color', 'rgb(43, 24, 34)')
   const deepBadge = results.locator('.relic-row-kind[data-kind="deep"]')
-  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
-  await expect(deepBadge).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(155, 128, 230)')
+  await expect(deepBadge).toHaveCSS('background-color', 'rgb(27, 23, 52)')
 
   for (const view of [results, detail]) {
     const rows = view.locator('.relic-effect-slot')
@@ -625,11 +622,11 @@ test('shows and searches tracked Chinese labels on the static build @production'
   const negative = detail.locator('.relic-effect[data-polarity="negative"]')
   await expect(positive.first().locator('.relic-effect-text')).toHaveCSS(
     'color',
-    'rgb(183, 201, 230)',
+    'rgb(203, 215, 235)',
   )
   await expect(negative.first().locator('.relic-effect-text')).toHaveCSS(
     'color',
-    'rgb(199, 118, 118)',
+    'rgb(235, 142, 151)',
   )
   await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
     'ID 6001400 · 等级待确认',
@@ -683,7 +680,7 @@ test('shows the matching local portrait for all ten heroes across the three page
 
   await tabs.getByRole('tab', { name: '学者', exact: true }).click()
   const scholarPresets = page.getByRole('tabpanel', { name: '学者', exact: true })
-  await expect(scholarPresets).toContainText('此角色在当前存档槽没有预设。')
+  await expect(scholarPresets).toContainText('此角色在当前存档槽还没有游戏原生预设。')
   await expect(scholarPresets.getByText('当前装备', { exact: true })).toHaveCount(0)
 
   for (const section of ['手动配装', '智能配装']) {
@@ -701,9 +698,10 @@ test('shows the matching local portrait for all ten heroes across the three page
     await heroChoice(page, scholar).click()
     await expect(heroRadio(page, scholar)).toBeChecked()
     if (section === '手动配装') {
-      const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
-      await expect(vessel).toBeDisabled()
-      await expect(vessel).toHaveText('无已确认容器')
+      await expect(
+        page.getByText('当前角色在存档中尚无已确认解锁的容器。', { exact: true }),
+      ).toBeVisible()
+      await expect(page.getByRole('group', { name: '配装容器', exact: true })).toHaveCount(0)
     } else {
       await expect(page.getByRole('button', { name: '生成方案', exact: true })).toBeDisabled()
       await expect(page.getByText('所选角色尚未确认解锁。', { exact: true })).toBeVisible()
@@ -726,7 +724,8 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   const wylder = heroRadio(page, '追踪者')
   const guardian = heroRadio(page, '守护者')
   const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
-  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+  const vesselGroup = page.getByRole('group', { name: '配装容器', exact: true })
+  const activeVessel = () => vesselGroup.locator('button[aria-pressed="true"]')
   await firstSlot.click()
   await page.getByRole('listbox', { name: '遗物列表' }).getByRole('option').first().click()
   await page.getByRole('button', { name: '放入选定槽位', exact: true }).click()
@@ -744,13 +743,13 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   await expect(wylder).toBeChecked()
   await expect(wylder).toBeFocused()
   await expect(guardian).not.toBeChecked()
-  await expect(vessel).toHaveText('追踪者 · 初始容器')
+  await expect(activeVessel()).toHaveText('追踪者 · 初始容器')
   await expect(firstSlot).not.toContainText('空槽位')
 
   page.once('dialog', (dialog) => dialog.accept())
   await heroChoice(page, '守护者').click()
   await expect(guardian).toBeChecked()
-  await expect(vessel).toHaveText('守护者 · 初始容器')
+  await expect(activeVessel()).toHaveText('守护者 · 初始容器')
   await expect(firstSlot).toContainText('空槽位')
 
   await navigate(page, '智能配装')
@@ -920,7 +919,8 @@ test('switches preset hero lists and opens the newly saved local preset for its 
   await page.getByRole('button', { name: '前往查看', exact: true }).click()
   await expect(guardian).toHaveAttribute('aria-selected', 'true')
   const guardianPanel = page.getByRole('tabpanel', { name: '守护者', exact: true })
-  await expect(guardianPanel.getByRole('heading', { name: '配装预设' })).toBeVisible()
+  await expect(guardianPanel.getByRole('heading', { name: '游戏原生预设' })).toBeVisible()
+  await expect(guardianPanel.getByRole('heading', { name: '本地预设' })).toBeVisible()
   const guardianDraft = guardianPanel.getByRole('article', { name: '守护者测试预设', exact: true })
   await expect(guardianDraft).toBeInViewport()
   await expect(guardianDraft.getByText('本地', { exact: true })).toBeVisible()
@@ -941,7 +941,7 @@ test('switches preset hero lists and opens the newly saved local preset for its 
 
   await navigate(page, '预设管理')
   await tabs.getByRole('tab', { name: '铁之眼', exact: true }).click()
-  await expect(page.getByText('此角色在当前存档槽没有预设。')).toBeVisible()
+  await expect(page.getByText('此角色在当前存档槽还没有游戏原生预设。')).toBeVisible()
   await expect(wylderPreset).toBeHidden()
   await expect(guardianPreset).toBeHidden()
   await expect(wylderDraft).toBeHidden()
@@ -1080,7 +1080,7 @@ test('floats the manual effect menu without moving candidates, including near th
   expect(viewport.height - anchor.y - anchor.height).toBeLessThan(42)
   const list = await openDropdown(field)
   await expect(list.getByRole('option', { name: /#7001000$/ })).toBeVisible()
-  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect(list).toHaveCSS('background-color', 'rgb(28, 38, 61)')
   await expect
     .poll(async () => {
       const box = (await list.boundingBox())!
@@ -1130,7 +1130,7 @@ test('uses the same floating menu for inventory sorting with keyboard and outsid
   const before = (await inventory.boundingBox())!
   await sort.press('ArrowDown')
   const list = await dropdownList(sort)
-  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect(list).toHaveCSS('background-color', 'rgb(28, 38, 61)')
   await expect(list.getByRole('option')).toHaveCount(3)
   expect((await inventory.boundingBox())!.y).toBeCloseTo(before.y, 0)
 
@@ -1182,11 +1182,11 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await targetTab.click()
   await expect(requiredSearch).toBeHidden()
   await expect(effect).toBeVisible()
-  await expect(start).toHaveCSS('background-color', 'rgb(130, 155, 196)')
+  await expect(start).toHaveCSS('background-color', 'rgb(108, 158, 232)')
   await start.hover()
-  await expect(start).toHaveCSS('background-color', 'rgb(155, 178, 214)')
+  await expect(start).toHaveCSS('background-color', 'rgb(143, 185, 247)')
   await page.mouse.down()
-  await expect(start).toHaveCSS('background-color', 'rgb(98, 125, 168)')
+  await expect(start).toHaveCSS('background-color', 'rgb(76, 123, 196)')
   await page.mouse.up()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(results).not.toHaveCount(0)
@@ -1194,7 +1194,6 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     await expect(result).toContainText('必带遗物 #c0800013')
   }
 
-  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await effect.fill('强韧 1')
   await requiredTab.click()
   await expect(requiredSearch).toHaveValue('安定者的遗物')
@@ -1233,7 +1232,6 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(rejectedVessel).toBeHidden()
   await failureDetails.click()
   await expect(rejectedVessel).toBeVisible()
-  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await selectDropdown(scope, '全部已确认解锁的容器')
   await start.click()
   await expect(results).toHaveCount(2)
@@ -1253,19 +1251,21 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await result.getByText('评分明细', { exact: true }).click()
   await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
   await result.getByRole('button', { name: '应用方案' }).click()
-  await expect(page.getByRole('combobox', { name: '配装容器', exact: true })).toHaveText(
-    '追踪者 · 追忆容器',
-  )
+  await expect(
+    page
+      .getByRole('group', { name: '配装容器', exact: true })
+      .locator('button[aria-pressed="true"]'),
+  ).toHaveText('追踪者 · 追忆容器')
 
   const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
   await expect(slots).toHaveCount(6)
   const slotColors = [
-    ['red', '红色', '184, 77, 80', '50, 31, 40'],
-    ['yellow', '黄色', '186, 152, 77', '48, 42, 29'],
-    ['any', '通配', '173, 183, 201', '38, 44, 55'],
-    ['red', '红色', '184, 77, 80', '50, 31, 40'],
-    ['blue', '蓝色', '82, 125, 185', '28, 41, 63'],
-    ['green', '绿色', '77, 152, 127', '28, 48, 45'],
+    ['red', '红色', '222, 91, 96', '43, 24, 34'],
+    ['yellow', '黄色', '217, 172, 75', '42, 36, 23'],
+    ['any', '通配', '194, 207, 227', '33, 42, 61'],
+    ['red', '红色', '222, 91, 96', '43, 24, 34'],
+    ['blue', '蓝色', '82, 144, 235', '21, 37, 64'],
+    ['green', '绿色', '75, 184, 145', '20, 44, 41'],
   ]
   for (const [index, [color, label, border, background]] of slotColors.entries()) {
     const slot = slots.nth(index)
@@ -1276,8 +1276,8 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     await expect(slot).toHaveAccessibleDescription(new RegExp(`^${label} · `))
   }
   const deepHeading = page.getByRole('heading', { name: '深夜槽', exact: true })
-  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
-  await expect(deepHeading).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(155, 128, 230)')
+  await expect(deepHeading).toHaveCSS('background-color', 'rgb(27, 23, 52)')
   const wild = slots.nth(2)
   await expect(wild).toContainText('安定者的遗志 #2070')
   const summary = page.getByRole('region', { name: '词条汇总' })
@@ -1286,7 +1286,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(page.getByText('当前容器的深夜槽解锁状态待确认。')).toBeVisible()
   await slots.nth(3).click()
   await expect(page.getByText('槽位尚未确认可用。')).toBeVisible()
-  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '放入选定槽位' })).toHaveCount(0)
   await page.getByRole('button', { name: '普通槽 2', exact: true }).click()
   const options = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
   await expect(options).toHaveCount(2)
@@ -1327,18 +1327,15 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
     '追踪者 · 遗忘容器',
     '红色通用容器',
   ]
-  const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
-  await expect(vessel).toHaveText('选择已确认容器')
-  const vesselOptions = (await openDropdown(vessel)).getByRole('option')
-  await expect(vesselOptions).toHaveText(confirmed)
-  await expect(vesselOptions.filter({ hasText: '选择已确认容器' })).toHaveCount(0)
-  await vessel.press('Escape')
+  const vesselGroup = page.getByRole('group', { name: '配装容器', exact: true })
+  const vesselCards = vesselGroup.getByRole('button')
+  await expect(vesselCards).toHaveText(confirmed)
+  await expect(vesselGroup.locator('button[aria-pressed="true"]')).toHaveCount(0)
   await page.getByText('其他容器线索（1）', { exact: true }).click()
   await expect(
     page.getByText('追踪者 · 覆灰容器 · 已有配装记录（当前配装）', { exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
 
   await navigate(page, '智能配装')
   await expect(page.getByText('搜索范围 · 5 个已解锁容器', { exact: true })).toBeVisible()
@@ -1351,13 +1348,12 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
 
   await navigate(page, '手动配装')
   page.once('dialog', (dialog) => dialog.accept())
-  await selectDropdown(vessel, '追踪者 · 遗忘容器')
-  await expect(vessel).toHaveText('追踪者 · 遗忘容器')
+  await vesselGroup.getByRole('button', { name: '追踪者 · 遗忘容器', exact: true }).click()
+  await expect(vesselGroup.locator('button[aria-pressed="true"]')).toHaveText('追踪者 · 遗忘容器')
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
   await heroChoice(page, '守护者').click()
   const guardian = ['守护者 · 初始容器', '守护者 · 破旧容器', '红色通用容器']
-  await expect((await openDropdown(vessel)).getByRole('option')).toHaveText(guardian)
-  await vessel.press('Escape')
+  await expect(vesselGroup.getByRole('button')).toHaveText(guardian)
   await expect(page.getByText(/其他容器线索/)).toHaveCount(0)
   await navigate(page, '智能配装')
   await page.getByRole('tab', { name: '高级设置', exact: true }).click()
@@ -1385,10 +1381,11 @@ for (const [evidence, label, relicCount, firstEligibleId] of [
     await heroChoice(page, /复仇者/).click()
     await expect(heroRadio(page, '复仇者')).toBeChecked()
 
-    const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
-    await expect(vessel).toBeEnabled()
-    await selectDropdown(vessel, label)
-    await expect(vessel).toHaveText(label)
+    const vesselGroup = page.getByRole('group', { name: '配装容器', exact: true })
+    const vesselButton = vesselGroup.getByRole('button', { name: label, exact: true })
+    await expect(vesselButton).toBeEnabled()
+    await vesselButton.click()
+    await expect(vesselButton).toHaveAttribute('aria-pressed', 'true')
     const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
     await firstSlot.click()
     const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
@@ -1439,14 +1436,13 @@ test('reports exhausted search without silently dropping the curse restriction',
   await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)
 
-  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await ban.uncheck()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
 })
 
-test('keeps one full-width planner panel and does not take focus back when results arrive', async ({
+test('shows split-pane planner on desktop and switches tabs on narrow screens without stealing focus', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1458,7 +1454,7 @@ test('keeps one full-width planner panel and does not take focus back when resul
       const send = () =>
         Reflect.apply(postMessage, this, transfer === undefined ? [message] : [message, transfer])
       if (message?.type === 'solve') {
-        // Pause delivery to the compiled Worker so tab switching is tested while search is running.
+        // Pause delivery to the compiled Worker so state & focus are tested while search is running.
         ;(window as WorkerTestWindow).releasePlannerSearch = send
       } else {
         send()
@@ -1467,59 +1463,32 @@ test('keeps one full-width planner panel and does not take focus back when resul
   })
   await navigate(page, '智能配装')
 
-  const tabs = page.getByRole('tablist', { name: '智能配装视图', exact: true })
-  const edit = tabs.getByRole('tab', { name: '编辑条件', exact: true })
-  const view = tabs.getByRole('tab', { name: /^查看方案/ })
-  const panel = page.getByRole('tabpanel', { name: /^(编辑条件|查看方案)/ })
+  const conditionsPanel = page.getByRole('region', { name: '配装条件', exact: true })
+  const resultsPanel = page.getByRole('region', { name: '求解结果', exact: true })
   const targetsTab = page.getByRole('tab', { name: '目标词条', exact: true })
   const requiredTab = page.getByRole('tab', { name: '必带遗物', exact: true })
   const advancedTab = page.getByRole('tab', { name: '高级设置', exact: true })
-  const conditions = page.getByRole('heading', { name: '配装条件', exact: true })
-  const results = page.getByRole('heading', { name: '求解结果', exact: true })
   const start = page.getByRole('button', { name: '生成方案', exact: true })
   const cancel = page.getByRole('button', { name: '取消求解', exact: true })
 
-  async function expectFullWidth() {
-    await expect(panel).toHaveCount(1)
-    const main = await page.getByRole('main').evaluate((element) => {
-      const { left, right } = element.getBoundingClientRect()
-      const { paddingLeft, paddingRight } = getComputedStyle(element)
-      return { left: left + parseFloat(paddingLeft), right: right - parseFloat(paddingRight) }
-    })
-    const box = (await panel.boundingBox())!
-    expect(box.x).toBeCloseTo(main.left, 0)
-    expect(box.x + box.width).toBeCloseTo(main.right, 0)
-  }
-
-  await expect(edit).toHaveAttribute('aria-selected', 'true')
-  await expect(conditions).toBeVisible()
-  await expect(results).toBeHidden()
-  await expectFullWidth()
-
-  await edit.press('ArrowRight')
-  await expect(view).toBeFocused()
-  await expect(view).toHaveAttribute('aria-selected', 'true')
-  await expect(results).toBeVisible()
-  await expect(conditions).toBeHidden()
-  await expect(start).toBeHidden()
-  await expectFullWidth()
-  await view.press('Home')
-  await expect(edit).toBeFocused()
-  await expect(edit).toHaveAttribute('aria-selected', 'true')
+  // Desktop split-pane: both condition builder and results panel are visible side-by-side
+  await expect(conditionsPanel).toBeVisible()
+  await expect(resultsPanel).toBeVisible()
+  const leftBox = (await conditionsPanel.boundingBox())!
+  const rightBox = (await resultsPanel.boundingBox())!
+  expect(rightBox.x).toBeGreaterThan(leftBox.x + leftBox.width - 2)
 
   await expect(targetsTab).toHaveAttribute('aria-selected', 'true')
-  await expect(panel.getByRole('tabpanel')).toHaveCount(1)
-  await expect(panel.getByRole('tabpanel', { name: '目标词条' })).toBeVisible()
+  await expect(conditionsPanel.getByRole('tabpanel')).toHaveCount(1)
+  await expect(conditionsPanel.getByRole('tabpanel', { name: '目标词条' })).toBeVisible()
   await targetsTab.press('ArrowRight')
   await expect(requiredTab).toBeFocused()
   await expect(requiredTab).toHaveAttribute('aria-selected', 'true')
-  await expect(panel.getByRole('tabpanel')).toHaveCount(1)
   await expect(page.getByRole('searchbox', { name: '搜索必带遗物' })).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: '出击角色' })).toBeVisible()
   await requiredTab.press('End')
   await expect(advancedTab).toBeFocused()
   await expect(advancedTab).toHaveAttribute('aria-selected', 'true')
-  await expect(panel.getByRole('tabpanel')).toHaveCount(1)
   const deadline = page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })
   await deadline.fill('0')
   await advancedTab.press('Home')
@@ -1545,53 +1514,43 @@ test('keeps one full-width planner panel and does not take focus back when resul
   await start.click()
   await expect(advancedTab).toHaveAttribute('aria-selected', 'true')
   await expect(deadline).toBeFocused()
-  await expect(edit).toHaveAttribute('aria-selected', 'true')
   expect(await deadline.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(
     true,
   )
 
   await deadline.fill('27')
   await start.click()
-  await expect(view).toHaveAttribute('aria-selected', 'true')
-  await expect(panel.getByRole('status')).toHaveText('正在搜索')
-  await expect(conditions).toBeHidden()
-  await expect(cancel).toBeVisible()
-  await expectFullWidth()
-
-  await edit.click()
-  await expect(edit).toBeFocused()
-  await expect(deadline).toHaveValue('27')
+  await expect(resultsPanel.getByRole('status')).toHaveText('正在搜索')
   await expect(deadline).toBeDisabled()
   await expect(cancel).toBeVisible()
-  await expect(results).toBeHidden()
+
+  await advancedTab.focus()
   await page.evaluate(() => {
     const release = (window as WorkerTestWindow).releasePlannerSearch
     if (!release) throw new Error('The planner did not send a solve request')
     release()
   })
   await expect(deadline).toBeEnabled()
-  await expect(edit).toBeFocused()
-  await expect(edit).toHaveAttribute('aria-selected', 'true')
-  await expect(results).toBeHidden()
+  await expect(advancedTab).toBeFocused()
+  await expect(resultsPanel.getByRole('status')).toHaveText('搜索完成')
+  await expect(resultsPanel.locator('article.result').first()).toBeVisible()
 
-  await view.click()
-  await expect(panel.getByRole('status')).toHaveText('搜索完成')
-  await expect(panel.locator('article.result').first()).toBeVisible()
-  await expect(view).toHaveAccessibleName(/^查看方案（\d+）$/)
-  await expectFullWidth()
+  // Narrow viewport switches cleanly between mobile condition/result tabs without horizontal overflow
   await page.setViewportSize({ width: 390, height: 844 })
-  await expectFullWidth()
-  const resultsName = await view.textContent()
+  const mobileTabs = page.getByRole('tablist', { name: '智能配装视图', exact: true })
+  const edit = mobileTabs.getByRole('tab', { name: '编辑条件', exact: true })
+  const view = mobileTabs.getByRole('tab', { name: /^查看方案/ })
+  await expect(view).toHaveAttribute('aria-selected', 'true')
+  await expect(resultsPanel).toBeVisible()
+  await expect(conditionsPanel).toBeHidden()
   await edit.click()
+  await expect(conditionsPanel).toBeVisible()
+  await expect(resultsPanel).toBeHidden()
   await requiredTab.click()
   await expect(page.getByRole('searchbox', { name: '搜索必带遗物' })).toBeVisible()
-  await targetsTab.click()
-  await expect(panel.getByRole('tabpanel')).toHaveCount(1)
-  await expectFullWidth()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await view.click()
-  await expect(view).toHaveText(resultsName!)
-  await expect(panel.getByRole('status')).toHaveText('搜索完成')
+  await expect(resultsPanel.getByRole('status')).toHaveText('搜索完成')
 })
 
 test('distinguishes a compiled Worker cancellation from deadline expiry', async ({ page }) => {

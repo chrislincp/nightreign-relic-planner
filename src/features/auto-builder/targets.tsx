@@ -92,8 +92,14 @@ export function TargetEditor({
     picker.current?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus()
   }
 
+  const targetMode = value.exclude
+    ? 'exclude'
+    : Number(value.prefer) > 0 && Number(value.min) === 0
+      ? 'prefer'
+      : 'required'
+
   return (
-    <fieldset className="target-block">
+    <fieldset className="target-block" data-mode={targetMode}>
       <legend>目标 {index + 1}</legend>
       <div ref={picker}>
         <EffectPicker

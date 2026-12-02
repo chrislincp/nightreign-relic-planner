@@ -15,13 +15,16 @@ interface EquippedSlot {
 interface SummaryProps {
   slots: readonly EquippedSlot[]
   selectedSlot?: number
+  embedded?: boolean
 }
 
-export function Summary({ slots, selectedSlot }: SummaryProps) {
+export function Summary({ slots, selectedSlot, embedded }: SummaryProps) {
   const headingId = useId()
   return (
-    <section className="panel" aria-labelledby={headingId}>
-      <h2 id={headingId}>词条汇总</h2>
+    <section className={embedded ? 'summary-embedded' : 'panel'} aria-labelledby={headingId}>
+      <h2 id={headingId} className={embedded ? 'sr-only' : undefined}>
+        词条汇总
+      </h2>
       {selectedSlot === undefined && !slots.some((slot) => slot.occupied) && (
         <p className="muted">尚未装备遗物。</p>
       )}

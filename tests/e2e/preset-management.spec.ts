@@ -106,8 +106,11 @@ test('keeps native preset edits across pages and exports the original save bytes
   await navigate(page, '预设管理')
   await selectHero(page, '追踪者')
   const addedName = 'E2E Add'
-  await page.getByRole('textbox', { name: '原生预设名称', exact: true }).fill(addedName)
   await page.getByRole('button', { name: '新增原生预设', exact: true }).click()
+  const addDialog = page.getByRole('dialog', { name: '将当前配装新增为原生预设', exact: true })
+  await addDialog.getByRole('textbox', { name: '预设名称', exact: true }).fill(addedName)
+  await addDialog.getByRole('button', { name: '新增原生预设', exact: true }).click()
+  await expect(addDialog).toBeHidden()
   const added = record(page, addedName, 3)
   await expect(added).toBeVisible()
   await expectTotal(page, 4)

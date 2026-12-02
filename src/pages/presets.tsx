@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Build } from '@/domain/build/types'
+import { gameRules } from '@/domain/effect/catalog'
 import type { SaveSlot, ActiveLoadout, NativePreset } from '@/domain/save'
 import {
   PRESET_LIMIT,
@@ -17,6 +18,7 @@ import {
   presetNameError,
 } from '@/domain/save/preset-limits'
 import { HeroCard } from '@/features/heroes/hero-card'
+import { heroPortrait } from '@/features/heroes/portraits'
 import { heroIds as rosterIds, heroLabel, vesselLabel } from '@/i18n/labels'
 import type { Draft, FilterTemplate } from '@/storage/preferences'
 import '@/features/presets/preset-list.css'
@@ -26,10 +28,13 @@ interface HeroPresetsProps {
   fingerprint?: string
   build?: Build
   drafts: Draft[]
+  filters: FilterTemplate[]
   revealPreset?: { id: string; heroId: number }
   onLoadDraft: (draft: Draft) => void
   onLoadNative: (loadout: ActiveLoadout, name?: string) => void
   onDeleteDraft: (id: string) => void
+  onDeleteFilter: (id: string) => void
+  onClear: () => void
   onAddPreset: (name: string) => void
   onAddLocalPreset?: (draft: Draft, name: string) => string | null
   onRenamePreset: (recordIndex: number, name: string) => void
@@ -37,9 +42,8 @@ interface HeroPresetsProps {
 }
 
 interface PresetsProps extends HeroPresetsProps {
-  filters: FilterTemplate[]
-  onDeleteFilter: (id: string) => void
-  onClear: () => void
+  pendingCount?: number
+  onExport?: () => void
 }
 
 interface PresetNameFormProps {
@@ -147,6 +151,47 @@ function PresetDialog({
   )
 }
 
+function PresetSlotDots({
+  vesselId,
+  assignments,
+}: {
+  vesselId: number
+  assignments: readonly (string | null)[]
+}) {
+  const definition = gameRules.vessels.get(vesselId)
+  if (!definition) return null
+  const colorOf = (slot?: { readonly colors: readonly string[] | 'any' }) =>
+    slot?.colors === 'any' ? 'any' : slot?.colors.length === 1 ? slot.colors[0] : 'unknown'
+  const showDeep = assignments.slice(3).some(Boolean)
+  return (
+    <span className="slot-dots" aria-hidden="true">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={`n-${index}`}
+          className="slot-dot"
+          data-kind="normal"
+          data-color={colorOf(definition.normalSlots[index])}
+          data-filled={Boolean(assignments[index])}
+        />
+      ))}
+      {showDeep && (
+        <>
+          <span className="slot-dots-sep" />
+          {[0, 1, 2].map((offset) => (
+            <span
+              key={`d-${offset}`}
+              className="slot-dot"
+              data-kind="deep"
+              data-color={colorOf(definition.deepSlots[offset])}
+              data-filled={Boolean(assignments[offset + 3])}
+            />
+          ))}
+        </>
+      )}
+    </span>
+  )
+}
+
 function PresetRecord({
   preset,
   onLoadNative,
@@ -159,19 +204,33 @@ function PresetRecord({
   const details = useId()
   const name = preset.name || '未命名预设'
   const title = `${name}（记录 #${preset.recordIndex}）`
+  const pending = preset.recordIndex < 0
 
   return (
-    <article className="record" aria-labelledby={details}>
+    <article
+      className={pending ? 'record preset-record-pending' : 'record'}
+      aria-labelledby={details}
+    >
       <div id={details}>
         <div className="preset-record-title">
           <strong>{name}</strong>
-          <span className="tag">{preset.recordIndex < 0 ? '待导出' : '游戏原生'}</span>
+          <span className="tag" data-tone={pending ? 'brass' : 'muted'}>
+            {pending ? '待导出' : '游戏原生'}
+          </span>
+          {preset.selected && (
+            <span className="tag" data-tone="success" aria-hidden="true">
+              已装备
+            </span>
+          )}
         </div>
-        <p>
-          {vesselLabel(preset.vesselId)} · 已填{' '}
-          {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
-          {preset.selected && ' · 游戏当前选中'}
-        </p>
+        <div className="preset-record-meta">
+          <p>
+            {vesselLabel(preset.vesselId)} · 已填{' '}
+            {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
+            {preset.selected && ' · 游戏当前选中'}
+          </p>
+          <PresetSlotDots vesselId={preset.vesselId} assignments={preset.orderedSlotAssignments} />
+        </div>
       </div>
       <div className="actions">
         <button type="button" onClick={() => onLoadNative(preset, preset.name)}>
@@ -200,8 +259,8 @@ function PresetRecord({
           {(close) => (
             <PresetNameForm
               initialName={preset.name}
-              onSubmit={(name) => {
-                onRenamePreset(preset.recordIndex, name)
+              onSubmit={(nextName) => {
+                onRenamePreset(preset.recordIndex, nextName)
                 close()
               }}
               onCancel={close}
@@ -268,10 +327,14 @@ function LocalPresetRecord({
           <strong id={title}>{draft.name}</strong>
           <span className="tag">本地</span>
         </div>
-        <p>
-          {vesselLabel(draft.vesselId)} · 已填 {draft.orderedSlotAssignments.filter(Boolean).length}{' '}
-          槽{compatible ? '' : ' · 需重新导入对应存档'}
-        </p>
+        <div className="preset-record-meta">
+          <p>
+            {vesselLabel(draft.vesselId)} · 已填{' '}
+            {draft.orderedSlotAssignments.filter(Boolean).length} 槽
+            {compatible ? '' : ' · 需重新导入对应存档'}
+          </p>
+          <PresetSlotDots vesselId={draft.vesselId} assignments={draft.orderedSlotAssignments} />
+        </div>
         {compatible && exportIssue && <p>{exportIssue}</p>}
       </div>
       <div className="actions">
@@ -333,16 +396,20 @@ function HeroPresets({
   fingerprint,
   build,
   drafts,
+  filters,
   revealPreset,
   onLoadDraft,
   onLoadNative,
   onDeleteDraft,
+  onDeleteFilter,
+  onClear,
   onAddPreset,
   onAddLocalPreset,
   onRenamePreset,
   onDeletePreset,
 }: HeroPresetsProps) {
   const id = useId()
+  const [addingCurrent, setAddingCurrent] = useState(false)
   const presets = slot?.presets ?? []
   const active =
     slot?.activeLoadouts?.filter((record) => record.orderedSlotAssignments.some(Boolean)) ?? []
@@ -357,7 +424,7 @@ function HeroPresets({
   const matchesSlot = (draft: Draft) =>
     draft.sourceSaveFingerprint === fingerprint && draft.slotId === slot?.slotId
   const defaultHeroId =
-    heroIds.find((id) => presets.some((preset) => preset.heroId === id)) ??
+    heroIds.find((hid) => presets.some((preset) => preset.heroId === hid)) ??
     drafts.find(matchesSlot)?.heroId ??
     active[0]?.heroId ??
     drafts[0]?.heroId ??
@@ -411,12 +478,12 @@ function HeroPresets({
     return id + '-local-' + draftId
   }
 
-  function tabId(heroId: number) {
-    return `${id}-tab-${heroId}`
+  function tabId(hid: number) {
+    return `${id}-tab-${hid}`
   }
 
-  function panelId(heroId: number) {
-    return `${id}-panel-${heroId}`
+  function panelId(hid: number) {
+    return `${id}-panel-${hid}`
   }
 
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -446,149 +513,245 @@ function HeroPresets({
 
   return (
     <>
-      <div className="hero-grid preset-hero-tabs" role="tablist" aria-label="出击角色">
-        {heroIds.map((id, index) => (
-          <button
-            key={id}
-            id={tabId(id)}
-            className="hero-tab"
-            type="button"
-            role="tab"
-            aria-selected={id === heroId}
-            aria-controls={panelId(id)}
-            tabIndex={id === heroId ? 0 : -1}
-            onClick={() => setChosenHeroId(id)}
-            onKeyDown={(event) => handleTabKey(event, index)}
+      <section className="panel hero-bar-panel">
+        <div className="hero-grid preset-hero-tabs" role="tablist" aria-label="出击角色">
+          {heroIds.map((hid, index) => (
+            <button
+              key={hid}
+              id={tabId(hid)}
+              className="hero-tab"
+              type="button"
+              role="tab"
+              aria-selected={hid === heroId}
+              aria-controls={panelId(hid)}
+              tabIndex={hid === heroId ? 0 : -1}
+              onClick={() => setChosenHeroId(hid)}
+              onKeyDown={(event) => handleTabKey(event, index)}
+            >
+              <HeroCard
+                heroId={hid}
+                badge={
+                  presets.filter((preset) => preset.heroId === hid).length +
+                  drafts.filter((draft) => draft.heroId === hid).length
+                }
+              />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {heroIds.map((hid) => {
+        const portrait = heroPortrait(hid)
+        return (
+          <div
+            key={hid}
+            id={panelId(hid)}
+            className="preset-hero-panel"
+            role="tabpanel"
+            aria-labelledby={tabId(hid)}
+            hidden={hid !== heroId}
+            tabIndex={0}
           >
-            <HeroCard heroId={id} />
-          </button>
-        ))}
-      </div>
-      {heroIds.map((id) => (
-        <div
-          key={id}
-          id={panelId(id)}
-          className="preset-hero-panel"
-          role="tabpanel"
-          aria-labelledby={tabId(id)}
-          hidden={id !== heroId}
-          tabIndex={0}
-        >
-          {id === heroId && (
-            <section className="panel">
-              <div className="section-heading">
-                <h2>配装预设</h2>
-                {Array.isArray(slot?.presets) && (
-                  <span>
-                    此存档槽全部角色 {presets.length}/{PRESET_LIMIT}
-                  </span>
-                )}
-              </div>
-              {heroDrafts.map((draft) => (
-                <LocalPresetRecord
-                  key={draft.id}
-                  id={localRecordId(draft.id)}
-                  draft={draft}
-                  compatible={matchesSlot(draft)}
-                  exportIssue={onAddLocalPreset ? localExportIssue : undefined}
-                  onLoadDraft={onLoadDraft}
-                  onDeleteDraft={onDeleteDraft}
-                  onAddLocalPreset={onAddLocalPreset}
-                />
-              ))}
-              {!slot ? (
-                <p className="empty">导入存档后显示原生预设。</p>
-              ) : slot.presets === null ? (
-                <p className="notice">预设目录未识别，可在工作台查看诊断。</p>
-              ) : !heroPresets.length && !heroDrafts.length ? (
-                <p className="empty">此角色在当前存档槽没有预设。</p>
-              ) : (
-                heroPresets.map((preset) => (
-                  <PresetRecord
-                    key={preset.recordIndex}
-                    preset={preset}
-                    onLoadNative={onLoadNative}
-                    onRenamePreset={onRenamePreset}
-                    onDeletePreset={(recordIndex) => {
-                      onDeletePreset(recordIndex)
-                      document.getElementById(panelId(id))?.focus({ preventScroll: true })
-                    }}
-                  />
-                ))
-              )}
-              {Array.isArray(slot?.presets) && (
-                <div className="effect-section">
-                  <p className="muted">
-                    可在「备份与导出」核对变更并下载修改副本。要删除游戏当前选中的预设，请先在游戏中切换配装，保存后重新导入。
-                  </p>
-                  {canAddPreset ? (
-                    <>
-                      <p className="muted">
-                        将当前配装新增为原生预设 · {heroLabel(currentBuild.heroId)} ·{' '}
-                        {vesselLabel(currentBuild.vesselId)}
-                      </p>
-                      <PresetNameForm
-                        onSubmit={(name) => {
-                          if (canAddPreset) onAddPreset(name)
+            {hid === heroId && (
+              <div className="presets-split">
+                {/* Left Column: Game Native Presets */}
+                <section className="panel panel-altar">
+                  <div className="section-heading">
+                    <div className="preset-column-title">
+                      {portrait && (
+                        <img
+                          className="preset-hero-mini"
+                          src={portrait}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                        />
+                      )}
+                      <div>
+                        <h2>游戏原生预设</h2>
+                        {Array.isArray(slot?.presets) && (
+                          <span className="muted">
+                            此存档槽全部角色 {presets.length}/{PRESET_LIMIT}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {Array.isArray(slot?.presets) && canAddPreset && (
+                      <button
+                        type="button"
+                        className="primary"
+                        aria-haspopup="dialog"
+                        onClick={() => setAddingCurrent(true)}
+                      >
+                        新增原生预设
+                      </button>
+                    )}
+                  </div>
+
+                  {!slot ? (
+                    <p className="empty">导入存档后显示游戏原生预设。</p>
+                  ) : slot.presets === null ? (
+                    <p className="notice">预设目录未识别，可在工作台查看诊断。</p>
+                  ) : !heroPresets.length ? (
+                    <p className="empty">此角色在当前存档槽还没有游戏原生预设。</p>
+                  ) : (
+                    heroPresets.map((preset) => (
+                      <PresetRecord
+                        key={preset.recordIndex}
+                        preset={preset}
+                        onLoadNative={onLoadNative}
+                        onRenamePreset={onRenamePreset}
+                        onDeletePreset={(recordIndex) => {
+                          onDeletePreset(recordIndex)
+                          document.getElementById(panelId(hid))?.focus({ preventScroll: true })
                         }}
                       />
-                    </>
-                  ) : (
-                    <p className="muted">
+                    ))
+                  )}
+
+                  {Array.isArray(slot?.presets) && !canAddPreset && (
+                    <p className="muted preset-footnote">
                       {presets.length >= PRESET_LIMIT
                         ? '此存档槽的预设已达上限。删除一条预设后可以新增。'
-                        : '请先在手动配装中选择角色和容器，或应用智能配装结果。'}
+                        : '在手动配装中选择角色和容器，或应用智能配装结果后，可一键新增为原生预设。'}
                     </p>
                   )}
+
+                  {!!heroActive.length && (
+                    <details className="active-equipment-details">
+                      <summary>当前装备</summary>
+                      {heroActive.map((record) => (
+                        <article key={record.heroId} className="record">
+                          <span>{vesselLabel(record.vesselId)}</span>
+                          <button type="button" onClick={() => onLoadNative(record)}>
+                            查看装备
+                          </button>
+                        </article>
+                      ))}
+                    </details>
+                  )}
+                </section>
+
+                {/* Right Column: Browser Local Presets + Saved Filter Templates */}
+                <div className="stack">
+                  <section className="panel">
+                    <div className="section-heading">
+                      <h2>本地预设</h2>
+                      <span>保存在当前浏览器 · 支持中文</span>
+                    </div>
+                    {!heroDrafts.length ? (
+                      <p className="empty">
+                        {drafts.length
+                          ? '此角色还没有保存的本地预设。'
+                          : '还没有保存的本地预设。在手动配装或智能配装保存后会显示在这里。'}
+                      </p>
+                    ) : (
+                      heroDrafts.map((draft) => (
+                        <LocalPresetRecord
+                          key={draft.id}
+                          id={localRecordId(draft.id)}
+                          draft={draft}
+                          compatible={matchesSlot(draft)}
+                          exportIssue={onAddLocalPreset ? localExportIssue : undefined}
+                          onLoadDraft={onLoadDraft}
+                          onDeleteDraft={onDeleteDraft}
+                          onAddLocalPreset={onAddLocalPreset}
+                        />
+                      ))
+                    )}
+                  </section>
+
+                  <section className="panel preset-filters">
+                    <div className="section-heading">
+                      <h2>筛选模板</h2>
+                      <span>跨角色共用</span>
+                    </div>
+                    {!filters.length && <p className="muted">还没有保存的模板。</p>}
+                    {filters.map((filter) => (
+                      <article key={filter.id} className="record">
+                        <span>{filter.name}</span>
+                        <button
+                          type="button"
+                          aria-label={`删除模板 ${filter.name}`}
+                          onClick={() => onDeleteFilter(filter.id)}
+                        >
+                          删除
+                        </button>
+                      </article>
+                    ))}
+                    <div className="actions">
+                      <button
+                        type="button"
+                        disabled={!drafts.length && !filters.length}
+                        onClick={onClear}
+                      >
+                        清除此浏览器的本地预设和模板
+                      </button>
+                    </div>
+                  </section>
                 </div>
-              )}
-              {!!heroActive.length && (
-                <details>
-                  <summary>当前装备</summary>
-                  {heroActive.map((record) => (
-                    <article key={record.heroId} className="record">
-                      <span>{vesselLabel(record.vesselId)}</span>
-                      <button onClick={() => onLoadNative(record)}>查看装备</button>
-                    </article>
-                  ))}
-                </details>
-              )}
-            </section>
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {addingCurrent && canAddPreset && currentBuild && (
+        <PresetDialog title="将当前配装新增为原生预设" onClose={() => setAddingCurrent(false)}>
+          {(close) => (
+            <>
+              <p className="muted">
+                来源配装：{heroLabel(currentBuild.heroId)} · {vesselLabel(currentBuild.vesselId)}
+                。新增后可在「备份与导出」核对并下载。
+              </p>
+              <PresetNameForm
+                submitLabel="新增原生预设"
+                onSubmit={(name) => {
+                  onAddPreset(name)
+                  close()
+                  setAddingCurrent(false)
+                }}
+                onCancel={close}
+              />
+            </>
           )}
-        </div>
-      ))}
+        </PresetDialog>
+      )}
     </>
   )
 }
 
-export function Presets({ filters, onDeleteFilter, onClear, ...heroPresets }: PresetsProps) {
-  const { slot, fingerprint, drafts } = heroPresets
+export function Presets({ pendingCount = 0, onExport, ...heroPresets }: PresetsProps) {
+  const { slot, fingerprint } = heroPresets
+  const totalNative = slot?.presets?.length
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">配装管理</p>
-        <h1>预设管理</h1>
-        <p>按角色查看本地配装与游戏预设。</p>
+        <div className="page-header-row">
+          <div>
+            <p className="eyebrow">配装管理</p>
+            <h1>预设管理</h1>
+            <p>左侧管理游戏原生预设，右侧管理浏览器本地预设与筛选模板。</p>
+          </div>
+          <div className="actions">
+            {totalNative !== undefined && (
+              <span className="tag" data-tone="brass">
+                全角色容量 {totalNative} / {PRESET_LIMIT}
+              </span>
+            )}
+            {onExport && (
+              <button
+                type="button"
+                className={pendingCount > 0 ? 'primary' : undefined}
+                onClick={onExport}
+              >
+                {pendingCount > 0 ? `核对并导出（${pendingCount}）→` : '前往备份与导出 →'}
+              </button>
+            )}
+          </div>
+        </div>
       </header>
       <HeroPresets key={`${fingerprint ?? ''}/${slot?.slotId ?? ''}`} {...heroPresets} />
-      <section className="panel preset-filters">
-        <h2>筛选模板</h2>
-        {!filters.length && <p className="muted">还没有保存的模板。</p>}
-        {filters.map((filter) => (
-          <article key={filter.id} className="record">
-            <span>{filter.name}</span>
-            <button
-              aria-label={`删除模板 ${filter.name}`}
-              onClick={() => onDeleteFilter(filter.id)}
-            >
-              删除
-            </button>
-          </article>
-        ))}
-        <button disabled={!drafts.length && !filters.length} onClick={onClear}>
-          清除此浏览器的本地预设和模板
-        </button>
-      </section>
     </>
   )
 }

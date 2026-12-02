@@ -1,19 +1,26 @@
 .solver-toolbar {
   position: sticky;
-  inset-block-start: 0;
-  z-index: 3;
-  padding: 0.45rem;
-  margin-block-end: 0.75rem;
-  background: var(--sidebar);
+  inset-block-start: 3.45rem;
+  z-index: 6;
+  padding: 0.5rem 0.65rem;
+  margin-block-end: 0.85rem;
+  background: rgb(15 21 36 / 92%);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-top: 1px solid var(--accent-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgb(3 6 14 / 42%);
+}
+
+.solver-mobile-only {
+  display: none;
 }
 
 .solver-toolbar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .solver-toolbar-controls > button {
@@ -23,7 +30,7 @@
 .solver-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem;
+  gap: 0.25rem;
 }
 
 .solver-tabs [role='tab'] {
@@ -35,27 +42,54 @@
 .solver-tabs [aria-selected='true'] {
   color: var(--highlight);
   background: var(--selected);
-  border-color: var(--selected-border);
-  box-shadow: inset 0 -2px var(--accent);
+  border-color: var(--accent-border);
+  box-shadow: inset 0 -2px 0 var(--accent-hover);
+  font-weight: 650;
 }
 
 .solver-condition-tabs {
-  margin-block: 0.65rem 1rem;
+  margin-block: 0.55rem 0.9rem;
   padding-block-end: 0.45rem;
   border-block-end: 1px solid var(--line);
 }
 
-.solver-panels {
+.solver-panels.solver-split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(21.5rem, 26.5rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
 }
 
 .solver-panels > .panel {
   margin: 0;
 }
 
-.solver-toolbar > .solver-notice {
-  margin-block: 0.45rem 0;
+.solver-notice {
+  margin-block: 0 0.85rem;
+}
+
+@media (max-width: 1099px) {
+  .solver-mobile-only {
+    display: block;
+  }
+
+  .solver-panels.solver-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .solver-panels.solver-split[data-active-view='conditions'] .solution-panel {
+    display: none;
+  }
+
+  .solver-panels.solver-split[data-active-view='results'] .solver-conditions-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .solver-toolbar {
+    inset-block-start: 0;
+  }
 }
 
 @media (max-width: 480px) {
@@ -64,6 +98,6 @@
   }
 
   .solver-toolbar-controls button {
-    padding-inline: 0.45rem;
+    padding-inline: 0.48rem;
   }
 }
