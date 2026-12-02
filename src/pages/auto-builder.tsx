@@ -19,6 +19,7 @@ import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/r
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
+import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
@@ -575,19 +576,19 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 }}
               >
                 <summary>高级设置</summary>
-                <label>
-                  匹配策略
-                  <select
-                    value={matchStrategy}
-                    aria-describedby={strategyHelpId}
-                    onChange={(event) =>
-                      setMatchStrategy(event.target.value === 'quantity' ? 'quantity' : 'coverage')
-                    }
-                  >
-                    <option value="coverage">覆盖优先（默认）</option>
-                    <option value="quantity">数量优先</option>
-                  </select>
-                </label>
+                <Select
+                  label="匹配策略"
+                  value={matchStrategy}
+                  aria-describedby={strategyHelpId}
+                  onChange={(strategy) => {
+                    setMatchStrategy(strategy)
+                    clearResult()
+                  }}
+                  options={[
+                    { value: 'coverage', label: '覆盖优先（默认）' },
+                    { value: 'quantity', label: '数量优先' },
+                  ]}
+                />
                 <p id={strategyHelpId} className="muted">
                   {matchStrategy === 'coverage'
                     ? '先比较整套覆盖的不同目标组数，再比较每件遗物命中的组数。'
@@ -596,49 +597,48 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   的目标参与排序，排除项另行检查。
                 </p>
                 <div className="form-pair">
-                  <label>
-                    配装模式
-                    <select
-                      value={mode}
-                      onChange={(event) => {
-                        setMode(event.target.value === 'deep' ? 'deep' : 'normal')
-                        setVesselScope('all')
+                  <Select
+                    label="配装模式"
+                    value={mode}
+                    onChange={(nextMode) => {
+                      setMode(nextMode)
+                      setVesselScope('all')
+                      clearResult()
+                    }}
+                    options={[
+                      { value: 'normal', label: '普通模式' },
+                      { value: 'deep', label: '深夜模式' },
+                    ]}
+                  />
+                  {!locksApply && (
+                    <Select
+                      label="候选容器"
+                      value={vesselScope}
+                      onChange={(scope) => {
+                        setVesselScope(scope)
                         clearResult()
                       }}
-                    >
-                      <option value="normal">普通模式</option>
-                      <option value="deep">深夜模式</option>
-                    </select>
-                  </label>
-                  {!locksApply && (
-                    <label>
-                      候选容器
-                      <select
-                        value={vesselScope}
-                        onChange={(event) => setVesselScope(event.target.value)}
-                      >
-                        <option value="all">全部已确认解锁的容器</option>
-                        {allVessels.map(({ vesselId }) => (
-                          <option key={vesselId} value={vesselId}>
-                            {vesselLabel(vesselId)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                      options={[
+                        { value: 'all', label: '全部已确认解锁的容器' },
+                        ...allVessels.map(({ vesselId }) => ({
+                          value: String(vesselId),
+                          label: vesselLabel(vesselId),
+                        })),
+                      ]}
+                    />
                   )}
-                  <label>
-                    结果数量
-                    <select
-                      value={k}
-                      onChange={(event) => setK(Number(event.target.value) as SolveInput['k'])}
-                    >
-                      {[10, 20, 50, 100].map((count) => (
-                        <option value={count} key={count}>
-                          Top {count}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    label="结果数量"
+                    value={k}
+                    onChange={(count) => {
+                      setK(count)
+                      clearResult()
+                    }}
+                    options={([10, 20, 50, 100] as const).map((count) => ({
+                      value: count,
+                      label: `Top ${count}`,
+                    }))}
+                  />
                   <label>
                     诅咒惩罚
                     <input
@@ -685,22 +685,23 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   <p className="muted">按生效次数计算时，可指定战斗中是否触发了以下条件。</p>
                 )}
                 {scenarioOptions.map((condition) => (
-                  <label key={condition}>
-                    {conditionLabels[condition] ?? condition}
-                    <select
-                      value={condition in scenario ? String(scenario[condition]) : ''}
-                      onChange={(event) => {
-                        const next = { ...scenario }
-                        if (event.target.value === '') delete next[condition]
-                        else next[condition] = event.target.value === 'true'
-                        setScenario(next)
-                      }}
-                    >
-                      <option value="">触发状态未知</option>
-                      <option value="true">已触发</option>
-                      <option value="false">未触发</option>
-                    </select>
-                  </label>
+                  <Select
+                    key={condition}
+                    label={conditionLabels[condition] ?? condition}
+                    value={condition in scenario ? String(scenario[condition]) : ''}
+                    onChange={(state) => {
+                      const next = { ...scenario }
+                      if (state === '') delete next[condition]
+                      else next[condition] = state === 'true'
+                      setScenario(next)
+                      clearResult()
+                    }}
+                    options={[
+                      { value: '', label: '触发状态未知' },
+                      { value: 'true', label: '已触发' },
+                      { value: 'false', label: '未触发' },
+                    ]}
+                  />
                 ))}
               </details>
             </fieldset>

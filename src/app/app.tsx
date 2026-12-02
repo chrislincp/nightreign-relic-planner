@@ -3,6 +3,7 @@ import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
+import { Select } from '@/features/controls/select'
 import {
   editPresetList,
   stagePresetEdit,
@@ -289,24 +290,19 @@ export function App() {
                 : '未导入'}
             </span>
             {session && (
-              <label className="slot-select">
-                存档槽
-                <select
-                  aria-label="存档槽"
-                  value={slotId}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    if (acceptChanges('切换存档槽会清除未保存的配装。是否继续？')) switchSlot(next)
-                  }}
-                >
-                  {!session.document.slots.length && <option value="">未识别到存档槽</option>}
-                  {session.document.slots.map((item, index) => (
-                    <option key={item.slotId} value={item.slotId}>
-                      {item.name || `存档槽 ${index + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                className="slot-select"
+                label="存档槽"
+                value={slotId}
+                placeholder="未识别到存档槽"
+                options={session.document.slots.map((item, index) => ({
+                  value: item.slotId,
+                  label: item.name || `存档槽 ${index + 1}`,
+                }))}
+                onChange={(next) => {
+                  if (acceptChanges('切换存档槽会清除未保存的配装。是否继续？')) switchSlot(next)
+                }}
+              />
             )}
             {session && (
               <button className="quiet" onClick={closeSession}>

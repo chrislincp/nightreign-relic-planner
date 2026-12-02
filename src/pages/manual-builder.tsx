@@ -7,6 +7,7 @@ import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
+import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { EffectPicker } from '@/features/inventory/effect-picker'
 import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
@@ -237,25 +238,13 @@ export function ManualBuilder({
             value={build.heroId}
             onChange={(id) => setup(id, vesselOptions(slot, id, 0)[0] ?? 0)}
           />
-          <label>
-            配装容器
-            <select
-              value={currentVesselAvailable ? build.vesselId : ''}
-              disabled={vessels.length === 0}
-              onChange={(event) => setup(build.heroId, Number(event.target.value))}
-            >
-              {!currentVesselAvailable && (
-                <option value="" disabled>
-                  {vessels.length ? '选择已确认容器' : '无已确认容器'}
-                </option>
-              )}
-              {vessels.map((id) => (
-                <option key={id} value={id}>
-                  {vesselLabel(id)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="配装容器"
+            value={currentVesselAvailable ? build.vesselId : undefined}
+            placeholder={vessels.length ? '选择已确认容器' : '无已确认容器'}
+            options={vessels.map((id) => ({ value: id, label: vesselLabel(id) }))}
+            onChange={(id) => setup(build.heroId, id)}
+          />
           {!currentVesselAvailable && build.vesselId !== 0 && (
             <p className="notice">
               {pendingVessels.some((item) => item.vesselId === build.vesselId && item.historical)

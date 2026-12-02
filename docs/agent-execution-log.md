@@ -205,3 +205,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |读取存档中的角色容器记录|/root/unlock_save|save_engine · gpt-6.2-astra / xhigh|增加角色可归属的非空装备记录解析与合成回归。|
 |独立浏览器验收|/root/unlock_qa|qa · gpt-6.2-sol / high|复现旧版复仇者误判，在 Chromium 和 WebKit 验证手动与智能配装。|
 |原生写入门禁复核|/root/unlock_gate_review|security_reviewer · gpt-6.2-astra / xhigh|对照原写入范围，测试新增角色、深夜和容器线索无法放宽原生写入。|
+
+## 2026-12-02 · 统一下拉浮层
+
+基线 `f4a3fe5`。以下任务均通过具名 spawn_agent 派发并已结束。角色与模型档位经客户端 session_meta 和派单后的 turn_context 核对，Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/floating_select|gpt-6.2-sol / high|迁移全部原生下拉，核对禁用、标签、匹配策略切换与键盘选择。|
+|qa · /root/floating_qa|gpt-6.2-sol / high|使用合成存档验收手机宽度上翻、滚动跟随、外部关闭与父容器布局稳定。Chromium 和 WebKit 各通过 42 项。|
