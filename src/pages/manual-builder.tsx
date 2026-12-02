@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
@@ -8,6 +8,7 @@ import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
+import { ConfirmDialog } from '@/features/controls/confirm-dialog'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { heroPortrait } from '@/features/heroes/portraits'
 import { EffectPicker } from '@/features/inventory/effect-picker'
@@ -80,6 +81,12 @@ export function ManualBuilder({
   const [query, setQuery] = useState(initialQuery)
   const [positiveEffect, setPositiveEffect] = useState('')
   const [negativeEffect, setNegativeEffect] = useState('')
+  const heroBar = useRef<HTMLElement>(null)
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    heroId: number
+    vesselId: number
+    affectedSlots: string[]
+  }>()
   const [name, setName] = useState(build.name ?? '')
   const instanceById = useMemo(
     () => new Map(slot.relics.map((relic) => [relic.stableInstanceId, relic])),
@@ -117,14 +124,7 @@ export function ManualBuilder({
     setRightTab(index === undefined ? 'summary' : 'candidates')
   }
 
-  function setup(heroId: number, vesselId: number) {
-    if (heroId === build.heroId && vesselId === build.vesselId) return
-    const existing = build.orderedSlotAssignments.filter(Boolean).length
-    if (
-      existing > 0 &&
-      !window.confirm(`切换角色或容器将清空当前已填的 ${existing} 个槽位。是否继续？`)
-    )
-      return false
+  function applySetup(heroId: number, vesselId: number) {
     pickTarget()
     onPlanner({
       build: {
@@ -136,6 +136,32 @@ export function ManualBuilder({
       },
       locks: [],
     })
+  }
+
+  function setup(heroId: number, vesselId: number) {
+    if (heroId === build.heroId && vesselId === build.vesselId) return
+    const affectedSlots = build.orderedSlotAssignments.flatMap((id, index) => {
+      if (!id) return []
+      const slotName = index < 3 ? `普通槽 ${index + 1}` : `深夜槽 ${index - 2}`
+      const relic = instanceById.get(id)
+      return [`${slotName} · ${relic ? relicLabel(relic) : '实例待核对'}`]
+    })
+    if (affectedSlots.length > 0) {
+      setPendingSwitch({ heroId, vesselId, affectedSlots })
+      return false as const
+    }
+    applySetup(heroId, vesselId)
+  }
+
+  function clearUnlockedSlots() {
+    const assignments = build.orderedSlotAssignments.map((id, index) =>
+      locks.includes(index) ? id : null,
+    )
+    onPlanner({
+      build: { ...build, orderedSlotAssignments: assignments },
+      locks,
+    })
+    onNotice?.('已清空所有未锁定槽位。')
   }
 
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
@@ -216,6 +242,9 @@ export function ManualBuilder({
     }),
   )
   const equippedCount = build.orderedSlotAssignments.filter(Boolean).length
+  const unlockedEquippedCount = build.orderedSlotAssignments.filter(
+    (id, index) => Boolean(id) && !locks.includes(index),
+  ).length
   const issues = vessel
     ? validateBuild(build, {
         sourceSaveFingerprint: build.sourceSaveFingerprint,
@@ -273,15 +302,12 @@ export function ManualBuilder({
               自动补齐
               {locks.length > 0 && <span aria-hidden="true">（锁 {locks.length} 槽）</span>}
             </button>
-            <button type="button" onClick={onPresets}>
-              前往预设管理
-            </button>
           </div>
         </div>
       </header>
 
       {/* Full-width 10-Hero Q-Version Chibi Switcher */}
-      <section className="panel hero-bar-panel">
+      <section className="panel hero-bar-panel" ref={heroBar}>
         <HeroPicker
           heroState={heroState}
           value={build.heroId}
@@ -293,11 +319,30 @@ export function ManualBuilder({
       <div className="manual-workspace">
         <section className="panel panel-altar altar-column">
           <div className="section-heading">
-            <h2>配装容器与星坛槽位</h2>
-            <span>
-              {currentVesselAvailable ? currentVesselLabel : '请选择已确认容器'} · 已填{' '}
-              {equippedCount} 槽
-            </span>
+            <div>
+              <h2>配装容器与星坛槽位</h2>
+              <span className="muted">
+                {currentVesselAvailable ? currentVesselLabel : '请选择已确认容器'} · 已填{' '}
+                {equippedCount} 槽
+              </span>
+            </div>
+            <div className="altar-heading-actions">
+              <button
+                type="button"
+                aria-pressed={targetIndex === undefined}
+                onClick={() => pickTarget()}
+              >
+                全部遗物
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={unlockedEquippedCount === 0}
+                onClick={clearUnlockedSlots}
+              >
+                清空未锁槽位
+              </button>
+            </div>
           </div>
 
           {/* Visual Vessel Cards Grid with inline 3+3 color dots! */}
@@ -373,16 +418,6 @@ export function ManualBuilder({
             </details>
           )}
 
-          <div className="segmented">
-            <button
-              type="button"
-              aria-pressed={targetIndex === undefined}
-              onClick={() => pickTarget()}
-            >
-              全部遗物
-            </button>
-          </div>
-
           {slotGroups.map(({ kind, label, start }) => (
             <section key={kind} className="slot-group" data-kind={kind} aria-label={label}>
               <div className="slot-group-header">
@@ -425,6 +460,7 @@ export function ManualBuilder({
                       key={title}
                       className="slot"
                       data-selected={targetIndex === index}
+                      data-locked={locked ? 'true' : undefined}
                       data-slot-color={slotColor}
                       onDragOver={(event) => {
                         if (canDrop) event.preventDefault()
@@ -446,9 +482,16 @@ export function ManualBuilder({
                         aria-pressed={targetIndex === index}
                         onClick={() => pickTarget(index)}
                       >
-                        <span>
-                          {title}
-                          <small>{colorLabel}</small>
+                        <span className="slot-header-row">
+                          <span>
+                            {title}
+                            <small>{colorLabel}</small>
+                          </span>
+                          {locked && (
+                            <span className="slot-lock-badge" aria-hidden="true">
+                              已锁
+                            </span>
+                          )}
                         </span>
                         {relic ? (
                           <span className="slot-relic">
@@ -509,7 +552,7 @@ export function ManualBuilder({
                 aria-selected={rightTab === 'summary'}
                 onClick={() => setRightTab('summary')}
               >
-                词条汇总（{equippedCount}）
+                {activeSlotLabel ? `词条汇总 · ${activeSlotLabel}` : `词条汇总（${equippedCount}）`}
               </button>
             </div>
 
@@ -608,6 +651,14 @@ export function ManualBuilder({
               </div>
             ) : (
               <div className="context-body">
+                {activeSlotLabel && (
+                  <div className="summary-scope-bar">
+                    <span>正在查看：{activeSlotLabel}</span>
+                    <button type="button" onClick={() => pickTarget()}>
+                      查看全部已装备（{equippedCount}）
+                    </button>
+                  </div>
+                )}
                 <Summary slots={equippedSlots} selectedSlot={targetIndex} embedded />
               </div>
             )}
@@ -652,6 +703,35 @@ export function ManualBuilder({
           </section>
         </div>
       </div>
+      {pendingSwitch && (
+        <ConfirmDialog
+          title={
+            pendingSwitch.heroId !== build.heroId
+              ? `切换到${heroLabel(pendingSwitch.heroId)}？`
+              : `切换到${vesselLabel(pendingSwitch.vesselId)}？`
+          }
+          message={`切换角色或容器将清空当前已填的 ${pendingSwitch.affectedSlots.length} 个槽位。是否继续？`}
+          details={pendingSwitch.affectedSlots}
+          confirmLabel="清空并切换"
+          danger
+          onConfirm={() => {
+            const next = pendingSwitch
+            setPendingSwitch(undefined)
+            applySetup(next.heroId, next.vesselId)
+          }}
+          onCancel={() => {
+            const switchingHero = pendingSwitch.heroId !== build.heroId
+            setPendingSwitch(undefined)
+            if (switchingHero) {
+              requestAnimationFrame(() => {
+                heroBar.current
+                  ?.querySelector<HTMLInputElement>(`input[type="radio"][value="${build.heroId}"]`)
+                  ?.focus({ preventScroll: true })
+              })
+            }
+          }}
+        />
+      )}
     </>
   )
 }

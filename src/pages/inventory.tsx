@@ -39,6 +39,7 @@ export function Inventory({
   const [filter, setFilter] = useState(emptyFilter)
   const [filterVersion, setFilterVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const referenced = useMemo(
     () =>
       new Set(
@@ -51,6 +52,24 @@ export function Inventory({
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
+  const advancedFilterCount =
+    filter.positive.include.length +
+    filter.positive.exclude.length +
+    (filter.positive.minTier !== undefined ? 1 : 0) +
+    (filter.positive.maxTier !== undefined ? 1 : 0) +
+    filter.negative.include.length +
+    filter.negative.exclude.length +
+    (filter.negative.minTier !== undefined ? 1 : 0) +
+    (filter.negative.maxTier !== undefined ? 1 : 0) +
+    (filter.quality ? 1 : 0) +
+    (referencesKnown && filter.referenced !== undefined ? 1 : 0) +
+    (filter.heroId ? 1 : 0)
+  const activeFilterCount =
+    advancedFilterCount +
+    (filter.query.trim() ? 1 : 0) +
+    (filter.kind ? 1 : 0) +
+    (filter.color ? 1 : 0) +
+    (filter.favorite ? 1 : 0)
   const relics = useMemo(
     () =>
       filterInventory(
@@ -82,8 +101,18 @@ export function Inventory({
             <span className="tag" role="status">
               {relics.length} / {slot.relics.length} 件
             </span>
-            <button type="button" onClick={resetFilter}>
+            <button
+              type="button"
+              className="btn-count-host"
+              disabled={activeFilterCount === 0 && filter.order === 'matches'}
+              onClick={resetFilter}
+            >
               重置
+              {activeFilterCount > 0 && (
+                <span className="btn-count" aria-hidden="true">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -157,21 +186,38 @@ export function Inventory({
           templates={templates}
           onSave={onSaveFilter}
           referencesKnown={referencesKnown}
+          mobileOpen={mobileFiltersOpen}
+          onCloseMobile={() => setMobileFiltersOpen(false)}
         />
         <section className="panel list-panel">
           <div className="section-heading">
             <h2>筛选结果</h2>
-            <Select
-              className="sort-inline"
-              label="排序"
-              value={filter.order}
-              onChange={(order) => setFilter({ ...filter, order })}
-              options={[
-                { value: 'matches', label: '词条命中数' },
-                { value: 'effects', label: '词条数' },
-                { value: 'acquired', label: '获得记录顺序（可识别时）' },
-              ]}
-            />
+            <div className="actions" style={{ marginTop: 0 }}>
+              <button
+                type="button"
+                className="filter-drawer-toggle btn-count-host"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((open) => !open)}
+              >
+                高级筛选
+                {advancedFilterCount > 0 && (
+                  <span className="btn-count" aria-hidden="true">
+                    {advancedFilterCount}
+                  </span>
+                )}
+              </button>
+              <Select
+                className="sort-inline"
+                label="排序"
+                value={filter.order}
+                onChange={(order) => setFilter({ ...filter, order })}
+                options={[
+                  { value: 'matches', label: '词条命中数' },
+                  { value: 'effects', label: '词条数' },
+                  { value: 'acquired', label: '获得记录顺序（可识别时）' },
+                ]}
+              />
+            </div>
           </div>
           {!slot.relics.length ? (
             <p className="empty">此存档槽没有已读取的遗物。</p>
@@ -180,6 +226,7 @@ export function Inventory({
               relics={relics}
               selectedId={selectedId}
               onSelect={(relic) => setSelectedId(relic.stableInstanceId)}
+              onReset={activeFilterCount > 0 ? resetFilter : undefined}
             />
           )}
         </section>

@@ -79,6 +79,8 @@ interface FiltersProps {
   effectOptions: Record<EffectPolarity, readonly number[]>
   templates: FilterTemplate[]
   referencesKnown: boolean
+  mobileOpen?: boolean
+  onCloseMobile?: () => void
   onChange: (value: InventoryFilter) => void
   onReset: () => void
   onSave: (name: string, filter: InventoryFilter) => boolean
@@ -89,6 +91,8 @@ export function Filters({
   effectOptions,
   templates,
   referencesKnown,
+  mobileOpen,
+  onCloseMobile,
   onChange,
   onSave,
 }: FiltersProps) {
@@ -101,10 +105,17 @@ export function Filters({
     setLocalVersion((current) => current + 1)
   }
   return (
-    <aside className="panel filter-panel">
+    <aside className="panel filter-panel" data-mobile-open={mobileOpen ? 'true' : undefined}>
       <div className="section-heading">
         <h2>词条组合过滤</h2>
-        <span>组间 AND</span>
+        <div className="actions" style={{ marginTop: 0 }}>
+          <span>组间 AND</span>
+          {onCloseMobile && (
+            <button type="button" className="quiet filter-drawer-close" onClick={onCloseMobile}>
+              收起
+            </button>
+          )}
+        </div>
       </div>
       <EffectFields
         key={`positive-${effectiveVersion}`}

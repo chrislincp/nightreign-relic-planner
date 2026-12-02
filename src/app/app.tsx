@@ -6,11 +6,13 @@ import type { Relic } from '@/domain/relic/types'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
 import { presetExportError } from '@/domain/save/transaction'
 import { checkSlotEligibility } from '@/domain/vessel/eligibility'
+import { ConfirmDialog, type ConfirmDialogProps } from '@/features/controls/confirm-dialog'
 import { Select } from '@/features/controls/select'
 import { vesselAccess } from '@/features/manual-builder/access'
 import {
   editPresetList,
   stagePresetEdit,
+  undoPendingEdit,
   type EditorPatch,
   type PendingEdit,
 } from '@/features/presets/session-edits'
@@ -66,7 +68,24 @@ export function App() {
     text: string
     error?: boolean
     preset?: Pick<Draft, 'id' | 'heroId'>
+    undo?: () => boolean
   }>()
+  const [confirmRequest, setConfirmRequest] =
+    useState<Omit<ConfirmDialogProps, 'onConfirm' | 'onCancel'>>()
+  const confirmResolver = useRef<((confirmed: boolean) => void) | undefined>(undefined)
+  const askConfirm = useCallback((options: Omit<ConfirmDialogProps, 'onConfirm' | 'onCancel'>) => {
+    confirmResolver.current?.(false)
+    return new Promise<boolean>((resolve) => {
+      confirmResolver.current = resolve
+      setConfirmRequest(options)
+    })
+  }, [])
+  const resolveConfirm = useCallback((confirmed: boolean) => {
+    const resolve = confirmResolver.current
+    confirmResolver.current = undefined
+    setConfirmRequest(undefined)
+    resolve?.(confirmed)
+  }, [])
   const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
   const [manualSeed, setManualSeed] = useState<{ targetIndex?: number; query?: string }>()
   const [solverSeed, setSolverSeed] = useState<{
@@ -76,7 +95,8 @@ export function App() {
   }>({ nonce: 0, requiredIds: [], tab: 'targets' })
   useEffect(() => {
     if (!notice || notice.preset) return
-    const timer = window.setTimeout(() => setNotice(undefined), notice.error ? 8000 : 4000)
+    const duration = notice.error ? 8000 : notice.undo ? 6500 : 4000
+    const timer = window.setTimeout(() => setNotice(undefined), duration)
     return () => window.clearTimeout(timer)
   }, [notice])
   const main = useRef<HTMLElement>(null)
@@ -128,8 +148,9 @@ export function App() {
     history.pushState(null, '', next)
     updatePath(next)
   }
-  function acceptChanges(message: string) {
-    return !dirty || window.confirm(message)
+  async function acceptChanges(title: string, message: string) {
+    if (!dirty) return true
+    return askConfirm({ title, message, confirmLabel: '继续替换', danger: true })
   }
   function switchSlot(next: string, source = session) {
     const selected = source?.document.slots.find((item) => item.slotId === next)
@@ -145,30 +166,65 @@ export function App() {
     setManualSeed(undefined)
     setSolverSeed({ nonce: 0, requiredIds: [], tab: 'targets' })
   }
-  function openSession(next: SaveSession) {
-    if (
-      (dirty || patches.length) &&
-      !window.confirm('重新导入会清除本次会话的配装和预设变更。是否继续？')
-    )
-      return false
+  async function openSession(next: SaveSession) {
+    if (dirty || patches.length) {
+      const confirmed = await askConfirm({
+        title: '替换当前存档会话？',
+        message: '重新导入会清除本次会话未保存的配装和暂存的预设变更。是否继续？',
+        confirmLabel: '替换会话',
+        danger: true,
+      })
+      if (!confirmed) return false
+    }
     setPresetEdits(new Map())
     setPendingEdits([])
     setSession(next)
     switchSlot(next.document.slots[0]?.slotId ?? '', next)
     return true
   }
-  function closeSession() {
-    if (
-      (dirty || patches.length) &&
-      !window.confirm('关闭存档会清除本次会话的配装和预设变更。是否继续？')
-    )
-      return
+  async function closeSession() {
+    if (dirty || patches.length) {
+      const confirmed = await askConfirm({
+        title: '关闭当前存档？',
+        message: '关闭存档会清除本次会话的配装和预设变更。是否继续？',
+        confirmLabel: '关闭存档',
+        danger: true,
+      })
+      if (!confirmed) return
+    }
     setPresetEdits(new Map())
     setPendingEdits([])
     setSession(undefined)
     setWorkbenchKey((key) => key + 1)
     switchSlot('')
     go('/')
+  }
+  function undoPatchAt(index: number) {
+    if (!session) return
+    try {
+      const next = undoPendingEdit(session.document, pendingEdits, index)
+      setPendingEdits(next.pending)
+      setPresetEdits(next.presetEdits)
+      setNotice({ text: '已撤销该条待导出预设变更。' })
+    } catch (error) {
+      setNotice({
+        text: error instanceof Error ? error.message : '无法撤销该变更。',
+        error: true,
+      })
+    }
+  }
+  async function clearPendingEdits() {
+    if (!pendingEdits.length) return
+    const confirmed = await askConfirm({
+      title: '撤销全部待导出变更？',
+      message: `将撤销本次会话中的全部 ${pendingEdits.length} 项待导出预设变更，恢复为导入时的游戏原生预设列表。`,
+      confirmLabel: '全部撤销',
+      danger: true,
+    })
+    if (!confirmed) return
+    setPendingEdits([])
+    setPresetEdits(new Map())
+    setNotice({ text: '已撤销全部待导出变更。' })
   }
   function commitPreferences(next: typeof preferences) {
     try {
@@ -259,7 +315,7 @@ export function App() {
     }
     return success
   }
-  function loadDraft(draft: Draft) {
+  async function loadDraft(draft: Draft) {
     if (
       draft.sourceSaveFingerprint !== session?.document.sourceHash ||
       draft.slotId !== slot?.slotId
@@ -275,7 +331,8 @@ export function App() {
       setNotice({ text: '本地预设中的遗物实例无法在当前存档槽中核对。', error: true })
       return
     }
-    if (!acceptChanges('载入本地预设会替换未保存的配装。是否继续？')) return
+    if (!(await acceptChanges('替换未保存配装？', '载入本地预设会替换未保存的配装。是否继续？')))
+      return
     const locks = [...new Set(draft.locks ?? [])].filter((index) =>
       Boolean(draft.orderedSlotAssignments[index]),
     )
@@ -285,8 +342,13 @@ export function App() {
     setConditions(draft.conditions ?? {})
     go('/manual')
   }
-  function loadNative(loadout: ActiveLoadout, name?: string) {
-    if (!session || !slot || !acceptChanges('载入原生配装会替换未保存的配装。是否继续？')) return
+  async function loadNative(loadout: ActiveLoadout, name?: string) {
+    if (
+      !session ||
+      !slot ||
+      !(await acceptChanges('替换未保存配装？', '载入原生配装会替换未保存的配装。是否继续？'))
+    )
+      return
     setPlanner({
       build: {
         ...loadout,
@@ -302,10 +364,11 @@ export function App() {
     setConditions({})
     go('/manual')
   }
-  function openHeroInManual(heroId: number) {
+  async function openHeroInManual(heroId: number) {
     if (!slot || !session) return
     if (planner && planner.build.heroId !== heroId) {
-      if (!acceptChanges('切换出击角色会清除未保存的配装。是否继续？')) return
+      if (!(await acceptChanges('切换出击角色？', '切换出击角色会清除未保存的配装。是否继续？')))
+        return
       setPlanner({
         build: {
           ...planner.build,
@@ -400,6 +463,7 @@ export function App() {
             <button
               key={next}
               aria-current={next === path ? 'page' : undefined}
+              data-needs-save={!session && next !== '/' && next !== '/presets' ? 'true' : undefined}
               onClick={() => go(next)}
             >
               <span className="nav-icon" aria-hidden="true">
@@ -475,7 +539,12 @@ export function App() {
                   label: item.name || `存档槽 ${index + 1}`,
                 }))}
                 onChange={(next) => {
-                  if (acceptChanges('切换存档槽会清除未保存的配装。是否继续？')) switchSlot(next)
+                  void acceptChanges(
+                    '切换存档槽？',
+                    '切换存档槽会清除未保存的配装。是否继续？',
+                  ).then((confirmed) => {
+                    if (confirmed) switchSlot(next)
+                  })
                 }}
               />
             )}
@@ -485,7 +554,7 @@ export function App() {
               </button>
             )}
             {session && (
-              <button className="quiet" onClick={closeSession}>
+              <button className="quiet" onClick={() => void closeSession()}>
                 关闭存档
               </button>
             )}
@@ -493,7 +562,7 @@ export function App() {
         </header>
         <main id="main" tabIndex={-1} ref={main}>
           {notice && (
-            <div className="global-notice">
+            <div className="global-notice" data-error={notice.error ? 'true' : undefined}>
               <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span>
               {notice.preset ? (
                 <div className="actions">
@@ -510,9 +579,21 @@ export function App() {
                   <button onClick={() => setNotice(undefined)}>留在此页</button>
                 </div>
               ) : (
-                <button onClick={() => setNotice(undefined)} aria-label="关闭提示">
-                  ×
-                </button>
+                <div className="actions">
+                  {notice.undo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (notice.undo?.()) setNotice({ text: '已撤销删除。' })
+                      }}
+                    >
+                      撤销
+                    </button>
+                  )}
+                  <button onClick={() => setNotice(undefined)} aria-label="关闭提示">
+                    ×
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -617,29 +698,78 @@ export function App() {
               fingerprint={session?.document.sourceHash}
               drafts={preferences.drafts}
               filters={preferences.filters}
-              onLoadDraft={loadDraft}
-              onLoadNative={loadNative}
-              onDeleteDraft={(id) =>
-                commitPreferences({
+              onLoadDraft={(draft) => void loadDraft(draft)}
+              onLoadNative={(loadout, name) => void loadNative(loadout, name)}
+              onDeleteDraft={(id) => {
+                const removedIndex = preferences.drafts.findIndex((draft) => draft.id === id)
+                const removed = removedIndex >= 0 ? preferences.drafts[removedIndex] : undefined
+                if (!removed) return
+                const success = commitPreferences({
                   ...preferences,
                   drafts: preferences.drafts.filter((draft) => draft.id !== id),
                 })
-              }
-              onDeleteFilter={(id) =>
-                commitPreferences({
+                if (success) {
+                  setNotice({
+                    text: `已删除本地预设「${removed.name}」。`,
+                    undo: () => {
+                      const currentPrefs = readPreferences()
+                      if (currentPrefs.drafts.some((item) => item.id === removed.id)) {
+                        setPreferences(currentPrefs)
+                        return true
+                      }
+                      const restored = [...currentPrefs.drafts]
+                      restored.splice(Math.min(removedIndex, restored.length), 0, removed)
+                      return commitPreferences({ ...currentPrefs, drafts: restored })
+                    },
+                  })
+                }
+              }}
+              onDeleteFilter={(id) => {
+                const removedIndex = preferences.filters.findIndex((filter) => filter.id === id)
+                const removed = removedIndex >= 0 ? preferences.filters[removedIndex] : undefined
+                if (!removed) return
+                const success = commitPreferences({
                   ...preferences,
                   filters: preferences.filters.filter((filter) => filter.id !== id),
                 })
-              }
+                if (success) {
+                  setNotice({
+                    text: `已删除筛选模板「${removed.name}」。`,
+                    undo: () => {
+                      const currentPrefs = readPreferences()
+                      if (currentPrefs.filters.some((item) => item.id === removed.id)) {
+                        setPreferences(currentPrefs)
+                        return true
+                      }
+                      const restored = [...currentPrefs.filters]
+                      restored.splice(Math.min(removedIndex, restored.length), 0, removed)
+                      return commitPreferences({ ...currentPrefs, filters: restored })
+                    },
+                  })
+                }
+              }}
               onClear={() => {
-                if (window.confirm('清除此浏览器中的所有本地预设和筛选模板？'))
-                  commitPreferences({ drafts: [], filters: [] })
+                void askConfirm({
+                  title: '清除全部本地数据？',
+                  message: '将清除此浏览器中保存的全部本地预设和筛选模板，且无法恢复。',
+                  confirmLabel: '确认清除',
+                  danger: true,
+                }).then((confirmed) => {
+                  if (confirmed) commitPreferences({ drafts: [], filters: [] })
+                })
               }}
             />
           </div>
           {session && (
             <div hidden={path !== '/export'} key={contextKey}>
-              <ExportSave session={session} active={path === '/export'} patches={patches} />
+              <ExportSave
+                session={session}
+                active={path === '/export'}
+                patches={patches}
+                onUndoPatch={undoPatchAt}
+                onClearPatches={() => void clearPendingEdits()}
+                onPresets={() => go('/presets')}
+              />
             </div>
           )}
           <footer className="build-footer">
@@ -648,6 +778,13 @@ export function App() {
           </footer>
         </main>
       </div>
+      {confirmRequest && (
+        <ConfirmDialog
+          {...confirmRequest}
+          onConfirm={() => resolveConfirm(true)}
+          onCancel={() => resolveConfirm(false)}
+        />
+      )}
     </div>
   )
 }

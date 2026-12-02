@@ -134,17 +134,16 @@ function PresetDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current
-    if (element && !element.open) element.showModal()
+    if (!element) return
+    if (!element.open) element.showModal()
+    element.querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
+    const closeOnNavigation = () => element.close()
+    window.addEventListener('popstate', closeOnNavigation)
+    return () => window.removeEventListener('popstate', closeOnNavigation)
   }, [])
 
   return (
-    <dialog
-      ref={dialog}
-      className="panel"
-      aria-labelledby={heading}
-      onClose={onClose}
-      style={{ width: 'min(32rem, calc(100% - 2rem))', color: 'var(--text)' }}
-    >
+    <dialog ref={dialog} className="panel" aria-labelledby={heading} onClose={onClose}>
       <h3 id={heading}>{title}</h3>
       {children(() => dialog.current?.close())}
     </dialog>
@@ -246,6 +245,7 @@ function PresetRecord({
         </button>
         <button
           type="button"
+          className="danger"
           aria-describedby={details}
           aria-haspopup="dialog"
           disabled={preset.selected}
@@ -272,14 +272,14 @@ function PresetRecord({
         <PresetDialog title={`删除「${title}」？`} onClose={() => setAction(undefined)}>
           {(close) => (
             <>
-              <p>确认后会将这条记录加入待删除清单。下载修改版存档前仍可核对清单。</p>
+              <p>确认后会将这条记录加入待删除清单。下载修改版存档前仍可核对清单或撤销。</p>
               <div className="actions">
-                <button type="button" onClick={close}>
+                <button type="button" data-cancel="" onClick={close}>
                   取消
                 </button>
                 <button
                   type="button"
-                  className="primary"
+                  className="danger-solid"
                   onClick={() => {
                     close()
                     onDeletePreset(preset.recordIndex)
@@ -353,6 +353,7 @@ function LocalPresetRecord({
         )}
         <button
           type="button"
+          className="danger"
           aria-label={`删除本地预设 ${draft.name}`}
           onClick={() => onDeleteDraft(draft.id)}
         >
@@ -514,29 +515,38 @@ function HeroPresets({
   return (
     <>
       <section className="panel hero-bar-panel">
-        <div className="hero-grid preset-hero-tabs" role="tablist" aria-label="出击角色">
-          {heroIds.map((hid, index) => (
-            <button
-              key={hid}
-              id={tabId(hid)}
-              className="hero-tab"
-              type="button"
-              role="tab"
-              aria-selected={hid === heroId}
-              aria-controls={panelId(hid)}
-              tabIndex={hid === heroId ? 0 : -1}
-              onClick={() => setChosenHeroId(hid)}
-              onKeyDown={(event) => handleTabKey(event, index)}
-            >
-              <HeroCard
-                heroId={hid}
-                badge={
-                  presets.filter((preset) => preset.heroId === hid).length +
-                  drafts.filter((draft) => draft.heroId === hid).length
-                }
-              />
-            </button>
-          ))}
+        <div className="hero-picker">
+          <div id={`${id}-heroes-label`} className="hero-picker-label">
+            出击角色
+          </div>
+          <div
+            className="hero-grid preset-hero-tabs"
+            role="tablist"
+            aria-labelledby={`${id}-heroes-label`}
+          >
+            {heroIds.map((hid, index) => (
+              <button
+                key={hid}
+                id={tabId(hid)}
+                className="hero-tab"
+                type="button"
+                role="tab"
+                aria-selected={hid === heroId}
+                aria-controls={panelId(hid)}
+                tabIndex={hid === heroId ? 0 : -1}
+                onClick={() => setChosenHeroId(hid)}
+                onKeyDown={(event) => handleTabKey(event, index)}
+              >
+                <HeroCard
+                  heroId={hid}
+                  badge={
+                    presets.filter((preset) => preset.heroId === hid).length +
+                    drafts.filter((draft) => draft.heroId === hid).length
+                  }
+                />
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -673,6 +683,7 @@ function HeroPresets({
                         <span>{filter.name}</span>
                         <button
                           type="button"
+                          className="danger"
                           aria-label={`删除模板 ${filter.name}`}
                           onClick={() => onDeleteFilter(filter.id)}
                         >
@@ -683,6 +694,7 @@ function HeroPresets({
                     <div className="actions">
                       <button
                         type="button"
+                        className="danger"
                         disabled={!allDrafts.length && !filters.length}
                         onClick={onClear}
                       >

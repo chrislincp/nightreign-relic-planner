@@ -66,3 +66,52 @@ export function stagePresetEdit(
     i === index ? { ...entry, patch: { ...addition, name: patch.name } } : entry,
   )
 }
+
+function patchSlotId(patch: EditorPatch) {
+  return patch.action === 'add' ? patch.build.slotId : patch.slotId
+}
+
+export function replayPresetEdits(
+  document: SaveDocument,
+  pending: readonly PendingEdit[],
+): { pending: PendingEdit[]; presetEdits: Map<string, NativePreset[]> } {
+  const presetEdits = new Map<string, NativePreset[]>()
+  let nextPending: PendingEdit[] = []
+
+  for (const entry of pending) {
+    const slotId = patchSlotId(entry.patch)
+    const baseSlot = document.slots.find((slot) => slot.slotId === slotId)
+    if (!baseSlot || !baseSlot.presets) continue
+    const currentRows = presetEdits.get(slotId) ?? baseSlot.presets
+    let patch = entry.patch
+    if (patch.action === 'rename' || patch.action === 'delete') {
+      const targetIndex = patch.recordIndex
+      const currentRow = currentRows.find((row) => row.recordIndex === targetIndex)
+      if (!currentRow) continue
+      if (patch.action === 'rename' && patch.name === currentRow.name) continue
+      patch = { ...patch, expected: currentRow }
+    }
+    const nextRows = editPresetList(document, { ...baseSlot, presets: currentRows }, patch)
+    nextPending = stagePresetEdit(nextPending, patch, nextRows)
+    presetEdits.set(slotId, nextRows)
+  }
+
+  for (const slotId of [...presetEdits.keys()]) {
+    if (!nextPending.some((entry) => patchSlotId(entry.patch) === slotId)) {
+      presetEdits.delete(slotId)
+    }
+  }
+
+  return { pending: nextPending, presetEdits }
+}
+
+export function undoPendingEdit(
+  document: SaveDocument,
+  pending: readonly PendingEdit[],
+  index: number,
+): { pending: PendingEdit[]; presetEdits: Map<string, NativePreset[]> } {
+  return replayPresetEdits(
+    document,
+    pending.filter((_, currentIndex) => currentIndex !== index),
+  )
+}

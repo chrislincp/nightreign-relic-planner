@@ -50,12 +50,9 @@
 }
 
 .relaxation-relic-title .relic-swatch {
-  width: 1.25rem;
+  width: 1.35rem;
   flex: none;
-}
-
-.relaxation-relic-title .relic-swatch span {
-  width: 0.52rem;
+  border-radius: 5px;
 }
 
 .relaxation-target-effects {
