@@ -14,6 +14,7 @@ interface RequiredRelicsProps {
   ids: readonly string[]
   slots: readonly VesselSlot[]
   slotId: string
+  active: boolean
   disabled: boolean
   onChange: (ids: string[]) => void
 }
@@ -25,26 +26,26 @@ export function RequiredRelics({
   ids,
   slots,
   slotId,
+  active,
   disabled,
   onChange,
 }: RequiredRelicsProps) {
-  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const deferredQuery = useDeferredValue(query.trim())
   const names = useMemo(
-    () => (open ? indexRelicNames([...instanceById.values()]) : undefined),
-    [instanceById, open],
+    () => (active ? indexRelicNames([...instanceById.values()]) : undefined),
+    [instanceById, active],
   )
   const candidates = useMemo(() => {
-    if (!open) return []
+    if (!active) return []
     const picked = new Set(ids)
     return [...instanceById.values()].filter(
       (relic) =>
         !picked.has(relic.stableInstanceId) &&
         slots.some((slot) => checkSlotEligibility(relic, slot, slotId, noInstances) === 'eligible'),
     )
-  }, [ids, instanceById, open, slotId, slots])
+  }, [ids, instanceById, active, slotId, slots])
   const filtered = useMemo(
     () =>
       deferredQuery
@@ -60,9 +61,10 @@ export function RequiredRelics({
     deferredQuery === query.trim() &&
     filtered.some((relic) => relic.stableInstanceId === selectedId)
 
+  if (!active) return null
+
   return (
-    <fieldset className="target-block">
-      <legend>必带遗物</legend>
+    <div inert={disabled}>
       <p className="muted">每套方案都须包含所选实例，同时满足目标词条。</p>
       {ids.length > 0 && (
         <ul>
@@ -89,45 +91,40 @@ export function RequiredRelics({
           })}
         </ul>
       )}
-      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary>选择必带遗物</summary>
-        {open && (
-          <div className="required-inventory" inert={disabled}>
-            <label>
-              搜索必带遗物
-              <input
-                type="search"
-                placeholder="输入遗物或词条名称"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  setSelectedId('')
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.preventDefault()
-                }}
-              />
-            </label>
-            <RelicList
-              relics={filtered}
-              selectedId={selectedId}
-              onSelect={(relic) => setSelectedId(relic.stableInstanceId)}
-            />
-            <div className="actions">
-              <button
-                type="button"
-                disabled={!canAdd}
-                onClick={() => {
-                  onChange([...ids, selectedId])
-                  setSelectedId('')
-                }}
-              >
-                添加为必带遗物
-              </button>
-            </div>
-          </div>
-        )}
-      </details>
-    </fieldset>
+      <div className="required-inventory">
+        <label>
+          搜索必带遗物
+          <input
+            type="search"
+            placeholder="输入遗物或词条名称"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSelectedId('')
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+          />
+        </label>
+        <RelicList
+          relics={filtered}
+          selectedId={selectedId}
+          onSelect={(relic) => setSelectedId(relic.stableInstanceId)}
+        />
+        <div className="actions">
+          <button
+            type="button"
+            disabled={!canAdd}
+            onClick={() => {
+              onChange([...ids, selectedId])
+              setSelectedId('')
+            }}
+          >
+            添加为必带遗物
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

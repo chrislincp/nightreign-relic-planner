@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "nightreign-pc-steam-1.03.5-r3",
+  "dataVersion": "nightreign-pc-steam-1.03.5-r4",
   "gameVersion": {
     "app": "1.03.3",
     "regulation": "1.03.5"
@@ -1455,6 +1455,19 @@
       "unlockFlagId": 60780
     },
     {
+      "vesselId": 10006,
+      "heroEligibility": [10],
+      "localizations": {
+        "zh-CN": "送葬者 · 遗忘容器",
+        "en": "Undertaker forgotten goblet"
+      },
+      "normalColors": ["yellow", "yellow", "red"],
+      "deepColors": ["blue", "yellow", "any"],
+      "starting": false,
+      "goodsId": 9916,
+      "unlockFlagId": 60790
+    },
+    {
       "vesselId": 19000,
       "heroEligibility": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       "localizations": {
@@ -1509,7 +1522,9 @@
   ],
   "vesselEvidence": [
     "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/AntiqueStandParam.csv",
-    "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/utils/Vessels.ts"
+    "https://github.com/metinc/nightreign-relic-browser/blob/46069a2076c88290f21656af26ab85df44807d88/src/utils/Vessels.ts",
+    "https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AntiqueStandParam.csv",
+    "https://eldenring.wiki.gg/wiki/Nightreign:Undertaker#Relic_Vessels"
   ],
   "relicIdentityEvidence": [
     "https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor/blob/0d2ad1494c372098e689c23159656df70ff2d76d/src/Resources/Param/EquipParamAntique.csv",

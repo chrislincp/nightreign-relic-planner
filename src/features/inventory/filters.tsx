@@ -1,248 +1,177 @@
 import { useState, type ChangeEvent } from 'react'
+import type { EffectPolarity } from '@/domain/effect/types'
 import type { EffectFilter, InventoryFilter } from '@/domain/inventory/filter'
-import { emptyFilter } from '@/domain/inventory/filter'
-import { colors, heroes, kinds, qualities } from '@/i18n/labels'
+import { Select } from '@/features/controls/select'
+import { heroes, qualities } from '@/i18n/labels'
 import type { FilterTemplate } from '@/storage/preferences'
+import { EffectFilterInput } from './effect-filter-input'
 
-const parseIds = (value: string) =>
-  value
-    .split(/[,，\s]+/)
-    .filter((token) => /^\d+$/.test(token))
-    .map(Number)
-    .filter(Number.isSafeInteger)
 const numeric = (event: ChangeEvent<HTMLInputElement>) =>
   Number.isSafeInteger(event.target.valueAsNumber) ? event.target.valueAsNumber : undefined
 
 function EffectFields({
   title,
+  polarity,
+  options,
   value,
   onChange,
 }: {
   title: string
+  polarity: EffectPolarity
+  options: readonly number[]
   value: EffectFilter
   onChange: (value: EffectFilter) => void
 }) {
-  // Keep delimiters while typing instead of rewriting the input with every parsed ID.
-  const [include, setInclude] = useState(value.include.join(', '))
-  const [exclude, setExclude] = useState(value.exclude.join(', '))
   return (
-    <fieldset className="effect-fields">
+    <fieldset className="effect-fields" data-polarity={polarity}>
       <legend>{title}词条</legend>
-      <label>
-        {title}包含
-        <input
-          value={include}
-          placeholder="词条 ID，用逗号分隔"
-          onChange={(event) => {
-            setInclude(event.target.value)
-            onChange({ ...value, include: parseIds(event.target.value) })
-          }}
-        />
-      </label>
-      <label>
-        {title}匹配方式
-        <select
-          value={value.match}
-          onChange={(event) =>
-            onChange({ ...value, match: event.target.value === 'any' ? 'any' : 'all' })
-          }
-        >
-          <option value="all">全部包含</option>
-          <option value="any">包含任一</option>
-        </select>
-      </label>
-      <label>
-        {title}排除
-        <input
-          value={exclude}
-          placeholder="排除含任一 ID 的遗物"
-          onChange={(event) => {
-            setExclude(event.target.value)
-            onChange({ ...value, exclude: parseIds(event.target.value) })
-          }}
-        />
-      </label>
-      <div className="form-pair">
-        <label>
-          {title}最低等级
-          <input
-            type="number"
-            min={0}
-            value={value.minTier ?? ''}
-            onChange={(event) => onChange({ ...value, minTier: numeric(event) })}
-          />
-        </label>
-        <label>
-          {title}最高等级
-          <input
-            type="number"
-            min={0}
-            value={value.maxTier ?? ''}
-            onChange={(event) => onChange({ ...value, maxTier: numeric(event) })}
-          />
-        </label>
-      </div>
+      <EffectFilterInput
+        label={title + '包含'}
+        options={options}
+        value={value.include}
+        onChange={(include) => onChange({ ...value, include })}
+      />
+      <Select
+        label={title + '匹配方式'}
+        value={value.match}
+        onChange={(match) => onChange({ ...value, match })}
+        options={[
+          { value: 'all', label: '全部包含' },
+          { value: 'any', label: '包含任一' },
+        ]}
+      />
+      <EffectFilterInput
+        label={title + '排除'}
+        options={options}
+        value={value.exclude}
+        onChange={(exclude) => onChange({ ...value, exclude })}
+      />
+      <details className="tier-details">
+        <summary>等级范围（可选）</summary>
+        <div className="form-pair">
+          <label>
+            {title}最低等级
+            <input
+              type="number"
+              min={0}
+              value={value.minTier ?? ''}
+              onChange={(event) => onChange({ ...value, minTier: numeric(event) })}
+            />
+          </label>
+          <label>
+            {title}最高等级
+            <input
+              type="number"
+              min={0}
+              value={value.maxTier ?? ''}
+              onChange={(event) => onChange({ ...value, maxTier: numeric(event) })}
+            />
+          </label>
+        </div>
+      </details>
     </fieldset>
   )
 }
 
 interface FiltersProps {
+  version: number
   value: InventoryFilter
+  effectOptions: Record<EffectPolarity, readonly number[]>
   templates: FilterTemplate[]
   referencesKnown: boolean
   onChange: (value: InventoryFilter) => void
+  onReset: () => void
   onSave: (name: string, filter: InventoryFilter) => boolean
 }
-export function Filters({ value, templates, referencesKnown, onChange, onSave }: FiltersProps) {
-  const [version, setVersion] = useState(0)
+export function Filters({
+  version,
+  value,
+  effectOptions,
+  templates,
+  referencesKnown,
+  onChange,
+  onSave,
+}: FiltersProps) {
+  const [localVersion, setLocalVersion] = useState(0)
   const [name, setName] = useState('')
+  const effectiveVersion = version + localVersion
   const change = (updates: Partial<InventoryFilter>) => onChange({ ...value, ...updates })
   const apply = (filter: InventoryFilter) => {
     onChange(filter)
-    setVersion((current) => current + 1)
+    setLocalVersion((current) => current + 1)
   }
   return (
     <aside className="panel filter-panel">
       <div className="section-heading">
-        <h2>筛选</h2>
-        <button onClick={() => apply(emptyFilter())}>重置</button>
+        <h2>词条组合过滤</h2>
+        <span>组间 AND</span>
       </div>
-      <label>
-        搜索遗物
-        <input
-          type="search"
-          value={value.query}
-          placeholder="名称、词条或 ID"
-          onChange={(event) => change({ query: event.target.value })}
-        />
-      </label>
-      <details className="advanced-filters" open>
-        <summary>更多筛选</summary>
+      <EffectFields
+        key={`positive-${effectiveVersion}`}
+        title="正面"
+        polarity="positive"
+        options={effectOptions.positive}
+        value={value.positive}
+        onChange={(positive) => change({ positive })}
+      />
+      <EffectFields
+        key={`negative-${effectiveVersion}`}
+        title="负面"
+        polarity="negative"
+        options={effectOptions.negative}
+        value={value.negative}
+        onChange={(negative) => change({ negative })}
+      />
+      <details className="advanced-filters">
+        <summary>属性与角色筛选</summary>
         <div className="form-pair">
-          <label>
-            类型
-            <select
-              value={value.kind ?? ''}
-              onChange={(event) =>
-                change({ kind: (event.target.value || undefined) as InventoryFilter['kind'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(kinds).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            颜色
-            <select
-              value={value.color ?? ''}
-              onChange={(event) =>
-                change({ color: (event.target.value || undefined) as InventoryFilter['color'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(colors).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            品质
-            <select
-              value={value.quality ?? ''}
-              onChange={(event) =>
-                change({ quality: (event.target.value || undefined) as InventoryFilter['quality'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(qualities).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            收藏
-            <select
-              value={String(value.favorite ?? '')}
-              onChange={(event) =>
-                change({ favorite: event.target.value ? event.target.value === 'true' : undefined })
-              }
-            >
-              <option value="">全部</option>
-              <option value="true">已收藏</option>
-              <option value="false">未收藏</option>
-            </select>
-          </label>
-          <label>
-            配装引用
-            <select
-              disabled={!referencesKnown}
-              value={referencesKnown ? String(value.referenced ?? '') : ''}
-              onChange={(event) =>
-                change({
-                  referenced: event.target.value ? event.target.value === 'true' : undefined,
-                })
-              }
-            >
-              <option value="">{referencesKnown ? '全部' : '引用待确认'}</option>
-              <option value="true">已引用</option>
-              <option value="false">未引用</option>
-            </select>
-          </label>
-          <label>
-            适用角色
-            <select
-              value={value.heroId ?? ''}
-              onChange={(event) =>
-                change({ heroId: event.target.value ? Number(event.target.value) : undefined })
-              }
-            >
-              <option value="">全部</option>
-              {heroes.map((hero, index) => (
-                <option key={hero} value={index + 1}>
-                  {hero}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="品质"
+            value={value.quality ?? ''}
+            onChange={(quality) =>
+              change({ quality: (quality || undefined) as InventoryFilter['quality'] })
+            }
+            options={[
+              { value: '', label: '全部' },
+              ...Object.entries(qualities).map(([val, label]) => ({ value: val, label })),
+            ]}
+          />
+          <Select
+            label="配装引用"
+            disabled={!referencesKnown}
+            value={referencesKnown ? String(value.referenced ?? '') : ''}
+            onChange={(referenced) =>
+              change({ referenced: referenced ? referenced === 'true' : undefined })
+            }
+            options={[
+              { value: '', label: referencesKnown ? '全部' : '引用待确认' },
+              { value: 'true', label: '已引用' },
+              { value: 'false', label: '未引用' },
+            ]}
+          />
+          <Select
+            label="适用角色"
+            value={value.heroId ?? ''}
+            onChange={(heroId) => change({ heroId: heroId || undefined })}
+            options={[
+              { value: '', label: '全部' },
+              ...heroes.map((label, index) => ({ value: index + 1, label })),
+            ]}
+          />
         </div>
         {value.heroId && <p className="muted">角色筛选仅匹配已有适用性定义的词条。</p>}
-        <EffectFields
-          key={`positive-${version}`}
-          title="正面"
-          value={value.positive}
-          onChange={(positive) => change({ positive })}
+      </details>
+      <div className="template-section">
+        <Select
+          label="载入筛选模板"
+          placeholder="选择模板"
+          value={undefined}
+          onChange={(id) => {
+            const template = templates.find((item) => item.id === id)
+            if (template) apply(template.filter)
+          }}
+          options={templates.map(({ id, name: label }) => ({ value: id, label }))}
         />
-        <EffectFields
-          key={`negative-${version}`}
-          title="负面"
-          value={value.negative}
-          onChange={(negative) => change({ negative })}
-        />
-        <label>
-          载入筛选模板
-          <select
-            value=""
-            onChange={(event) => {
-              const template = templates.find((item) => item.id === event.target.value)
-              if (template) apply(template.filter)
-            }}
-          >
-            <option value="">选择模板</option>
-            {templates.map((template) => (
-              <option value={template.id} key={template.id}>
-                {template.name}
-              </option>
-            ))}
-          </select>
-        </label>
         <form
           className="inline-form"
           onSubmit={(event) => {
@@ -259,7 +188,7 @@ export function Filters({ value, templates, referencesKnown, onChange, onSave }:
           />
           <button disabled={!name.trim()}>保存筛选</button>
         </form>
-      </details>
+      </div>
     </aside>
   )
 }

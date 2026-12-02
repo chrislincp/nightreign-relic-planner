@@ -16,9 +16,24 @@ describe('game rules catalog', () => {
     expect(chalice?.deepSlots.map(({ colors }) => colors)).toEqual([['red'], ['blue'], ['green']])
     expect(gameRules.vessels.get(1000)?.starting).toBe(true)
     expect(chalice?.starting).toBe(false)
-    expect(chalice?.evidence).toHaveLength(2)
+    expect(chalice?.evidence).toHaveLength(4)
     expect(gameRules.vessels.get(19_010)?.heroEligibility).toHaveLength(10)
-    expect(gameRules.vessels.has(10_006)).toBe(false)
+    const forgottenGoblet = gameRules.vessels.get(10_006)
+    expect(forgottenGoblet).toMatchObject({
+      heroEligibility: [10],
+      goodsId: 9916,
+      unlockFlagId: 60790,
+    })
+    expect(forgottenGoblet?.normalSlots.map(({ colors }) => colors)).toEqual([
+      ['yellow'],
+      ['yellow'],
+      ['red'],
+    ])
+    expect(forgottenGoblet?.deepSlots.map(({ colors }) => colors)).toEqual([
+      ['blue'],
+      ['yellow'],
+      'any',
+    ])
     expect([...startingHeroIds].sort()).toEqual([1, 2, 3, 5, 7, 8])
   })
 

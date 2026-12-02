@@ -4,11 +4,47 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="在浏览器本地查看、筛选与规划黑夜君临遗物配装。" />
-    <meta name="theme-color" content="#10141f" />
+    <meta name="theme-color" content="#0a0e18" />
     <title>黑夜君临 · 遗物工作台</title>
+    <style>
+      .startup-loader {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(ellipse 70% 45% at 65% -5%, rgba(92, 148, 235, 0.14), transparent 65%),
+          var(--bg, #0a0e18);
+      }
+      .startup-spinner {
+        box-sizing: border-box;
+        width: 3rem;
+        height: 3rem;
+        border: 3px solid var(--line, #293654);
+        border-top-color: var(--highlight, #d7e6fb);
+        border-right-color: var(--accent, #6c9ee8);
+        border-radius: 50%;
+        box-shadow: 0 0 24px rgba(108, 158, 232, 0.25);
+        animation: startup-spin 0.9s linear infinite;
+      }
+      @keyframes startup-spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .startup-spinner {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"><p class="startup" role="status">正在初始化本地工作台…</p></div>
+    <div id="root">
+      <div class="startup-loader" role="status" aria-label="正在加载工作台">
+        <span class="startup-spinner" aria-hidden="true"></span>
+      </div>
+    </div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

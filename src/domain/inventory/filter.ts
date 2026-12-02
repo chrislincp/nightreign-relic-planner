@@ -1,8 +1,7 @@
 import { getEffectSearchTerms } from '../effect/catalog'
+import { matchesSearchWords, normalizeSearchText, searchWords } from '../effect/search'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
-import { checkSlotEligibility } from '../vessel/eligibility'
-import type { VesselSlot } from '../vessel/types'
 
 export interface EffectFilter {
   include: readonly number[]
@@ -34,7 +33,6 @@ interface FilterContext {
   definitions: ReadonlyMap<number, EffectDefinition>
   referenced: ReadonlySet<string>
   names?: ReadonlyMap<number, readonly string[]>
-  target?: { slot: VesselSlot; saveSlotId: string; used: ReadonlySet<string> }
 }
 
 function matchesGroup(
@@ -60,17 +58,23 @@ function matchesGroup(
   return group.match === 'all' ? group.include.every(has) : group.include.some(has)
 }
 
-function searchableText(text: string): string {
-  return text.toLowerCase().replace(/[\r\n]+/g, '')
-}
-
 export function filterInventory(
   relics: readonly Relic[],
   filter: InventoryFilter,
   context: FilterContext,
 ) {
-  const { definitions, referenced, target } = context
-  const query = searchableText(filter.query.trim())
+  const { definitions, referenced } = context
+  const words = searchWords(filter.query)
+  const effectMatches = new Map<number, boolean>()
+  function matchesEffect(id: number) {
+    const cached = effectMatches.get(id)
+    if (cached !== undefined) return cached
+    const labels = definitions.get(id)?.localizations
+    const terms = [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
+    const matches = matchesSearchWords(terms.map(normalizeSearchText), words)
+    effectMatches.set(id, matches)
+    return matches
+  }
   const selected = relics.flatMap((relic, index) => {
     if (
       (filter.color && relic.color !== filter.color) ||
@@ -79,11 +83,6 @@ export function filterInventory(
       (filter.favorite !== undefined && relic.favorite !== filter.favorite) ||
       (filter.referenced !== undefined &&
         referenced.has(relic.stableInstanceId) !== filter.referenced)
-    )
-      return []
-    if (
-      target &&
-      checkSlotEligibility(relic, target.slot, target.saveSlotId, target.used) !== 'eligible'
     )
       return []
     if (
@@ -100,16 +99,9 @@ export function filterInventory(
       })
     )
       return []
-    if (query) {
-      const terms = [
-        String(relic.itemId),
-        ...(context.names?.get(relic.itemId) ?? []),
-        ...effects.flatMap((id) => {
-          const labels = definitions.get(id)?.localizations
-          return [`#${id}`, ...(labels ? Object.values(labels) : getEffectSearchTerms(id))]
-        }),
-      ]
-      if (!terms.some((term) => searchableText(term).includes(query))) return []
+    if (words.length && !effects.some(matchesEffect)) {
+      const names = [String(relic.itemId), ...(context.names?.get(relic.itemId) ?? [])]
+      if (!matchesSearchWords(names.map(normalizeSearchText), words)) return []
     }
     const rank =
       filter.order === 'effects'

@@ -1,27 +1,44 @@
 import { useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
+import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
+import type { Relic, RelicColor } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
-import { vesselSlots } from '@/domain/vessel/eligibility'
+import { Select } from '@/features/controls/select'
 import { Filters } from '@/features/inventory/filters'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import { RelicList } from '@/features/inventory/relic-list'
 import { RelicDetail } from '@/features/inventory/relic-detail'
-import { vesselAccess } from '@/features/manual-builder/access'
-import type { Planner } from '@/features/manual-builder/planner'
-import { colors } from '@/i18n/labels'
 import type { FilterTemplate } from '@/storage/preferences'
+
+const quickColors: readonly {
+  value: Exclude<RelicColor, 'unknown'>
+  label: string
+  shape: string
+}[] = [
+  { value: 'red', label: '红', shape: '◆' },
+  { value: 'blue', label: '蓝', shape: '⬢' },
+  { value: 'yellow', label: '黄', shape: '⬣' },
+  { value: 'green', label: '绿', shape: '◈' },
+]
 
 interface InventoryProps {
   slot: SaveSlot
-  planner: Planner
   templates: FilterTemplate[]
   onSaveFilter: (name: string, filter: InventoryFilter) => boolean
+  onTryRelic?: (relic: Relic) => void
+  onPinRequiredRelic?: (relic: Relic) => void
 }
-export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryProps) {
+export function Inventory({
+  slot,
+  templates,
+  onSaveFilter,
+  onTryRelic,
+  onPinRequiredRelic,
+}: InventoryProps) {
   const [filter, setFilter] = useState(emptyFilter)
+  const [filterVersion, setFilterVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
-  const [targetIndex, setTargetIndex] = useState(-1)
   const referenced = useMemo(
     () =>
       new Set(
@@ -31,13 +48,8 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
       ),
     [slot],
   )
-  const { build } = planner
-  const targets = useMemo(() => {
-    const vessel = vesselAccess(slot, build.heroId, build.vesselId)
-    return vessel ? vesselSlots(vessel, build.mode) : []
-  }, [slot, build.heroId, build.vesselId, build.mode])
-  const target = targets[targetIndex]
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
+  const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
   const relics = useMemo(
     () =>
@@ -48,44 +60,100 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
           definitions: gameRules.effects,
           names,
           referenced,
-          target:
-            target?.unlockState === 'unlocked'
-              ? {
-                  slot: target,
-                  saveSlotId: slot.slotId,
-                  used: new Set(
-                    build.orderedSlotAssignments.flatMap((id, index) =>
-                      id !== null && index !== targetIndex ? [id] : [],
-                    ),
-                  ),
-                }
-              : undefined,
         },
       ),
-    [
-      slot.relics,
-      slot.slotId,
-      filter,
-      names,
-      referencesKnown,
-      referenced,
-      target,
-      targetIndex,
-      build.orderedSlotAssignments,
-    ],
+    [slot.relics, filter, names, referencesKnown, referenced],
   )
   const selected = relics.find((item) => item.stableInstanceId === selectedId)
+  const resetFilter = () => {
+    setFilter(emptyFilter())
+    setFilterVersion((v) => v + 1)
+  }
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">持有的遗物</p>
-        <h1>遗物仓库</h1>
-        <p>按类型、词条和引用状态筛选当前存档槽内的实例。</p>
+        <div className="page-header-row">
+          <div>
+            <p className="eyebrow">持有的遗物</p>
+            <h1>遗物仓库</h1>
+            <p>顶栏高频快筛 + 左侧词条组合过滤，右侧详情支持一键带入手动或智能配装。</p>
+          </div>
+          <div className="actions">
+            <span className="tag" role="status">
+              {relics.length} / {slot.relics.length} 件
+            </span>
+            <button type="button" onClick={resetFilter}>
+              重置
+            </button>
+          </div>
+        </div>
       </header>
+      <div className="panel quick-filters" role="group" aria-label="快捷筛选">
+        <input
+          className="quick-search-input"
+          type="search"
+          aria-label="搜索遗物"
+          value={filter.query}
+          placeholder="搜索遗物名称、词条关键词或 ID（如：物理 +4）"
+          onChange={(event) => setFilter({ ...filter, query: event.target.value })}
+        />
+        <div className="quick-group" role="group" aria-label="遗物类型">
+          {(
+            [
+              { value: undefined, label: '全部' },
+              { value: 'normal', label: '普通' },
+              { value: 'deep', label: '深夜' },
+            ] as const
+          ).map(({ value, label }) => (
+            <button
+              key={label}
+              type="button"
+              data-kind={value}
+              aria-pressed={filter.kind === value}
+              onClick={() => setFilter({ ...filter, kind: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="color-pills" role="group" aria-label="遗物颜色">
+          {quickColors.map(({ value, label, shape }) => {
+            const active = filter.color === value
+            return (
+              <button
+                key={value}
+                type="button"
+                className="color-pill"
+                data-color={value}
+                aria-pressed={active}
+                onClick={() => setFilter({ ...filter, color: active ? undefined : value })}
+              >
+                <span className="pill-shape" aria-hidden="true">
+                  {shape}
+                </span>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          className="fav-pill"
+          aria-pressed={filter.favorite === true}
+          onClick={() =>
+            setFilter({ ...filter, favorite: filter.favorite === true ? undefined : true })
+          }
+        >
+          ★ 仅看收藏
+        </button>
+      </div>
       <div className="inventory-grid">
         <Filters
+          version={filterVersion}
           value={filter}
+          effectOptions={effectOptions}
           onChange={setFilter}
+          onReset={resetFilter}
           templates={templates}
           onSave={onSaveFilter}
           referencesKnown={referencesKnown}
@@ -93,46 +161,18 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
         <section className="panel list-panel">
           <div className="section-heading">
             <h2>筛选结果</h2>
-            <span role="status">
-              {relics.length} / {slot.relics.length} 件
-            </span>
-          </div>
-          <label className="sort-select">
-            匹配配装槽位
-            <select
-              value={target?.unlockState === 'unlocked' ? targetIndex : -1}
-              onChange={(event) => setTargetIndex(Number(event.target.value))}
-            >
-              <option value={-1}>不限槽位</option>
-              {targets.map((position, index) => (
-                <option
-                  key={position.id}
-                  value={index}
-                  disabled={position.unlockState !== 'unlocked'}
-                >
-                  {position.kind === 'normal' ? `普通槽 ${index + 1}` : `深夜槽 ${index - 2}`}
-                  {' · '}
-                  {position.colors === 'any'
-                    ? '通配'
-                    : position.colors.map((color) => colors[color]).join(' / ')}
-                  {position.unlockState !== 'unlocked' && ' · 解锁待确认'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sort-select">
-            排序
-            <select
+            <Select
+              className="sort-inline"
+              label="排序"
               value={filter.order}
-              onChange={(event) =>
-                setFilter({ ...filter, order: event.target.value as InventoryFilter['order'] })
-              }
-            >
-              <option value="matches">词条命中数</option>
-              <option value="effects">词条数</option>
-              <option value="acquired">获得记录顺序（可识别时）</option>
-            </select>
-          </label>
+              onChange={(order) => setFilter({ ...filter, order })}
+              options={[
+                { value: 'matches', label: '词条命中数' },
+                { value: 'effects', label: '词条数' },
+                { value: 'acquired', label: '获得记录顺序（可识别时）' },
+              ]}
+            />
+          </div>
           {!slot.relics.length ? (
             <p className="empty">此存档槽没有已读取的遗物。</p>
           ) : (
@@ -148,6 +188,8 @@ export function Inventory({ slot, planner, templates, onSaveFilter }: InventoryP
           referenced={
             selected && referencesKnown ? referenced.has(selected.stableInstanceId) : undefined
           }
+          onTryRelic={onTryRelic}
+          onPinRequiredRelic={onPinRequiredRelic}
         />
       </div>
     </>

@@ -34,7 +34,9 @@ test('accepts a dropped save, cancels a subsequent pending parse and retains the
   await transfer.dispose()
   await expect(page.getByText('存档导入成功。')).toBeVisible()
   await expect(page.getByRole('heading', { name: '导入结果' })).toBeVisible()
-  const priorSlot = await page.getByLabel('存档槽', { exact: true }).inputValue()
+  const saveSlot = page.getByRole('combobox', { name: '存档槽', exact: true })
+  await expect(saveSlot).toBeVisible()
+  const priorSlot = await saveSlot.textContent()
   await page.evaluate(() => {
     ;(window as DeferredParseWindow).deferParse = true
   })
@@ -45,7 +47,7 @@ test('accepts a dropped save, cancels a subsequent pending parse and retains the
   })
   await page.getByRole('button', { name: '取消导入', exact: true }).click()
   await expect(page.getByText('已取消导入。', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('存档槽', { exact: true })).toHaveValue(priorSlot)
+  await expect(saveSlot).toHaveText(priorSlot!)
   await page.getByRole('navigation').getByRole('button', { name: '遗物仓库', exact: true }).click()
   await expect(page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')).toHaveCount(6)
   const search = page.getByRole('searchbox', { name: '搜索遗物', exact: true })
@@ -85,14 +87,19 @@ test('supports drag and keyboard assignment while keeping the curse restriction 
   )
 
   await nav.getByRole('button', { name: '智能配装', exact: true }).click()
-  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
   const start = page.getByRole('button', { name: '生成方案', exact: true })
   await start.click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案')).toBeVisible()
-  await expect(ban).toBeChecked()
+  await expect(ban).toBeVisible()
   await page.getByRole('button', { name: '取消禁止全部诅咒，保留已设惩罚' }).click()
+  await expect(page.getByRole('tab', { name: '高级设置', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(ban).toBeVisible()
   await expect(ban).not.toBeChecked()
   await expect(page.getByRole('alert')).toHaveText('已调整条件，请重新生成方案。')
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)

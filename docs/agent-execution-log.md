@@ -193,3 +193,111 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |求解器、统计、精确 Top-K|/root/strategy_engine|solver_worker · gpt-6.2-sol / high|调整排序与可选目标联合剪枝，运行求解、基准与浏览器 Worker 对照。|
 |高级设置与结果展示|/root/strategy_ui|frontend · gpt-6.2-sol / high|核对两种策略、清除旧结果、空目标和 320px 窄屏。|
 |穷举与端到端回归|/root/strategy_qa|qa · gpt-6.2-sol / high|双浏览器验证五组目标场景、切换策略和最少/最多约束。|
+
+## 2026-12-02 · 仓库与容器修复
+
+基线 `221614f`。五次具名 spawn_agent 调用分批执行，均已结束。以下请求与客户端记录来自角色 session_meta 和派单后的 turn_context，Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|任务|Agent 路径|请求与客户端记录|交付与验证|
+|---|---|---|---|
+|移除仓库槽位筛选|/root/no_inventory_slot|frontend · gpt-6.2-sol / high|删除仓库控件、数据依赖及专用过滤条件，保留手动选槽合法性检查。|
+|容器目录与解锁依据|/root/unlock_data|game_data · gpt-6.2-sol / high|核对 74 种容器布局及奖励来源。|
+|读取存档中的角色容器记录|/root/unlock_save|save_engine · gpt-6.2-astra / xhigh|增加角色可归属的非空装备记录解析与合成回归。|
+|独立浏览器验收|/root/unlock_qa|qa · gpt-6.2-sol / high|复现旧版复仇者误判，在 Chromium 和 WebKit 验证手动与智能配装。|
+|原生写入门禁复核|/root/unlock_gate_review|security_reviewer · gpt-6.2-astra / xhigh|对照原写入范围，测试新增角色、深夜和容器线索无法放宽原生写入。|
+
+## 2026-12-02 · 统一下拉浮层
+
+基线 `f4a3fe5`。以下任务均通过具名 spawn_agent 派发并已结束。角色与模型档位经客户端 session_meta 和派单后的 turn_context 核对，Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/floating_select|gpt-6.2-sol / high|迁移全部原生下拉，核对禁用、标签、匹配策略切换与键盘选择。|
+|qa · /root/floating_qa|gpt-6.2-sol / high|使用合成存档验收手机宽度上翻、滚动跟随、外部关闭与父容器布局稳定。Chromium 和 WebKit 各通过 42 项。|
+
+## 词条名称搜索 · 2026-12-02
+
+基线 `e129831`。两项任务均通过具名 spawn_agent 派发，已核对客户端 session_meta 与本次 turn_context；Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与证据|
+|---|---|---|
+|frontend · /root/name_filters|gpt-6.2-sol / high|四个包含和排除字段接入浮层、逐项移除、批量 ID 与旧模板。Chromium 定向 6 项通过。|
+|qa · /root/name_qa|gpt-6.2-sol / high|在旧构建复现输入名称无候选；在合成存档上验证正负筛选、多选、模板还原和键盘操作。自动化场景见 tests/e2e/planner.spec.ts。|
+
+## 智能配装全宽标签与方案卡 · 2026-12-02
+
+基线 `d59757a`。具名 spawn_agent 派单，已核对客户端 session_meta、派单后的 turn_context 和角色配置。Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与证据|
+|---|---|---|
+|frontend · /root/inline_relic_hits|gpt-6.2-sol / high|按槽内联配对词条及命中组标记，复核宽窄布局、负面目标、纯规避和同名版本。|
+|qa · /root/planner_tabs_qa|gpt-6.2-sol / high|使用合成存档验收全宽标签、延迟 Worker 完成时的焦点、评分与应用。验收用例见 tests/e2e。|
+
+## 智能配装条件标签 · 2026-12-02
+
+基线 `275a945`。两项具名 spawn_agent 任务已结束，客户端 session_meta 与当前 turn_context 已核对。Provider 后端未独立验证，本轮无独立回收工具。
+
+|角色及任务路径|请求与客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/condition_sections|gpt-6.2-sol / high|实现第二层标签导航、全条件表单验证、错误定位与无解建议跳转。|
+|qa · /root/condition_sections_qa|gpt-6.2-sol / high|在合成存档上复现旧版无条件标签。新版 Chromium 和 WebKit 各通过 46 项端到端测试，涵盖桌面与窄屏、键盘、跨标签求解和隐藏字段校验。|
+
+## 工作台启动动画 · 2026-12-02
+
+基线 `26413d8`。具名 spawn_agent 调用 /root/startup_loader_qa（qa，gpt-6.2-sol / high）已结束，客户端 session_meta 和本次 turn_context 与请求一致。Provider 后端未独立验证，本轮无独立回收工具。QA 延迟加载入口模块，在 Chromium 和 WebKit 验证全屏居中、减少动态效果及 React 就绪后移除加载层。回归见 tests/e2e/startup.spec.ts。
+
+## 无解结果的调整建议 · 2026-12-02
+
+基线 `9756ce6`。两次具名 spawn_agent 均已结束，已核对客户端 session_meta 和本次 turn_context，Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色和路径|请求及客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/relaxation_cards|gpt-6.2-sol / high|按具体遗物或目标展示调整建议、当前词条与可执行操作。|
+|qa · /root/relaxation_qa|gpt-6.2-sol / high|用合成存档验证同名实例、正负配对、目标多选、仅调整所选条件及窄屏。Chromium 和 WebKit 各通过 48 项端到端测试。|
+
+## 本地预设与智能配装角色切换 · 2026-12-02
+
+基线 `dd07b84`。各任务经具名 spawn_agent 分派，已结束。本轮工具未提供独立回收操作。逐一核对子线程自身 session_meta 角色和最新 turn_context 模型及档位，与项目 TOML 一致。Provider 后端未独立验证。
+
+|任务及 Agent ID|请求及客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/preset_lists|gpt-6.2-sol / high|本地、游戏与待导出预设列表，按角色定位、命名及暂存交互。|
+|frontend · /root/hero_switch|gpt-6.2-sol / high|角色切换保留、清空、取消分支及键盘操作。|
+|solver · /root/ranking_explanation|gpt-6.2-astra / high|只读核对上下限、权重、惩罚和排序比较顺序。|
+|qa · /root/flow_qa|gpt-6.2-sol / high|验证旧版缺失流程、旧本地数据、保存直达、显式加入及导出重读。集成产物 Chromium、WebKit 各 50 项通过，见 tests/e2e/planner.spec.ts 与 tests/e2e/native-export.spec.ts。|
+
+## 2026-12-02 · 本地预设加入游戏预设时的角色资格
+
+基线 `3ed346a`，代码候选 `f3337dd`。主线程核对了三个具名委派的客户端 session_meta 角色与 turn_context 型号和档位。服务端路由未独立验证。三项均经 spawn_agent 派单、close_agent 回收。子任务仅使用合成样本。
+
+| 任务 / 角色 | Agent ID 前缀 | 请求及客户端记录 | 交付及验证 |
+| --- | --- | --- | --- |
+| 原生预设资格 / save_engine | 01a236d6-fb62 | gpt-6.2-astra / xhigh | 校验选中物理行并保留独立容器和深夜资格检查。隔离基线出现 7 项预期失败，候选通过 36 项专项测试。 |
+| 本地预设离线流程 / qa | 01a236d6-fbeb | gpt-6.2-sol / high | 在 Chromium 中独立验证学者预设暂存、导出、重读，以及原件、原选中行和当前装备。 |
+| 独立安全复审 / security_reviewer | 01a236d6-faef | gpt-6.2-astra / xhigh | 对候选独立核对 26 个预览与实际导出场景，5 项放行、21 项拒绝。复核源字节重读、批次资格和非目标字节，本地代码交付通过。 |
+
+## 2026-12-02 · 复仇者智能配装的游戏预设资格
+
+基线 `1ad5cae`，实现 `958c5f2`，最终代码及复审 `60ce12f`。以下任务均使用具名 spawn_agent。客户端 session_meta 与 turn_context 和所列角色、模型及档位一致，服务端路由未独立验证。五项均已回收，同时最多四项。子任务仅使用公开资料或合成存档。
+
+| 角色 | Agent ID 前缀 | 请求及客户端记录 | 交付及验证 |
+| --- | --- | --- | --- |
+| save_engine | 01a236e2-7a6f | gpt-6.2-astra / xhigh | 以工具不会写入的容器装备记录确认角色资格，加入当前 6006 的独立容器检查，并对照实际 Worker 导出与重读。 |
+| frontend | 01a236e2-796d | gpt-6.2-sol / high | 智能结果使用提交时的整批新增预检。应用与直接保存使用同一份六槽配装。 |
+| game_data | 01a236e2-79f7 | gpt-6.2-sol / high | 核实 6005、6006 的映射和 6006 商品说明。原生导出对两者都保留独立于商品持有的资格要求。 |
+| security_reviewer | 01a236e2-7ae9 | gpt-6.2-astra / xhigh | 前审发现工具自己新增的预设可被误当角色证据。实现改用预设事务保留的装备表。复审发现其他角色也可能指向该专属容器，修正后通过 8 组合成对照和 27 项拒绝或锁定检查，独立核对非目标字节。 |
+| qa | 01a236e5-e190 | gpt-6.2-sol / high | 离线核对从智能配装到导出重读的正例和只允许本地保存的反例，验证原件、已有行和非目标字节。 |
+
+## 2026-12-02 · 本地配装预设按存档和槽位显示
+
+基线 `48bb515`。主线程收拢预设列表和角色计数的筛选条件，并在同一份本地构建上通过 7 项既有浏览器检查和新增回归用例。
+
+| 任务 / 角色 | Agent ID 前缀 | 请求与运行时记录 | 交付及回收 |
+| --- | --- | --- | --- |
+| 本地预设显示范围 / qa | 01a23707-c252 | 具名 spawn_agent，gpt-6.2-sol / high。客户端 session_meta 和 turn_context 一致，服务端未独立验证。 | 新增合成双槽、同名异档、改名重导入和筛选模板回归用例，连续三次通过。已用 close_agent 回收。 |
+
+## 2026-12-02 · 发布分支及生产核验
+
+| 任务 / 角色 | Agent ID 前缀 | 请求与运行时记录 | 交付及回收 |
+| --- | --- | --- | --- |
+| 发布规则复核 / devops | 01a23710-0a46 | 具名 spawn_agent，gpt-6.2-sol / high。客户端角色、模型、档位一致，服务端未独立验证。 | 只读核对 main 和 develop 的 PR 规则、production 环境、同 SHA 校验、回滚步骤和上一成功版本。已用 close_agent 回收。 |

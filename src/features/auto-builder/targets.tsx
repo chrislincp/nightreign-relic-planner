@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import { evaluateEffects } from '@/domain/effect/evaluate'
 import type { EffectPolarity } from '@/domain/effect/types'
+import { Select } from '@/features/controls/select'
 import { EffectPicker } from '@/features/inventory/effect-picker'
 import './targets.css'
 
@@ -91,8 +92,14 @@ export function TargetEditor({
     picker.current?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus()
   }
 
+  const targetMode = value.exclude
+    ? 'exclude'
+    : Number(value.prefer) > 0 && Number(value.min) === 0
+      ? 'prefer'
+      : 'required'
+
   return (
-    <fieldset className="target-block">
+    <fieldset className="target-block" data-mode={targetMode}>
       <legend>目标 {index + 1}</legend>
       <div ref={picker}>
         <EffectPicker
@@ -165,38 +172,26 @@ export function TargetEditor({
       >
         <summary>目标高级设置</summary>
         <div className="target-fields">
-          <label>
-            词条类别
-            <select
-              value={value.polarity}
-              onChange={(event) =>
-                change({
-                  polarity: event.target.value === 'negative' ? 'negative' : 'positive',
-                  explicitBasis: false,
-                  effects: [],
-                  basis: 'effective',
-                })
-              }
-            >
-              <option value="positive">正面</option>
-              <option value="negative">负面</option>
-            </select>
-          </label>
-          <label>
-            次数口径
-            <select
-              value={value.basis}
-              onChange={(event) =>
-                change({
-                  basis: event.target.value === 'raw' ? 'raw' : 'effective',
-                  explicitBasis: true,
-                })
-              }
-            >
-              <option value="effective">已验证有效次数</option>
-              <option value="raw">原始出现次数</option>
-            </select>
-          </label>
+          <Select
+            label="词条类别"
+            value={value.polarity}
+            onChange={(polarity) =>
+              change({ polarity, explicitBasis: false, effects: [], basis: 'effective' })
+            }
+            options={[
+              { value: 'positive', label: '正面' },
+              { value: 'negative', label: '负面' },
+            ]}
+          />
+          <Select
+            label="次数口径"
+            value={value.basis}
+            onChange={(basis) => change({ basis, explicitBasis: true })}
+            options={[
+              { value: 'effective', label: '已验证有效次数' },
+              { value: 'raw', label: '原始出现次数' },
+            ]}
+          />
           <label>
             最少次数
             <input

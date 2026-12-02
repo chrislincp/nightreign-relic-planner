@@ -1,0 +1,89 @@
+.relaxations {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+  margin-top: 0.85rem;
+}
+
+.relaxation-suggestions {
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+
+.relaxation-suggestions h4,
+.relaxation-suggestions h5 {
+  font-size: 0.88rem;
+  color: #edf4ff;
+}
+
+.relaxation-suggestions h4 {
+  margin: 0 0 0.45rem;
+}
+
+.relaxation-suggestions h5 {
+  margin: 0;
+}
+
+.relaxation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.6rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.relaxation-card {
+  min-width: 0;
+  padding: 0.78rem;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--warning);
+  border-radius: 10px;
+  background: #101626;
+  overflow-wrap: anywhere;
+}
+
+.relaxation-relic-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.relaxation-relic-title .relic-swatch {
+  width: 1.25rem;
+  flex: none;
+}
+
+.relaxation-relic-title .relic-swatch span {
+  width: 0.52rem;
+}
+
+.relaxation-target-effects {
+  margin-block: 0.28rem 0;
+  padding-inline-start: 1.25rem;
+  color: var(--highlight);
+  font-size: 0.83rem;
+}
+
+.relaxation-target-effects[data-polarity='negative'] {
+  color: color-mix(in srgb, var(--error), var(--text) 20%);
+}
+
+.relaxation-target-effects > li {
+  white-space: pre-wrap;
+}
+
+.relaxation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.relaxation-card .relaxation-actions {
+  margin-block-start: 0.6rem;
+}
+
+.relaxation-actions > button {
+  max-width: 100%;
+  white-space: normal;
+}
