@@ -1,0 +1,87 @@
+.relaxations {
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+  margin-top: 0.8rem;
+}
+
+.relaxation-suggestions {
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+
+.relaxation-suggestions h4,
+.relaxation-suggestions h5 {
+  font-size: 0.88rem;
+}
+
+.relaxation-suggestions h4 {
+  margin: 0 0 0.45rem;
+}
+
+.relaxation-suggestions h5 {
+  margin: 0;
+}
+
+.relaxation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.55rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.relaxation-card {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sidebar);
+  overflow-wrap: anywhere;
+}
+
+.relaxation-relic-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.relaxation-relic-title .relic-swatch {
+  width: 1rem;
+  flex: none;
+}
+
+.relaxation-relic-title .relic-swatch span {
+  width: 0.4rem;
+}
+
+.relaxation-target-effects {
+  margin-block: 0.25rem 0;
+  padding-inline-start: 1.25rem;
+  color: var(--highlight);
+  font-size: 0.84rem;
+}
+
+.relaxation-target-effects[data-polarity='negative'] {
+  color: color-mix(in srgb, var(--error), var(--text) 20%);
+}
+
+.relaxation-target-effects > li {
+  white-space: pre-wrap;
+}
+
+.relaxation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.relaxation-card .relaxation-actions {
+  margin-block-start: 0.55rem;
+}
+
+.relaxation-actions > button {
+  max-width: 100%;
+  white-space: normal;
+}
