@@ -537,6 +537,252 @@ describe('native additions with an empty selected Scholar loadout', () => {
   })
 })
 
+describe('REV-HERO native equipment evidence', () => {
+  const extra = heroes + 1200
+  const revenantCup = extra + (5 * 7 + 5) * 28 // Inactive 6005, also held as goods 9945.
+  const heldCup = TABLE_COUNT + 4 + 54 * 14
+
+  function revenantSlot() {
+    const data = makePresetAddSlot(0)
+    data.fill(0, extra + 4, extra + 28) // All current loadouts are empty.
+    data.writeUInt32LE(HANDLE, revenantCup + 4)
+    data.writeUInt32LE(HANDLE + 2, revenantCup + 16)
+    data.writeUInt32LE(6, TABLE_COUNT)
+    data.writeUInt32LE(0xb0000000 + 9945, heldCup)
+    data.writeUInt32LE(1, heldCup + 4)
+    data.writeUInt32LE(0xb0000000 + 9616, heldCup + 14) // Separately supported target cup 6001.
+    data.writeUInt32LE(1, heldCup + 18)
+    return data
+  }
+
+  function revenantAdd(doc: SaveDocument): Add {
+    const patch = add(doc)
+    return {
+      ...patch,
+      build: {
+        ...patch.build,
+        heroId: 6,
+        vesselId: 6001,
+        mode: 'normal',
+        orderedSlotAssignments: [
+          doc.slots[0].relics[0].stableInstanceId,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+      },
+    }
+  }
+
+  it('exports without preset history and preserves the equipment evidence across deletion and re-addition', async () => {
+    const input = makeSyntheticContainer(revenantSlot())
+    const doc = await parseSave(input)
+    const [slot] = doc.slots
+    expect(slot.presets).toEqual([])
+    expect(
+      slot.activeLoadouts?.every((row) => row.orderedSlotAssignments.every((id) => id === null)),
+    ).toBe(true)
+    expect(slot.planningLoadouts).toEqual([
+      {
+        heroId: 6,
+        vesselId: 6005,
+        orderedSlotAssignments: [
+          slot.relics[0].stableInstanceId,
+          null,
+          null,
+          slot.relics[2].stableInstanceId,
+          null,
+          null,
+        ],
+      },
+    ])
+    const first = request(doc, revenantAdd(doc))
+    expect(presetExportError(doc, first)).toBeNull()
+    const output = await exportPresetTransaction(input, first)
+    const reimport = await parseSave(output.bytes)
+    const replacement = { ...revenantAdd(reimport), name: 'Replacement' }
+    const second = request(reimport, remove(reimport, 0), replacement)
+    expect(presetExportError(reimport, second)).toBeNull()
+    const replaced = await exportPresetTransaction(output.bytes, second)
+    const final = await parseSave(replaced.bytes)
+    expect(final.sourceHash).toBe(replaced.verifiedHash)
+    expect(final.slots[0].presets).toEqual([
+      {
+        recordIndex: 0,
+        name: replacement.name,
+        heroId: 6,
+        vesselId: 6001,
+        orderedSlotAssignments: replacement.build.orderedSlotAssignments,
+      },
+    ])
+    expect(final.slots[0].activeLoadouts).toEqual(slot.activeLoadouts)
+    expect(final.slots[0].planningLoadouts).toEqual(slot.planningLoadouts)
+    const original = unpack(input).data
+    for (const bytes of [output.bytes, replaced.bytes]) {
+      const actual = unpack(bytes).data
+      expect(actual.subarray(0, rows).equals(original.subarray(0, rows))).toBe(true)
+      expect(actual.subarray(rows + 80).equals(original.subarray(rows + 80))).toBe(true)
+    }
+    expect(hash(input)).toBe(doc.sourceHash)
+  })
+
+  it('refuses a whole batch using only a tool-written historical preset and matching held goods', async () => {
+    const input = makeSyntheticContainer(revenantSlot())
+    const doc = await parseSave(input)
+    const output = await exportPresetTransaction(input, request(doc, revenantAdd(doc)))
+    // Independently model clearing the inactive equipment in the next snapshot.
+    // Keep the entire exported preset, inventory and current equipment byte-for-byte.
+    const { data, offset } = unpack(output.bytes)
+    data.fill(0, revenantCup + 4, revenantCup + 28)
+    const next = output.bytes.slice()
+    next.set(await encodeContainerEntry(data), offset)
+    const reread = await parseSave(next)
+    const [slot] = reread.slots
+    expect(slot.nativePresetExport).toBe('edit')
+    expect(slot.planningLoadouts).toEqual([])
+    expect(slot.ownedVesselIds).toContain(6001)
+    expect(slot.presets).toEqual((await parseSave(output.bytes)).slots[0].presets)
+    const rename = { ...target(reread, 0), action: 'rename', name: 'First' } as const
+    expect(presetExportError(reread, request(reread, rename))).toBeNull()
+    const batch = request(reread, rename, revenantAdd(reread))
+    const reason = presetExportError(reread, batch)
+    expect(reason).toContain('资格')
+    await expect(exportPresetTransaction(next, batch)).rejects.toMatchObject({
+      code: 'profile',
+      message: reason,
+    })
+    expect(hash(next)).toBe(reread.sourceHash)
+  })
+
+  it('rejects zero quantity, another slot’s goods, and a second location under another hero', async () => {
+    for (const cause of ['zero quantity', 'duplicate location']) {
+      const data = revenantSlot()
+      if (cause === 'zero quantity') data.writeUInt32LE(0, heldCup + 4)
+      else data.writeUInt32LE(6005, heroes + 8)
+      const input = makeSyntheticContainer(data, revenantSlot())
+      const doc = await parseSave(input)
+      expect(doc.slots[0].nativePresetExport).toBe('edit')
+      const batch = request(doc, revenantAdd(doc))
+      const reason = presetExportError(doc, batch)
+      expect(reason, cause).toContain('资格')
+      await expect(exportPresetTransaction(input, batch)).rejects.toThrow(reason!)
+      expect(hash(input)).toBe(doc.sourceHash)
+    }
+  })
+
+  it('cannot use the equipment row to authorize the source cup or unlock depth for a later addition', async () => {
+    const input = makeSyntheticContainer(revenantSlot())
+    const doc = await parseSave(input)
+    const first = revenantAdd(doc)
+    for (const [reason, build] of [
+      ['原样复制', { ...first.build, vesselId: 6005 }],
+      [
+        '解锁状态',
+        {
+          ...first.build,
+          mode: 'deep',
+          orderedSlotAssignments: [
+            null,
+            null,
+            null,
+            doc.slots[0].relics[2].stableInstanceId,
+            null,
+            null,
+          ],
+        },
+      ],
+    ] satisfies [string, Add['build']][]) {
+      const batch = request(doc, first, { ...first, name: 'Second', build })
+      expect(presetExportError(doc, batch)).toContain(reason)
+      await expect(exportPresetTransaction(input, batch)).rejects.toThrow(reason)
+    }
+    expect(hash(input)).toBe(doc.sourceHash)
+  })
+
+  it('exports an edited 6006 only when current, uniquely located and held by a confirmed Revenant', async () => {
+    const control = revenantSlot()
+    const current = heroes + 5 * 120 + 4
+    const inactiveEquipment = extra + (5 * 7 + 1) * 28 + 4
+    const forgottenGoods = heldCup + 2 * 14
+    control.fill(0, revenantCup + 4, revenantCup + 28) // Both 6005 and 6006 are empty.
+    control.writeUInt32LE(HANDLE, inactiveEquipment) // Held 6001 independently confirms Revenant.
+    control.writeUInt32LE(6006, current)
+    control.writeUInt32LE(7, TABLE_COUNT)
+    control.writeUInt32LE(0xb0000000 + 9946, forgottenGoods)
+    control.writeUInt32LE(1, forgottenGoods + 4)
+
+    function editedCup(doc: SaveDocument, vesselId = 6006) {
+      const patch = revenantAdd(doc)
+      patch.build.vesselId = vesselId
+      patch.build.orderedSlotAssignments = [
+        null,
+        doc.slots[0].relics[0].stableInstanceId,
+        null,
+        null,
+        null,
+        null,
+      ]
+      return patch
+    }
+    const input = makeSyntheticContainer(control)
+    const doc = await parseSave(input)
+    const patch = editedCup(doc)
+    const req = request(doc, patch)
+    expect(presetExportError(doc, req)).toBeNull()
+    const output = await exportPresetTransaction(input, req)
+    const imported = await parseSave(output.bytes)
+    expect(imported.sourceHash).toBe(output.verifiedHash)
+    expect(imported.slots[0].presets?.[0]).toMatchObject({
+      heroId: 6,
+      vesselId: 6006,
+      orderedSlotAssignments: patch.build.orderedSlotAssignments,
+    })
+    expect(
+      unpack(output.bytes).data.subarray(0, rows).equals(unpack(input).data.subarray(0, rows)),
+    ).toBe(true)
+
+    const deep = editedCup(doc)
+    deep.build = {
+      ...deep.build,
+      mode: 'deep',
+      orderedSlotAssignments: [
+        null,
+        null,
+        null,
+        null,
+        null,
+        doc.slots[0].relics[2].stableInstanceId,
+      ],
+    }
+    const batch = request(doc, patch, deep)
+    expect(presetExportError(doc, batch)).toContain('解锁状态')
+    await expect(exportPresetTransaction(input, batch)).rejects.toThrow('解锁状态')
+    expect(hash(input)).toBe(doc.sourceHash)
+
+    for (const [cause, position, value, targetCup, message] of [
+      ['current 6005', current, 6005, 6006, '原样复制'],
+      ['current 6005 cannot unlock itself', current, 6005, 6005, '原样复制'],
+      ['current starter', current, 6000, 6006, '原样复制'],
+      ['zero amount', forgottenGoods + 4, 0, 6006, '原样复制'],
+      ['unconfirmed hero', inactiveEquipment, 0, 6006, '资格'],
+      ['second location under Wylder', heroes + 8, 6006, 6006, '原样复制'],
+      ['red in green current slot', revenantCup + 28 + 4, HANDLE, 6006, '原样复制'],
+    ] as const) {
+      const data = Buffer.from(control)
+      data.writeUInt32LE(value, position)
+      const raw = makeSyntheticContainer(data)
+      const before = await parseSave(raw)
+      const edit = request(before, editedCup(before, targetCup))
+      const reason = presetExportError(before, edit)
+      expect(reason, cause).toContain(message)
+      await expect(exportPresetTransaction(raw, edit)).rejects.toThrow(reason!)
+      expect(hash(raw)).toBe(before.sourceHash)
+    }
+  })
+})
+
 describe('native edit batch eligibility and readback', () => {
   it('keeps a second occupied slot byte-identical and refuses a cross-slot batch', async () => {
     const input = makeSyntheticContainer(makePresetAddSlot(7), makePresetAddSlot(4))

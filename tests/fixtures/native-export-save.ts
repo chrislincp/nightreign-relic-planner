@@ -7,6 +7,7 @@ import {
   STATE_START,
   TABLE_COUNT,
 } from '../../src/domain/save/format.fixture'
+import { makePresetAddSlot } from '../../src/domain/save/preset-add.fixture'
 
 export const NATIVE_SLOT_INDEX = 2
 export const NATIVE_VESSEL = 1000
@@ -19,6 +20,40 @@ export const NATIVE_RELIC_IDS = [100, 101, 109, 30000, 30001, 30009]
 export const NATIVE_EQUIPPED = [0, 1, 2, 3, 4, 5]
 export const NATIVE_EXISTING = [1, 0, 2, 3, 4, 5]
 export const NATIVE_TWIN = [0, 1, 2, 4, 3, 5]
+export const NATIVE_REVENANT = { heroId: 6, vesselId: 6002 }
+export const NATIVE_REVENANT_RELIC_IDS = [109, 127, 100]
+export const NATIVE_REVENANT_PRESET_NAME = 'Past Revenant'
+
+const revenantHeroes = PRESET_MARKER + 0x21a + 20
+const revenantVessels = revenantHeroes + 10 * 120
+export const NATIVE_REVENANT_HERO_HEADER = revenantHeroes + (NATIVE_REVENANT.heroId - 1) * 120
+export const NATIVE_REVENANT_STARTER_ROW = revenantVessels + (NATIVE_REVENANT.heroId - 1) * 7 * 28
+export const NATIVE_REVENANT_VESSEL_ROW = NATIVE_REVENANT_STARTER_ROW + 2 * 28
+export const NATIVE_REVENANT_ROWS_START = revenantVessels + 70 * 28 + 4
+
+export function revenantSolverSave(withVesselEquipment: boolean) {
+  const slot = makePresetAddSlot(1)
+  const goods = TABLE_COUNT + 4 + 54 * 14
+  slot.writeUInt32LE(5, TABLE_COUNT)
+  slot.writeUInt32LE(0xb0000000 + 9617, goods) // Owned Revenant remembrance chalice.
+  slot.writeUInt32LE(1, goods + 4)
+  for (const [i, itemId] of NATIVE_REVENANT_RELIC_IDS.entries()) {
+    const state = STATE_START + 84 * 8 + i * 80
+    slot.writeUInt32LE(0x80000000 + itemId, state + 4)
+    slot.writeUInt32LE(7001000, state + 16)
+  }
+  slot.fill(0, revenantVessels + 4, revenantVessels + 28) // Clear Wylder's seeded equipment.
+  slot[revenantHeroes + 1] = 0xff // Clear Wylder's selector before reassigning the preset.
+  const oldPreset = NATIVE_REVENANT_ROWS_START
+  slot[oldPreset + 1] = NATIVE_REVENANT.heroId
+  slot.fill(0, oldPreset + 4, oldPreset + 40)
+  slot.write(NATIVE_REVENANT_PRESET_NAME, oldPreset + 4, 'utf16le')
+  slot.writeUInt32LE(NATIVE_REVENANT.vesselId, oldPreset + 44)
+  writeHandles(slot, oldPreset + 48, [null, null, 2, null, null, null])
+  // The starter vessel remains active and empty. Only the inactive chalice's equipment differs.
+  if (withVesselEquipment) writeHandles(slot, NATIVE_REVENANT_VESSEL_ROW + 4, [0])
+  return makeSyntheticContainer(slot)
+}
 
 const firstRelic = STATE_START + 84 * 8
 const extraStateBytes = 2 * (80 - 8)
@@ -34,7 +69,7 @@ export function nativeRelicHandle(index: number | null) {
   return index === null ? 0 : HANDLE + index
 }
 
-function writeHandles(slot: Buffer, start: number, relics: readonly number[]) {
+function writeHandles(slot: Buffer, start: number, relics: readonly (number | null)[]) {
   for (const [i, index] of relics.entries()) {
     slot.writeUInt32LE(nativeRelicHandle(index), start + 4 * i)
   }

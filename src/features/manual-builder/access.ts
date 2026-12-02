@@ -47,11 +47,15 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
   const heldVessels = new Set(slot.ownedVesselIds)
   let equippedDepth = false
   const owned = new Map(slot.relics.map((relic) => [relic.stableInstanceId, relic]))
-  function observe({ heroId, vesselId, orderedSlotAssignments }: ActiveLoadout, selected = false) {
+  function observe(
+    { heroId, vesselId, orderedSlotAssignments }: ActiveLoadout,
+    evidence: 'equipped' | 'selected' | 'hero-only' = 'equipped',
+  ) {
     const definition = gameRules.vessels.get(vesselId)
     if (
       !supported(vesselId) ||
       !definition?.heroEligibility.includes(heroId) ||
+      (evidence === 'hero-only' && definition.heroEligibility.length !== 1) ||
       (slot.unlockedHeroes && !slot.unlockedHeroes.includes(heroId)) ||
       (slot.unlockedVessels && !slot.unlockedVessels.includes(vesselId)) ||
       orderedSlotAssignments.length !== 6
@@ -68,29 +72,40 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
       'deep',
     )
     const used = new Set<string>()
-    const valid = orderedSlotAssignments.every((id, index) => {
-      if (id === null) return true
+    for (const [index, id] of orderedSlotAssignments.entries()) {
+      if (id === null) continue
       const relic = owned.get(id)
       if (!relic || checkSlotEligibility(relic, positions[index], slot.slotId, used) !== 'eligible')
-        return false
+        return
       used.add(id)
-      return true
-    })
-    if (!valid) return
+    }
     // A verified preset selection can establish the hero even with all six slots empty.
-    if (used.size || selected) availableHeroes.add(heroId)
-    if (!used.size) return
-    equippedVessels.add(vesselId)
-    if (orderedSlotAssignments.slice(3).some((id) => id !== null)) equippedDepth = true
+    if (used.size || evidence === 'selected') availableHeroes.add(heroId)
+    if (used.size && evidence !== 'hero-only') {
+      equippedVessels.add(vesselId)
+      if (orderedSlotAssignments.slice(3).some((id) => id !== null)) equippedDepth = true
+    }
+    return used.size
   }
 
   const layout = slot.nativePresetLayout
-  const writableRows =
+  const writableLayout =
     slot.nativePresetExport === 'edit' &&
     layout?.id === PRESET_ADD_LAYOUT_ID &&
-    layout.rows?.length === recordCount
-      ? layout.rows
+    Array.isArray(layout.rows) &&
+    layout.rows.length === recordCount
+      ? layout
       : undefined
+  const table = writableLayout?.vessels
+  const allVessels = table ? [...Object.values(table.byHero).flat(), ...table.extra] : []
+  function hasUniqueHeldVessel({ heroId, vesselId }: ActiveLoadout) {
+    return (
+      table !== undefined &&
+      heldVessels.has(vesselId) &&
+      (table.byHero[heroId]?.includes(vesselId) || table.extra.includes(vesselId)) &&
+      allVessels.indexOf(vesselId) === allVessels.lastIndexOf(vesselId)
+    )
+  }
   for (const active of slot.activeLoadouts ?? []) {
     // The selector addresses a physical row. Its saved assignments supply no current gear evidence.
     const selected = slot.presets?.some(
@@ -98,9 +113,18 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
         preset.selected &&
         preset.heroId === active.heroId &&
         preset.vesselId === active.vesselId &&
-        (planning || typeof writableRows?.[preset.recordIndex] === 'number'),
+        (planning || typeof writableLayout?.rows[preset.recordIndex] === 'number'),
     )
-    observe(active, selected)
+    const assigned = observe(active, selected ? 'selected' : 'equipped')
+    // An empty current 6006 plus its held good confirms the cup for an independently known hero.
+    if (
+      !planning &&
+      assigned === 0 &&
+      active.heroId === 6 &&
+      active.vesselId === 6006 &&
+      hasUniqueHeldVessel(active)
+    )
+      equippedVessels.add(active.vesselId)
   }
   if (planning) {
     for (const loadout of slot.planningLoadouts ?? []) observe(loadout)
@@ -115,6 +139,11 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
       ) {
         availableHeroes.add(hero)
       }
+    }
+  } else if (writableLayout) {
+    // These 28-byte equipment rows are preserved by every native preset transaction.
+    for (const row of slot.planningLoadouts ?? []) {
+      if (hasUniqueHeldVessel(row)) observe(row, 'hero-only')
     }
   }
 

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import type { EffectSelector } from '@/domain/effect/types'
 import type { Relic } from '@/domain/relic/types'
@@ -17,8 +18,10 @@ interface SolutionCardProps {
   requiredIds: readonly string[]
   replacingHiddenDeep: boolean
   disabled: boolean
-  onApply: (solution: SolvedBuild) => void
-  onSaveLocal?: (solution: SolvedBuild) => void
+  checkingNativeAdd: boolean
+  nativeAddError?: string
+  onApply: () => void
+  onSaveLocal?: () => void
 }
 
 function targetEffectIds(selector: EffectSelector): readonly number[] {
@@ -81,9 +84,14 @@ export function SolutionCard({
   requiredIds,
   replacingHiddenDeep,
   disabled,
+  checkingNativeAdd,
+  nativeAddError,
   onApply,
   onSaveLocal,
 }: SolutionCardProps) {
+  const preflightId = useId()
+  const preflightDescription = nativeAddError ? preflightId : undefined
+  const actionsDisabled = disabled || checkingNativeAdd
   const { build, slotTargetHits, coveredTargetCount, desiredTargetCount, targetOccurrenceCount } =
     solution
   const maximumHits = Math.max(0, ...slotTargetHits)
@@ -190,12 +198,28 @@ export function SolutionCard({
         )}
       </details>
       {replacingHiddenDeep && <p className="muted">应用此普通方案时会清空当前配装的深夜槽。</p>}
+      {checkingNativeAdd && <p className="muted">正在检查游戏预设写入条件…</p>}
+      {nativeAddError && (
+        <p id={preflightId} className="notice solution-preflight">
+          游戏预设预检未通过。{nativeAddError}
+        </p>
+      )}
       <div className="actions">
-        <button className="primary" disabled={disabled} onClick={() => onApply(solution)}>
+        <button
+          className="primary"
+          disabled={actionsDisabled}
+          aria-describedby={preflightDescription}
+          onClick={onApply}
+        >
           应用方案
         </button>
         {onSaveLocal && (
-          <button type="button" disabled={disabled} onClick={() => onSaveLocal(solution)}>
+          <button
+            type="button"
+            disabled={actionsDisabled}
+            aria-describedby={preflightDescription}
+            onClick={onSaveLocal}
+          >
             直接存为本地预设
           </button>
         )}

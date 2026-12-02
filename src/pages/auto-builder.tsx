@@ -37,6 +37,8 @@ interface AutoBuilderProps {
   conditions: Readonly<Record<string, boolean>>
   initialRequiredIds?: readonly string[]
   initialConditionTab?: 'targets' | 'required' | 'advanced'
+  /** Preview against the original document and pending edits. Update the callback when they change. */
+  getNativeAddError?: (build: Build) => string | null
   onApply: (build: Build) => void
   onSaveDraft?: (name: string, build: Build) => boolean
   onManual: () => void
@@ -70,6 +72,27 @@ const conditionTabs = [
 type ConditionTab = (typeof conditionTabs)[number]['id']
 
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
+
+interface CurrentDeepSlots {
+  heroId: number
+  vesselId: number
+  assignments: readonly (string | null)[]
+}
+
+function resultBuild(solved: Build, currentDeep: CurrentDeepSlots | undefined): Build {
+  const slotCount = solved.mode === 'normal' ? 3 : 6
+  const sameDestination =
+    currentDeep?.heroId === solved.heroId && currentDeep.vesselId === solved.vesselId
+  const hiddenAssignments = sameDestination ? currentDeep.assignments : undefined
+  return {
+    ...solved,
+    orderedSlotAssignments: Array.from({ length: 6 }, (_, index) =>
+      index < slotCount
+        ? (solved.orderedSlotAssignments[index] ?? null)
+        : (hiddenAssignments?.[index - slotCount] ?? null),
+    ),
+  }
+}
 
 function HeroSwitchDialog({
   heroId,
@@ -123,6 +146,7 @@ export function AutoBuilder({
   conditions,
   initialRequiredIds = [],
   initialConditionTab = 'targets',
+  getNativeAddError,
   onApply,
   onSaveDraft,
   onManual,
@@ -169,7 +193,56 @@ export function AutoBuilder({
   const [view, setView] = useState<SolverView>('conditions')
   const [conditionTab, setConditionTab] = useState<ConditionTab>(initialConditionTab)
   const panels = useRef<HTMLDivElement>(null)
+  const { heroId: currentHeroId, vesselId: currentVesselId } = build
+  const [deepSlot1, deepSlot2, deepSlot3] = build.orderedSlotAssignments.slice(3, 6)
+  const currentDeepSlots = useMemo<CurrentDeepSlots>(
+    () => ({
+      heroId: currentHeroId,
+      vesselId: currentVesselId,
+      assignments: [deepSlot1 ?? null, deepSlot2 ?? null, deepSlot3 ?? null],
+    }),
+    [currentHeroId, currentVesselId, deepSlot1, deepSlot2, deepSlot3],
+  )
+  const retainedDeepSlots = mode === 'normal' ? currentDeepSlots : undefined
   const results = (outcome ?? progress)?.results ?? []
+  const preflight = useMemo(() => {
+    if (!getNativeAddError || !outcome?.results.length) return
+    return {
+      check: getNativeAddError,
+      builds: outcome.results.map((solution) => resultBuild(solution.build, retainedDeepSlots)),
+    }
+  }, [getNativeAddError, outcome, retainedDeepSlots])
+  const [checked, setChecked] = useState<{
+    preflight: NonNullable<typeof preflight>
+    errors: readonly (string | null)[]
+  }>()
+  useEffect(() => {
+    if (!preflight) return
+    const errors: (string | null)[] = []
+    const cache = new Map<string, string | null>()
+    // Check completed results in search order, yielding between batches for large inventories.
+    const checkBatch = () => {
+      const deadline = performance.now() + 8
+      do {
+        const candidate = preflight.builds[errors.length]
+        const key = JSON.stringify(candidate)
+        let error = cache.get(key)
+        if (error === undefined) {
+          try {
+            error = preflight.check(candidate)
+          } catch {
+            error = '未能完成预检，请重新导入存档后重试。'
+          }
+          cache.set(key, error)
+        }
+        errors.push(error)
+      } while (errors.length < preflight.builds.length && performance.now() < deadline)
+      setChecked({ preflight, errors: [...errors] })
+      if (errors.length < preflight.builds.length) timer = setTimeout(checkBatch, 0)
+    }
+    let timer = setTimeout(checkBatch, 0)
+    return () => clearTimeout(timer)
+  }, [preflight])
   const active = useRef<
     { worker: Worker; requestId: string; timer: ReturnType<typeof setTimeout> } | undefined
   >(undefined)
@@ -191,7 +264,7 @@ export function AutoBuilder({
   const visibleLocks = locksApply ? locks.filter((index) => index < slotCount) : []
   const manualVesselId = sameHero ? build.vesselId : 0
   const scope = locksApply ? String(build.vesselId) : vesselScope
-  const hiddenDeepFilled = mode === 'normal' && build.orderedSlotAssignments.slice(3).some(Boolean)
+  const hiddenDeepFilled = retainedDeepSlots?.assignments.some(Boolean) ?? false
   const allVessels = useMemo(
     () =>
       vesselOptions(slot, heroId, manualVesselId).flatMap((id) => {
@@ -498,7 +571,7 @@ export function AutoBuilder({
     task.worker.postMessage({ type: 'cancel', requestId: task.requestId } satisfies SolverRequest)
   }
 
-  function apply({ build: solved, dataVersion }: SolvedBuild) {
+  function apply({ build: solved, dataVersion }: SolvedBuild, planned: Build) {
     const selectedVessel = searchedById.get(solved.vesselId)
     const sameDestination = sameHero && solved.vesselId === build.vesselId
     if (
@@ -530,16 +603,7 @@ export function AutoBuilder({
       if (!window.confirm(`应用到新的角色或容器将${changes.join('，并')}。是否继续？`)) return
     }
 
-    onApply({
-      ...solved,
-      orderedSlotAssignments: Array.from({ length: 6 }, (_, index) =>
-        index < slotCount
-          ? (solved.orderedSlotAssignments[index] ?? null)
-          : sameDestination
-            ? (build.orderedSlotAssignments[index] ?? null)
-            : null,
-      ),
-    })
+    onApply(planned)
   }
   const stats = (outcome ?? progress)?.statistics
   const diagnosticDetails = outcome?.diagnostics.map((diagnostic, index) => {
@@ -968,6 +1032,10 @@ export function AutoBuilder({
           )}
           {results.map((solution, index) => {
             const { vesselId, orderedSlotAssignments } = solution.build
+            const plannedBuild = () =>
+              preflight?.builds[index] ?? resultBuild(solution.build, retainedDeepSlots)
+            const nativeAddError =
+              checked && checked.preflight === preflight ? checked.errors[index] : undefined
             return (
               <SolutionCard
                 key={`${vesselId}/${orderedSlotAssignments.join(',')}`}
@@ -978,20 +1046,15 @@ export function AutoBuilder({
                 requiredIds={requiredIds}
                 replacingHiddenDeep={hiddenDeepFilled && (!sameHero || vesselId !== build.vesselId)}
                 disabled={running}
-                onApply={apply}
+                checkingNativeAdd={!!preflight && nativeAddError === undefined}
+                nativeAddError={nativeAddError ?? undefined}
+                onApply={() => apply(solution, plannedBuild())}
                 onSaveLocal={
                   onSaveDraft
-                    ? (solved) =>
+                    ? () =>
                         onSaveDraft(
-                          `${heroLabel(solved.build.heroId)} · ${vesselLabel(solved.build.vesselId)} #${index + 1}`,
-                          {
-                            ...solved.build,
-                            orderedSlotAssignments: Array.from({ length: 6 }, (_, i) =>
-                              i < slotCount
-                                ? (solved.build.orderedSlotAssignments[i] ?? null)
-                                : null,
-                            ),
-                          },
+                          `${heroLabel(solution.build.heroId)} · ${vesselLabel(vesselId)} #${index + 1}`,
+                          plannedBuild(),
                         )
                     : undefined
                 }
