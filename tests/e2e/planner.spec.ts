@@ -12,6 +12,7 @@ import {
   plannerBalancersSave,
   plannerEffectsSave,
   plannerPresetsSave,
+  plannerRevenantVesselSave,
   plannerSave,
   plannerVesselEvidenceSave,
 } from '../fixtures/planner-save'
@@ -822,8 +823,10 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
   const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
   await expect(vessel).toHaveValue('')
   await expect(vessel.getByRole('option')).toHaveText(['选择已确认容器', ...confirmed])
-  await page.getByText('历史容器（1）', { exact: true }).click()
-  await expect(page.getByText('追踪者 · 覆灰容器（当前配装）', { exact: true })).toBeVisible()
+  await page.getByText('其他容器线索（1）', { exact: true }).click()
+  await expect(
+    page.getByText('追踪者 · 覆灰容器 · 已有配装记录（当前配装）', { exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeDisabled()
   await expect(page.getByRole('button', { name: '放入选定槽位' })).toBeDisabled()
 
@@ -841,16 +844,70 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
   await expect(vessel).toHaveValue('1006')
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
   await heroChoice(page, '守护者').click()
-  await expect(vessel.getByRole('option')).toHaveText(['守护者 · 初始容器', '红色通用容器'])
-  await page.getByText('已持有，解锁待确认（1）', { exact: true }).click()
-  await expect(page.getByText('守护者 · 破旧容器', { exact: true })).toBeVisible()
+  const guardian = ['守护者 · 初始容器', '守护者 · 破旧容器', '红色通用容器']
+  await expect(vessel.getByRole('option')).toHaveText(guardian)
+  await expect(page.getByText(/其他容器线索/)).toHaveCount(0)
   await navigate(page, '智能配装')
   await page.getByText('高级设置', { exact: true }).click()
-  await expect(candidates.getByRole('option')).toHaveText([
-    '全部已确认解锁的容器',
-    '守护者 · 初始容器',
-    '红色通用容器',
-  ])
+  await expect(candidates.getByRole('option')).toHaveText(['全部已确认解锁的容器', ...guardian])
+})
+
+for (const [evidence, vesselId, label, relicCount, firstEligibleId] of [
+  ['remembrance', '6002', '复仇者 · 追忆容器', 1, 109],
+  ['shop-and-preset', '6001', '复仇者 · 商店容器', 2, 100],
+] as const) {
+  test(`uses Revenant ${evidence} vessel evidence in both planners offline`, async ({
+    page,
+    context,
+  }) => {
+    const requests = watchRequests(context)
+    await page.goto('/')
+    await context.setOffline(true)
+    const offlineStart = requests.length
+    await importFixture(page, plannerRevenantVesselSave(evidence))
+    await navigate(page, '手动配装')
+    await expect(heroRadio(page, '女爵 解锁待确认')).toBeVisible()
+    await heroChoice(page, /复仇者/).click()
+    await expect(heroRadio(page, '复仇者')).toBeChecked()
+
+    const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
+    await expect(vessel).toBeEnabled()
+    await expect(vessel.getByRole('option', { name: label, exact: true })).toBeAttached()
+    await vessel.selectOption(vesselId)
+    const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
+    await firstSlot.click()
+    const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+    await expect(candidates).toHaveCount(relicCount)
+    const eligibleLabel = `普通遗物 #${firstEligibleId}`
+    await candidates.filter({ hasText: eligibleLabel }).first().click()
+    await page.getByRole('button', { name: '放入选定槽位', exact: true }).click()
+    await expect(firstSlot).toContainText(eligibleLabel)
+
+    await navigate(page, '智能配装')
+    await expect(heroRadio(page, '复仇者')).toBeChecked()
+    await page.getByText('高级设置', { exact: true }).click()
+    await page.getByRole('combobox', { name: '候选容器', exact: true }).selectOption(vesselId)
+    await page.getByRole('button', { name: '生成方案', exact: true }).click()
+    await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
+    await expect(page.locator('article.result').first().getByRole('heading')).toContainText(label)
+
+    await navigate(page, '备份与导出')
+    await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+    expect(requests.slice(offlineStart).filter(({ url }) => /^https?:/.test(url))).toEqual([])
+  })
+}
+
+test('keeps inventory filtering available without a planner slot selector', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  await expect(page.getByRole('combobox', { name: '匹配配装槽位', exact: true })).toHaveCount(0)
+  const inventory = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
+  await expect(inventory).toHaveCount(6)
+  await page.getByLabel('正面包含', { exact: true }).fill('90125')
+  await expect(inventory).toHaveCount(1)
+  await expect(inventory).toContainText('普通遗物 #109')
+  await expect(page.getByRole('combobox', { name: '排序', exact: true })).toBeEnabled()
 })
 
 test('reports exhausted search without silently dropping the curse restriction', async ({

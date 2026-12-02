@@ -25,6 +25,8 @@ export interface SaveSlot {
   deepUnlockState: UnlockState
   presets: NativePreset[] | null
   activeLoadouts: ActiveLoadout[] | null
+  /** Nonempty, attributable vessel rows. These may be inactive and are for planning only. */
+  planningLoadouts?: ActiveLoadout[]
   nativePresetExport?: 'edit'
   nativePresetLayout?: {
     id: typeof PRESET_ADD_LAYOUT_ID
@@ -126,6 +128,7 @@ export async function parseSave(
         deepUnlockState: 'unknown',
         presets: layouts?.presets ?? null,
         activeLoadouts: layouts?.activeLoadouts ?? null,
+        ...(layouts && { planningLoadouts: layouts.planningLoadouts }),
         ...(nativePresetLayout && { nativePresetLayout, nativePresetExport: 'edit' as const }),
       })
     }

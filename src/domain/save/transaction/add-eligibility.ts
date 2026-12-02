@@ -1,4 +1,4 @@
-import { planningAccess } from '../../../features/manual-builder/access'
+import { nativePresetAccess } from '../../../features/manual-builder/access'
 import type { SaveDocument, SaveSlot } from '..'
 import type { Build } from '../../build/types'
 import { gameRules } from '../../effect/catalog'
@@ -18,7 +18,7 @@ function requireBuildEligibility(slot: SaveSlot, build: Build) {
   const inExtra = table.extra.includes(build.vesselId)
   check(inHero !== inExtra, 'profile', '目标容器未在该角色的存档布局中唯一确认。')
 
-  const access = planningAccess(slot)
+  const access = nativePresetAccess(slot)
   const definition = gameRules.vessels.get(build.vesselId)
   const unlockState = access.vesselState(build.heroId, build.vesselId)
   check(

@@ -1,8 +1,6 @@
 import { getEffectSearchTerms } from '../effect/catalog'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
-import { checkSlotEligibility } from '../vessel/eligibility'
-import type { VesselSlot } from '../vessel/types'
 
 export interface EffectFilter {
   include: readonly number[]
@@ -34,7 +32,6 @@ interface FilterContext {
   definitions: ReadonlyMap<number, EffectDefinition>
   referenced: ReadonlySet<string>
   names?: ReadonlyMap<number, readonly string[]>
-  target?: { slot: VesselSlot; saveSlotId: string; used: ReadonlySet<string> }
 }
 
 function matchesGroup(
@@ -69,7 +66,7 @@ export function filterInventory(
   filter: InventoryFilter,
   context: FilterContext,
 ) {
-  const { definitions, referenced, target } = context
+  const { definitions, referenced } = context
   const query = searchableText(filter.query.trim())
   const selected = relics.flatMap((relic, index) => {
     if (
@@ -79,11 +76,6 @@ export function filterInventory(
       (filter.favorite !== undefined && relic.favorite !== filter.favorite) ||
       (filter.referenced !== undefined &&
         referenced.has(relic.stableInstanceId) !== filter.referenced)
-    )
-      return []
-    if (
-      target &&
-      checkSlotEligibility(relic, target.slot, target.saveSlotId, target.used) !== 'eligible'
     )
       return []
     if (

@@ -31,14 +31,19 @@ v2 报告中的 `raw-same` 覆盖槽号、句柄、状态及持有表行号、�
 
 | 观察 | 规划结果 |
 | --- | --- |
-| 角色在官方六名初始角色中，或该角色有通过核对的当前装备 | 可选该角色及其起始容器。角色独占与通用资格依照版本目录。|
-| 当前非空配装 | 确认角色适配、六个位置、同槽持有、实例不重复，以及每件遗物的普通/深夜类型和颜色后，纳入该容器。通用容器适用于其他已确认角色。当前第 4–6 位有核对通过的深夜遗物时，已确认角色和容器可规划六槽。|
-| 持有能启用遗物仪式的容器商品 | 按 1.03.5 容器行的 goodsId 与独立导出的游戏内 GoodsInfo 用途逐项对应。73 个可解析布局中有 43 个符合，其中含八名基础角色各自的初始、商店、追忆、覆灰和封印容器，以及三个通用杯。正数量持有且角色可用时，支持当前本地规划。|
-| 三个已核实的扩展容器 | DLC 物品用途表逐项列出 9660 通用红杯。另有原版实机菜单的逐槽核对记录，覆盖追踪者的破旧杯和遗忘杯，其持有记录对应 9920、9921。三者均可按持有及角色资格纳入。|
-| 其余 27 个容器的商品 | 已匹配的持有项单独显示。它们尚缺少逐项的 DLC 商品用途或实机使用对照。若另有经核对的当前装备或明确进度，可以纳入规划。|
-| 仅有非空历史预设、预分配的空容器记录或库内深夜遗物 | 非空预设可作为历史记录查看。进度缺失时，此类记录不足以确认当前角色、容器或深夜可用。|
+| 官方六名初始角色 | 可规划该角色和起始容器。独占资格和通用容器的适用范围取自版本目录。|
+| 当前或已保存的非空容器配装 | 角色归属可唯一确定，且六个位置的实例来源、重复、类型和颜色均通过校验时，可规划该角色和容器。通用容器可供其他已确认角色使用。有效的当前深夜槽装备可确认六槽可用。|
+| 1.03.5 已知仪式商品 | 将同一存档槽内正数量的物品 ID 与 74 条容器目录精确匹配。已确认角色可规划适用的持有容器，包括商店、封印、覆灰及 DLC 容器。当前持有商品只在获取已知要求先解锁该角色时，单独作为角色可用的依据。|
+| 四名非初始角色的本人追忆杯 | 同一存档槽正数量持有女爵 4002（物品 9611）、复仇者 6002（9617）、学者 9002（9902）或送葬者 10002（9912）的追忆杯时，可规划对应角色及适用容器。|
+| 原生预设与持有商品同时匹配 | 非空预设通过六槽资格检查，并且预设引用的容器在同一存档槽的正数量持有记录中时，可规划对应角色和容器。单独的历史预设、预分配的空记录及库存中的深夜遗物保留为各自的记录。|
 
-原版官方指南说明购买特定杯可开启新的遗物仪式。这项规划推断适用于游戏正常产生的快照。独立导出的 GoodsInfo 提供商品用途，目标参数提供商品号、容器号、角色和槽位映射，三者与当前快照的正数量记录共同构成持有依据。缺少正面证据的选项保留未知。可用列表表示已确认范围，未必覆盖游戏内全部已解锁容器。[FromSoftware 小壶商人说明](https://nightreign.eldenring.jp/article/250531_1.html) · [GoodsInfo 游戏文本导出](https://github.com/mtuong1031/nightreign-vi/blob/8358244254002621f532a7e8a75976e228738677/Exported%20Text/Sumaries%20Goods.json) · [1.03.5 容器参数](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AntiqueStandParam.csv) · [DLC 用途表](https://github.com/V-Limit/Menial-Archive/blob/05f8bb8f814edde340c5410ffbdb5a79810f19ce/Nightreign_DLC-EN.html#L451-L455) · [追踪者实机核对记录](https://github.com/zestones/Evil-Nightreign/blob/cbf78195cf6c38c760d04d2ed40b882b0aaf2c87/nightreign/datagen/vessels.py#L24-L31) · [深夜槽说明](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained)
+原版官方指南说明购买特定杯可开启新的遗物仪式。这项规划推断适用于游戏正常产生的快照。目录逐项对应原始参数中的容器、商品、事件标志、角色和六槽。基础 GoodsInfo 和 DLC 导出中的商品名、商店行及追踪者原版菜单对照补足获得方式与颜色证据。角色需要单独确认，未知状态保留。原生预设写入由独立的资格和布局校验决定，送葬者遗忘容器 10006 的写入需另行实证。[FromSoftware 小壶商人说明](https://nightreign.eldenring.jp/article/250531_1.html) · [1.03.5 容器参数](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AntiqueStandParam.csv) · [基础 GoodsInfo](https://github.com/mtuong1031/nightreign-vi/blob/8358244254002621f532a7e8a75976e228738677/Exported%20Text/Sumaries%20Goods.json) · [DLC 游戏商品名](https://github.com/V-Limit/Menial-Archive/blob/05f8bb8f814edde340c5410ffbdb5a79810f19ce/Nightreign_DLC-EN.html#L471-L501) · [收藏家招牌的 DLC 商店条目](https://github.com/vawser/Smithbox/blob/bd28b23df98dfba79b106e19e139fe21a9ecc0d0/src/Smithbox.Data/Assets/PARAM/NR/Param%20Row%20Names/English/ShopLineupParam.json#L14345-L14577) · [追踪者六槽实机对照](https://github.com/zestones/Evil-Nightreign/blob/cbf78195cf6c38c760d04d2ed40b882b0aaf2c87/nightreign/datagen/vessels.py#L24-L31) · [深夜槽官方说明](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained)
+
+四个追忆杯的领取记录均出自对应角色本人的追忆，游戏中的具体领取顺序可逐项查阅。商店或其他奖励能否同样确立角色资格，须核对该奖品独立的获得条件或进行购买前后对照。[官方追忆流程](https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf#page=9) · [女爵实录](https://www.youtube.com/watch?v=P-QevTxuwGg) · [复仇者实录](https://www.youtube.com/watch?v=-lPwooGSZBY&t=358s) · [学者实录](https://www.youtube.com/watch?v=Nw9wmA3XtN0&t=342s) · [送葬者实录](https://www.youtube.com/watch?v=UR_cVdLa-Yw&t=495s)
+
+1.03.5 的 `HeroParam.characterUnlockFlag` 对应女爵 6031、复仇者 6037、学者 6038、送葬者 6039。另六名初始角色的标志值为 0。项目目录的 74 条容器与同版本 `AntiqueStandParam` 逐行核对过容器 ID、物品 ID 和开启仪式标志。这些游戏参数描述标志编号。原版 Steam 存档中该组位图的位置和版本边界还需独立差分核对。[角色参数](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/HeroParam.csv) · [容器参数](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/src/game_data_cvrt/data/param/AntiqueStandParam.csv) · [四个角色标志的游戏内对照](https://github.com/jacksonstubblefield/nightreign-ap/blob/41002583ee6ca5fe3d77bf82713871e9f50f5906/worlds/nightreign/game_data.py#L175-L188)
+
+复仇者初始容器是 6000。商店、追忆、覆灰、封印、破旧与遗忘容器分别是 6001–6006。其中复仇者破旧和遗忘容器的货物 ID 为 9945、9946，Smithbox 对照的是收藏家招牌商店行 13252、13253。污损相框属于挑战前置，只有击败幻影后才可选择复仇者。游戏实录中以复仇者完成本人追忆时领取并使用了复仇者追忆杯。[商店行](https://github.com/vawser/Smithbox/blob/bd28b23df98dfba79b106e19e139fe21a9ecc0d0/src/Smithbox.Data/Assets/PARAM/NR/Param%20Row%20Names/English/ShopLineupParam.json#L14468-L14481) · [角色解锁游戏实录](https://www.youtube.com/watch?v=QS0JtzZIYHE) · [追忆杯领取与使用实录](https://www.youtube.com/watch?v=-lPwooGSZBY)
 
 进一步核实玩家实际进度的最小对照为同一角色槽、同一版游戏的购买前后两份离线备份。购买前记录目标容器是否可选；只购买该容器且保持当前装备，购买后记录菜单结果并退出保存。在本地比对商品条目及候选进度位，另取一次无操作保存排除自然变化。要确认一个未经核实的 DLC 商品，额外记录物品详情页的用途和同角色遗物仪式菜单即可。完整位表还需其他独立容器的重复对照。
 

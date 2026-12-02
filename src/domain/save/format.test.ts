@@ -83,6 +83,7 @@ describe('read-only reference layout', () => {
     slot.writeUInt32LE(HANDLE + 3, PRESET + 48)
     const result = await parseSave(makeSyntheticContainer(slot))
     expect(result.slots[0].presets).toBeNull()
+    expect(result.slots[0].planningLoadouts).toBeUndefined()
     expect(result.slots[0].relics).toHaveLength(3)
     expect(result.parseDiagnostics.join('')).toContain('未持有')
   })
@@ -107,8 +108,68 @@ describe('read-only reference layout', () => {
     expect(result.slots[0].relics).toEqual(firstOnly.slots[0].relics)
     expect(result.slots[0].presets).toBeNull()
     expect(result.slots[0].activeLoadouts).toBeNull()
+    expect(result.slots[0].planningLoadouts).toBeUndefined()
     expect(result.writeCapability).toBe('read-only')
     expect(result.parseDiagnostics).toContain('存档槽 3：无法唯一定位原生配装区。')
+  })
+})
+
+/** Encode global vessel rows immediately before their four-byte terminator. */
+function withExtraVessels(slot: Buffer, rows: [number, number][]) {
+  const extra = Buffer.alloc(28 * rows.length)
+  rows.forEach(([id, firstHandle], i) => {
+    extra.writeUInt32LE(id, 28 * i)
+    extra.writeUInt32LE(firstHandle, 28 * i + 4)
+  })
+  return Buffer.concat([slot.subarray(0, PRESET - 4), extra, slot.subarray(PRESET - 4)])
+}
+
+describe('read-only evidence from assigned vessel records', () => {
+  it('attributes inactive rows to their local hero or exclusive global owner', async () => {
+    const slot = makeSyntheticSlot()
+    const revenantSecondVessel = PRESET_MARKER + 20 + 5 * 120 + 8 + 28
+    slot.writeUInt32LE(19000, revenantSecondVessel)
+    slot.writeUInt32LE(HANDLE, revenantSecondVessel + 4)
+    slot.writeUInt32LE(6002, revenantSecondVessel + 28) // Exclusive cup in a universal row
+    slot.writeUInt32LE(HANDLE, revenantSecondVessel + 32)
+    const bytes = withExtraVessels(slot, [
+      [6000, 0], // Preallocated empty Revenant urn
+      [6001, HANDLE + 1], // Revenant goblet with a relic
+      [19001, HANDLE], // A global shared vessel supplies no owner
+    ])
+    const [parsed] = (await parseSave(makeSyntheticContainer(bytes))).slots
+    expect(parsed.activeLoadouts?.find((row) => row.heroId === 6)?.vesselId).toBe(16)
+    expect(parsed.planningLoadouts).toEqual([
+      {
+        heroId: 6,
+        vesselId: 6001,
+        orderedSlotAssignments: [parsed.relics[1].stableInstanceId, null, null, null, null, null],
+      },
+      {
+        heroId: 6,
+        vesselId: 19000,
+        orderedSlotAssignments: [parsed.relics[0].stableInstanceId, null, null, null, null, null],
+      },
+    ])
+  })
+
+  it('excludes conflicting row sources while preserving the whole-slot export guard', async () => {
+    const slot = makeSyntheticSlot()
+    const revenantFirstVessel = PRESET_MARKER + 20 + 5 * 120 + 8
+    slot.writeUInt32LE(19000, revenantFirstVessel - 4)
+    slot.writeUInt32LE(19000, revenantFirstVessel)
+    const bytes = withExtraVessels(slot, [
+      [19000, HANDLE + 1],
+      [6001, HANDLE + 1],
+    ])
+    const result = await parseSave(makeSyntheticContainer(bytes))
+    const [parsed] = result.slots
+    expect(parsed.planningLoadouts?.map(({ heroId, vesselId }) => [heroId, vesselId])).toEqual([
+      [6, 6001],
+    ])
+    expect(parsed.activeLoadouts).toBeNull()
+    expect(parsed.nativePresetLayout).toBeUndefined()
+    expect(result.writeCapability).toBe('read-only')
   })
 })
 
