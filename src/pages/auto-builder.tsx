@@ -27,7 +27,7 @@ import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
-import { vesselLabel } from '@/i18n/labels'
+import { heroLabel, vesselLabel } from '@/i18n/labels'
 import '@/features/auto-builder/page.css'
 
 interface AutoBuilderProps {
@@ -67,9 +67,57 @@ type ConditionTab = (typeof conditionTabs)[number]['id']
 
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
 
+function HeroSwitchDialog({
+  heroId,
+  onChoose,
+}: {
+  heroId: number
+  onChoose: (choice: string) => void
+}) {
+  const headingId = useId()
+  const descriptionId = useId()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const keepConditions = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (!element.open) element.showModal()
+    keepConditions.current?.focus()
+    // The page stays mounted across navigation, including browser history changes.
+    const closeOnNavigation = () => element.close()
+    window.addEventListener('popstate', closeOnNavigation)
+    return () => window.removeEventListener('popstate', closeOnNavigation)
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      className="panel"
+      aria-labelledby={headingId}
+      aria-describedby={descriptionId}
+      onClose={(event) => onChoose(event.currentTarget.returnValue)}
+      style={{ width: 'min(32rem, calc(100% - 2rem))', color: 'var(--text)' }}
+    >
+      <h3 id={headingId}>切换到{heroLabel(heroId)}？</h3>
+      <p id={descriptionId}>是否清空已选的目标词条和必带遗物？两项选择都会切换角色。</p>
+      <form method="dialog" className="actions">
+        <button type="submit" value="clear">
+          是，清空条件
+        </button>
+        <button ref={keepConditions} type="submit" value="keep" className="primary">
+          否，保留条件
+        </button>
+      </form>
+    </dialog>
+  )
+}
+
 export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: AutoBuilderProps) {
   const { build, locks } = planner
   const [heroId, setHeroId] = useState(build.heroId)
+  const [requestedHero, setRequestedHero] = useState<number>()
+  const heroFields = useRef<HTMLFieldSetElement>(null)
   const access = useMemo(() => planningAccess(slot), [slot])
   const [mode, setMode] = useState<Build['mode']>(() =>
     access.deepState === 'unlocked' ? 'deep' : 'normal',
@@ -237,6 +285,35 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     setOutcome(undefined)
     setProgress(undefined)
     setNotice('')
+  }
+
+  function changeHero(id: number) {
+    setHeroId(id)
+    setVesselScope('all')
+    clearResult()
+  }
+
+  function requestHero(id: number) {
+    if (id === heroId) return
+    if (targets.some((target) => target.effects.length > 0) || requiredIds.length > 0) {
+      setRequestedHero(id)
+      return false as const
+    }
+    changeHero(id)
+  }
+
+  function answerHeroSwitch(choice: string) {
+    setRequestedHero(undefined)
+    if (requestedHero === undefined || (choice !== 'clear' && choice !== 'keep')) return
+    if (choice === 'clear') {
+      setTargets([emptyTarget()])
+      setNewTargetId(undefined)
+      setRequiredIds([])
+    }
+    changeHero(requestedHero)
+    heroFields.current
+      ?.querySelector<HTMLInputElement>(`input[type="radio"][value="${requestedHero}"]`)
+      ?.focus({ preventScroll: true })
   }
 
   function updateRequired(ids: string[]) {
@@ -527,16 +604,8 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <button onClick={onManual}>前往手动配装</button>
           </div>
           <form id={formId} onSubmit={start} noValidate>
-            <fieldset className="solver-form" disabled={running}>
-              <HeroPicker
-                heroState={access.heroState}
-                value={heroId}
-                onChange={(id) => {
-                  setHeroId(id)
-                  setVesselScope('all')
-                  clearResult()
-                }}
-              />
+            <fieldset ref={heroFields} className="solver-form" disabled={running}>
+              <HeroPicker heroState={access.heroState} value={heroId} onChange={requestHero} />
               {locksApply ? (
                 <p className="notice">
                   手动配装已锁定 {locks.length} 个槽位，搜索限于{vesselLabel(build.vesselId)}。
@@ -872,6 +941,9 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           })}
         </section>
       </div>
+      {requestedHero !== undefined && (
+        <HeroSwitchDialog heroId={requestedHero} onChoose={answerHeroSwitch} />
+      )}
     </>
   )
 }

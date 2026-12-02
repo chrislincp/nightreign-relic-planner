@@ -42,6 +42,7 @@ interface ManualBuilderProps {
   planner: Planner
   onPlanner: (planner: Planner) => void
   onSaveDraft: (name: string, build: Build) => boolean
+  onNotice?: (text: string, error?: boolean) => void
   onSolve: () => void
   onPresets: () => void
 }
@@ -51,6 +52,7 @@ export function ManualBuilder({
   planner,
   onPlanner,
   onSaveDraft,
+  onNotice,
   onSolve,
   onPresets,
 }: ManualBuilderProps) {
@@ -61,7 +63,6 @@ export function ManualBuilder({
   const [positiveEffect, setPositiveEffect] = useState('')
   const [negativeEffect, setNegativeEffect] = useState('')
   const [name, setName] = useState(build.name ?? '')
-  const [notice, setNotice] = useState('')
   const instanceById = useMemo(
     () => new Map(slot.relics.map((relic) => [relic.stableInstanceId, relic])),
     [slot.relics],
@@ -106,7 +107,6 @@ export function ManualBuilder({
     )
       return false
     pickTarget()
-    setNotice('')
     onPlanner({
       build: {
         ...build,
@@ -162,12 +162,12 @@ export function ManualBuilder({
     if (relic) {
       const destination = indexedSlot(vessel, index)
       if (!currentVesselAvailable || !destination || destination.unlockState !== 'unlocked') {
-        setNotice('槽位尚未确认可用，无法放入遗物。')
+        onNotice?.('槽位尚未确认可用，无法放入遗物。', true)
         return
       }
       const used = otherAssignments(build.orderedSlotAssignments, index)
       if (checkSlotEligibility(relic, destination, build.slotId, used) !== 'eligible') {
-        setNotice('此遗物与槽位的类型、颜色或实例约束冲突。')
+        onNotice?.('此遗物与槽位的类型、颜色或实例约束冲突。', true)
         return
       }
     }
@@ -182,7 +182,7 @@ export function ManualBuilder({
       },
       locks,
     })
-    setNotice(relic ? `已放入槽位 ${index + 1}。` : `已清空槽位 ${index + 1}。`)
+    onNotice?.(relic ? `已放入槽位 ${index + 1}。` : `已清空槽位 ${index + 1}。`)
   }
   const equippedSlots = slotGroups.flatMap(({ kind, start }) =>
     Array.from({ length: 3 }, (_, offset) => {
@@ -242,7 +242,7 @@ export function ManualBuilder({
                 ? '来自已有配装'
                 : '当前配装容器'}{' '}
               · {vessel?.unlockState === 'locked' ? '未解锁' : '解锁待确认'} · {currentVesselLabel}
-              。 可查看槽位并保存草稿。
+              。 可查看槽位并保存预设。
             </p>
           )}
           {currentHero === 'unknown' && (
@@ -446,7 +446,6 @@ export function ManualBuilder({
               自动补齐
             </button>
           </div>
-          {notice && <p role="status">{notice}</p>}
         </section>
         <div className="stack">
           <Summary slots={equippedSlots} selectedSlot={targetIndex} />
@@ -455,12 +454,11 @@ export function ManualBuilder({
             <form
               onSubmit={(event) => {
                 event.preventDefault()
-                if (name.trim() && onSaveDraft(name.trim(), build))
-                  setNotice('配装草稿已保存在此浏览器。')
+                if (name.trim()) onSaveDraft(name.trim(), build)
               }}
             >
               <label>
-                草稿名称
+                预设名称
                 <input
                   value={name}
                   maxLength={80}
@@ -469,7 +467,7 @@ export function ManualBuilder({
               </label>
               <div className="actions">
                 <button className="primary" disabled={!name.trim()}>
-                  保存草稿
+                  保存预设
                 </button>
                 <button type="button" onClick={onPresets}>
                   前往预设管理

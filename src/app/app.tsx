@@ -3,6 +3,7 @@ import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
+import { presetExportError } from '@/domain/save/transaction'
 import { Select } from '@/features/controls/select'
 import {
   editPresetList,
@@ -49,7 +50,17 @@ export function App() {
   const [workbenchKey, setWorkbenchKey] = useState(0)
   const [conditions, setConditions] = useState<Record<string, boolean>>({})
   const [preferences, setPreferences] = useState(readPreferences)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{
+    text: string
+    error?: boolean
+    preset?: Pick<Draft, 'id' | 'heroId'>
+  }>()
+  const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
+  useEffect(() => {
+    if (!notice || notice.preset) return
+    const timer = window.setTimeout(() => setNotice(undefined), notice.error ? 8000 : 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const main = useRef<HTMLElement>(null)
   const initial = useRef(true)
   const slot = session?.document.slots.find((record) => record.slotId === slotId)
@@ -93,7 +104,8 @@ export function App() {
     setEditorKey((key) => key + 1)
     setConditions({})
     setDirty(false)
-    setNotice('')
+    setNotice(undefined)
+    setRevealPreset(undefined)
   }
   function openSession(next: SaveSession) {
     if (
@@ -126,20 +138,44 @@ export function App() {
       setPreferences(next)
       return true
     } catch {
-      setNotice('浏览器存储不可用或空间不足。本次更改未保存。')
+      setNotice({ text: '浏览器存储不可用或空间不足。本次更改未保存。', error: true })
       return false
     }
   }
   function editPreset(patch: EditorPatch) {
-    if (!editedSlot || !session) return
+    if (!editedSlot || !session) return '当前存档槽不可编辑。'
     try {
       const rows = editPresetList(session.document, editedSlot, patch)
       setPendingEdits(stagePresetEdit(pendingEdits, patch, rows))
       setPresetEdits(new Map(presetEdits).set(slotId, rows))
-      setNotice('预设列表已更新。')
+      setNotice({ text: '游戏预设列表已更新，可在「备份与导出」核对变更。' })
+      return null
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新预设。')
+      return error instanceof Error ? error.message : '无法更新预设。'
     }
+  }
+  function editGamePreset(patch: EditorPatch) {
+    const error = editPreset(patch)
+    if (error) setNotice({ text: error, error: true })
+  }
+  function addLocalPreset(draft: Draft, name: string) {
+    if (
+      !session ||
+      draft.slotId !== slot?.slotId ||
+      draft.sourceSaveFingerprint !== session.document.sourceHash
+    )
+      return '请重新导入与此本地预设对应的存档并选择原存档槽。'
+    const patch: EditorPatch = {
+      action: 'add',
+      name,
+      build: draft,
+      sourceSaveFingerprint: draft.sourceSaveFingerprint,
+    }
+    const issue = presetExportError(session.document, {
+      sourceHash: draft.sourceSaveFingerprint,
+      patches: [...patches, patch],
+    })
+    return issue ?? editPreset(patch)
   }
   function editExisting(recordIndex: number, name?: string) {
     const expected = editedSlot?.presets?.find((row) => row.recordIndex === recordIndex)
@@ -150,7 +186,7 @@ export function App() {
       slotId,
       sourceSaveFingerprint: session.document.sourceHash,
     }
-    editPreset(
+    editGamePreset(
       name === undefined
         ? { ...target, action: 'delete', confirmed: true }
         : { ...target, action: 'rename', name },
@@ -162,7 +198,7 @@ export function App() {
       ...preferences,
       filters: [...preferences.filters, template],
     })
-    if (success) setNotice('筛选模板已保存。')
+    if (success) setNotice({ text: '筛选模板已保存。' })
     return success
   }
   function saveDraft(name: string, build: Build) {
@@ -171,8 +207,10 @@ export function App() {
       !session ||
       slot.slotId !== build.slotId ||
       session.document.sourceHash !== build.sourceSaveFingerprint
-    )
+    ) {
+      setNotice({ text: '当前配装与存档槽不匹配，请重新载入配装。', error: true })
       return false
+    }
     const draft: Draft = {
       ...build,
       id: crypto.randomUUID(),
@@ -181,7 +219,13 @@ export function App() {
       conditions,
     }
     const success = commitPreferences({ ...preferences, drafts: [...preferences.drafts, draft] })
-    if (success) setDirty(false)
+    if (success) {
+      setDirty(false)
+      setNotice({
+        text: `预设「${name}」保存成功，是否前往预设管理查看？`,
+        preset: { id: draft.id, heroId: draft.heroId },
+      })
+    }
     return success
   }
   function loadDraft(draft: Draft) {
@@ -189,7 +233,7 @@ export function App() {
       draft.sourceSaveFingerprint !== session?.document.sourceHash ||
       draft.slotId !== slot?.slotId
     ) {
-      setNotice('请重新导入与草稿对应的原始备份。')
+      setNotice({ text: '请重新导入与本地预设对应的原始备份。', error: true })
       return
     }
     if (
@@ -197,10 +241,10 @@ export function App() {
         (id) => id === null || slot.relics.some((relic) => relic.stableInstanceId === id),
       )
     ) {
-      setNotice('草稿中的遗物实例无法在当前存档槽中核对。')
+      setNotice({ text: '本地预设中的遗物实例无法在当前存档槽中核对。', error: true })
       return
     }
-    if (!acceptChanges('载入草稿会替换未保存的配装。是否继续？')) return
+    if (!acceptChanges('载入本地预设会替换未保存的配装。是否继续？')) return
     const locks = [...new Set(draft.locks ?? [])].filter((index) =>
       Boolean(draft.orderedSlotAssignments[index]),
     )
@@ -313,11 +357,27 @@ export function App() {
         </header>
         <main id="main" tabIndex={-1} ref={main}>
           {notice && (
-            <div className="global-notice" role="status">
-              {notice}
-              <button onClick={() => setNotice('')} aria-label="关闭提示">
-                ×
-              </button>
+            <div className="global-notice">
+              <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span>
+              {notice.preset ? (
+                <div className="actions">
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setRevealPreset(notice.preset)
+                      setNotice(undefined)
+                      go('/presets')
+                    }}
+                  >
+                    前往查看
+                  </button>
+                  <button onClick={() => setNotice(undefined)}>留在此页</button>
+                </div>
+              ) : (
+                <button onClick={() => setNotice(undefined)} aria-label="关闭提示">
+                  ×
+                </button>
+              )}
             </div>
           )}
           <div hidden={path !== '/'}>
@@ -361,6 +421,7 @@ export function App() {
                     setDirty(true)
                   }}
                   onSaveDraft={saveDraft}
+                  onNotice={(text, error) => setNotice({ text, error })}
                   onPresets={() => go('/presets')}
                   onSolve={() => go('/optimizer')}
                 />
@@ -386,11 +447,13 @@ export function App() {
           )}
           <div hidden={path !== '/presets'}>
             <Presets
+              revealPreset={revealPreset}
+              onAddLocalPreset={addLocalPreset}
               slot={editedSlot}
               build={planner?.build}
               onAddPreset={(name) => {
                 if (planner && session)
-                  editPreset({
+                  editGamePreset({
                     action: 'add',
                     name,
                     build: planner.build,
@@ -417,7 +480,7 @@ export function App() {
                 })
               }
               onClear={() => {
-                if (window.confirm('清除此浏览器中的所有遗物草稿和筛选模板？'))
+                if (window.confirm('清除此浏览器中的所有本地预设和筛选模板？'))
                   commitPreferences({ drafts: [], filters: [] })
               }}
             />

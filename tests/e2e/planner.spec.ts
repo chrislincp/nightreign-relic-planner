@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import chineseLabels from '../../data/effect-labels-1.03.5.zh-CN.json' with { type: 'json' }
@@ -19,7 +20,7 @@ import {
 import { dropdownList, openDropdown, selectDropdown } from './dropdown'
 
 const fixture = plannerSave()
-const DRAFT_NAME = '合成离线草稿'
+const LOCAL_PRESET_NAME = '合成离线预设'
 const TEMPLATE_NAME = '不含测试诅咒'
 const portraits = [
   ['追踪者', 'wylder'],
@@ -96,7 +97,13 @@ function assertStaticOnly(requests: ReturnType<typeof watchRequests>, baseUrl: s
     }
     expect(method).toBe('GET')
     expect(body).toBeNull()
-    for (const privateValue of [FIXTURE_NAME, DRAFT_NAME, TEMPLATE_NAME, '90123', PRESET_NAME]) {
+    for (const privateValue of [
+      FIXTURE_NAME,
+      LOCAL_PRESET_NAME,
+      TEMPLATE_NAME,
+      '90123',
+      PRESET_NAME,
+    ]) {
       expect(decodeURIComponent(url)).not.toContain(privateValue)
     }
   }
@@ -230,10 +237,35 @@ test('retains the last valid save after a corrupt import and reimports an identi
   assertStaticOnly(requests, page.url())
 })
 
-test('saves explicit local drafts and filter templates, then restores them after reload', async ({
+test('saves explicit local presets and restores them alongside legacy drafts after reload', async ({
   page,
 }) => {
+  const legacyName = '旧版草稿兼容'
   await page.goto('/')
+  await page.evaluate(
+    ({ name, fingerprint }) => {
+      localStorage.setItem(
+        'nightreign.planner.v1',
+        JSON.stringify({
+          drafts: [
+            {
+              id: 'legacy-test-draft',
+              name,
+              sourceSaveFingerprint: fingerprint,
+              slotId: 'USERDATA_02',
+              heroId: 1,
+              vesselId: 1000,
+              mode: 'normal',
+              orderedSlotAssignments: ['USERDATA_02/c0800011', null, null, null, null, null],
+            },
+          ],
+          filters: [],
+        }),
+      )
+    },
+    { name: legacyName, fingerprint: createHash('sha256').update(fixture).digest('hex') },
+  )
+  await page.reload()
   await importFixture(page)
   await navigate(page, '遗物仓库')
   await inventoryEffectInput(page, '负面排除').fill('90124')
@@ -241,14 +273,27 @@ test('saves explicit local drafts and filter templates, then restores them after
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
   await page.getByRole('button', { name: '保存筛选', exact: true }).click()
   await applyBasicSolution(page)
-  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill(DRAFT_NAME)
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(LOCAL_PRESET_NAME)
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  const toast = page.locator('.global-notice')
+  await expect(toast).toHaveCSS('position', 'fixed')
+  await expect(toast.getByRole('status')).toHaveText(
+    `预设「${LOCAL_PRESET_NAME}」保存成功，是否前往预设管理查看？`,
+  )
+  await toast.getByRole('button', { name: '留在此页', exact: true }).click()
+  await expect(toast).toBeHidden()
+  await expect(page.getByRole('heading', { name: '手动配装', exact: true })).toBeVisible()
 
   await page.reload()
   await navigate(page, '工作台')
   await importFixture(page)
   await navigate(page, '预设管理')
-  await expect(page.getByText(DRAFT_NAME, { exact: true })).toBeVisible()
+  for (const name of [LOCAL_PRESET_NAME, legacyName]) {
+    const local = page.getByRole('article', { name, exact: true })
+    await expect(local).toBeVisible()
+    await expect(local.getByText('本地', { exact: true })).toBeVisible()
+    await expect(local.getByRole('button', { name: '载入本地预设' })).toBeEnabled()
+  }
   await expect(page.getByText(PRESET_NAME, { exact: true })).toBeVisible()
   await navigate(page, '遗物仓库')
   await selectDropdown(
@@ -257,6 +302,14 @@ test('saves explicit local drafts and filter templates, then restores them after
   )
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
   await expect(page.getByRole('list', { name: '负面排除已选词条' })).toContainText('#90124')
+  await navigate(page, '预设管理')
+  await page
+    .getByRole('article', { name: legacyName, exact: true })
+    .getByRole('button', { name: '载入本地预设' })
+    .click()
+  await expect(page.getByRole('button', { name: '普通槽 1', exact: true })).toContainText(
+    '普通遗物 #100',
+  )
 })
 
 test('selects inventory include and exclude terms by name and restores a name-selected template', async ({
@@ -728,7 +781,78 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   await expect(undertakerTab).toHaveAttribute('aria-selected', 'true')
 })
 
-test('switches the presets, equipped loadouts and local drafts by hero', async ({ page }) => {
+test('offers to keep or clear optimizer conditions when switching hero', async ({ page }) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '智能配装')
+  const wylder = heroRadio(page, '追踪者')
+  const guardian = heroRadio(page, '守护者')
+  const targets = page.getByRole('tab', { name: '目标词条', exact: true })
+  const required = page.getByRole('tab', { name: '必带遗物', exact: true })
+  const advanced = page.getByRole('tab', { name: '高级设置', exact: true })
+  const targetInput = page.getByRole('combobox', { name: '目标词条', exact: true })
+  const firstTarget = page.getByRole('group', { name: '目标 1', exact: true })
+  const switchDialog = page.getByRole('dialog', { name: /^切换到/ })
+
+  await expect(wylder).toBeChecked()
+  await heroChoice(page, '守护者').click()
+  await expect(guardian).toBeChecked()
+  await expect(switchDialog).toBeHidden()
+
+  await targetInput.scrollIntoViewIfNeeded()
+  await targetInput.fill('#90123')
+  await (await dropdownList(targetInput)).getByRole('option', { name: /#90123$/ }).click()
+  const selectedTarget = firstTarget.getByRole('button', { name: /移除词条.*90123/ })
+  await expect(selectedTarget).toBeVisible()
+  await required.click()
+  await page.getByRole('searchbox', { name: '搜索必带遗物' }).fill('100')
+  const option = page
+    .getByRole('listbox', { name: '遗物列表' })
+    .getByRole('option', { name: /普通遗物 #100/ })
+    .first()
+  await option.click()
+  await page.getByRole('button', { name: '添加为必带遗物' }).click()
+  const requiredRelic = page.getByRole('button', { name: /^移除必带遗物 .*100/ })
+  await expect(requiredRelic).toHaveCount(1)
+  await advanced.click()
+  const cursePenalty = page.getByRole('spinbutton', { name: '诅咒惩罚', exact: true })
+  await cursePenalty.fill('4')
+
+  await heroChoice(page, '追踪者').click()
+  await expect(switchDialog).toBeVisible()
+  await expect(guardian).toBeChecked()
+  await expect(switchDialog.getByRole('button', { name: '否，保留条件' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(switchDialog).toBeHidden()
+  await expect(guardian).toBeChecked()
+
+  await heroChoice(page, '追踪者').click()
+  await switchDialog.getByRole('button', { name: '否，保留条件' }).click()
+  await expect(wylder).toBeChecked()
+  await targets.click()
+  await expect(selectedTarget).toBeVisible()
+  await required.click()
+  await expect(requiredRelic).toBeVisible()
+
+  await heroChoice(page, '守护者').click()
+  await switchDialog.getByRole('button', { name: '是，清空条件' }).click()
+  await expect(guardian).toBeChecked()
+  await required.click()
+  await expect(requiredRelic).toHaveCount(0)
+  await targets.click()
+  await expect(targetInput).toHaveValue('')
+  await expect(selectedTarget).toHaveCount(0)
+  await advanced.click()
+  await expect(cursePenalty).toHaveValue('4')
+
+  await heroChoice(page, '追踪者').click()
+  await expect(wylder).toBeChecked()
+  await expect(switchDialog).toBeHidden()
+})
+
+test('switches preset hero lists and opens the newly saved local preset for its hero', async ({
+  page,
+}) => {
   await page.goto('/')
   await importFixture(page, plannerPresetsSave())
   await navigate(page, '遗物仓库')
@@ -764,11 +888,12 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await navigate(page, '预设管理')
   await nativeButton(WYLDER_SECOND_PRESET_NAME).click()
   await expect(heroRadio(page, '追踪者')).toBeChecked()
-  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('追踪者测试草稿')
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
-  await navigate(page, '预设管理')
-  const wylderDraft = page.getByText('追踪者测试草稿', { exact: true })
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill('追踪者测试预设')
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  const wylderDraft = page.getByRole('article', { name: '追踪者测试预设', exact: true })
   await expect(wylderDraft).toBeVisible()
+  await expect(wylderDraft.getByText('本地', { exact: true })).toBeVisible()
 
   await wylder.press('ArrowRight')
   await expect(guardian).toHaveAttribute('aria-selected', 'true')
@@ -787,10 +912,20 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await expect(guardian).toHaveAttribute('aria-selected', 'true')
   await nativeButton(GUARDIAN_PRESET_NAME).click()
   await expect(heroRadio(page, '守护者')).toBeChecked()
-  await page.getByRole('textbox', { name: '草稿名称', exact: true }).fill('守护者测试草稿')
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill('守护者测试预设')
   await navigate(page, '预设管理')
-  const guardianDraft = page.getByText('守护者测试草稿', { exact: true })
+  await wylder.click()
+  await navigate(page, '手动配装')
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  await expect(guardian).toHaveAttribute('aria-selected', 'true')
+  const guardianPanel = page.getByRole('tabpanel', { name: '守护者', exact: true })
+  await expect(guardianPanel.getByRole('heading', { name: '配装预设' })).toBeVisible()
+  const guardianDraft = guardianPanel.getByRole('article', { name: '守护者测试预设', exact: true })
+  await expect(guardianDraft).toBeInViewport()
+  await expect(guardianDraft.getByText('本地', { exact: true })).toBeVisible()
+  await expect(guardianDraft.getByRole('button', { name: '加入游戏预设' })).toBeDisabled()
+  await navigate(page, '预设管理')
   await expect(guardianDraft).toBeVisible()
 
   await wylder.click()
@@ -801,7 +936,7 @@ test('switches the presets, equipped loadouts and local drafts by hero', async (
   await guardian.click()
   await expect(guardianDraft).toBeVisible()
   await expect(wylderDraft).toBeHidden()
-  await page.getByRole('button', { name: '载入草稿', exact: true }).click()
+  await guardianDraft.getByRole('button', { name: '载入本地预设', exact: true }).click()
   await expect(heroRadio(page, '守护者')).toBeChecked()
 
   await navigate(page, '预设管理')
