@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createServer, type ViteDevServer } from 'vite'
+import { dropdownList, selectDropdown } from './dropdown'
 
 let harness: ViteDevServer
 test.beforeAll(async () => {
@@ -57,7 +58,7 @@ test('joins matching effect versions and lists equipped relics by name', async (
   const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
   await expect(mode).toBeHidden()
   await page.getByText('高级设置', { exact: true }).click()
-  await expect(mode).toHaveValue('deep')
+  await expect(mode).toHaveText('深夜模式')
   await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
   await page.getByText('高级设置', { exact: true }).click()
 
@@ -66,7 +67,7 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await expect(effect).toBeVisible()
   await expect(page.getByLabel('目标范围', { exact: true })).toHaveCount(0)
   await effect.fill('#11000')
-  const skill = target.getByRole('option', { name: /#11000$/ })
+  const skill = (await dropdownList(effect)).getByRole('option', { name: /#11000$/ })
   await expect(skill).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await skill.click()
@@ -126,9 +127,11 @@ test('matches either selected effect within one target and requires both target 
   const target = page.getByRole('group', { name: '目标 1', exact: true })
   const effect = target.getByRole('combobox', { name: '目标词条', exact: true })
   await effect.fill('物理 3')
-  await target.getByRole('option', { name: /#6001400$/ }).click()
+  await (await dropdownList(effect)).getByRole('option', { name: /#6001400$/ }).click()
   await effect.fill('物理 4')
-  await expect(target.getByRole('option', { name: /#6001401$/ })).toBeVisible()
+  await expect(
+    (await dropdownList(effect)).getByRole('option', { name: /#6001401$/ }),
+  ).toBeVisible()
   await effect.press('ArrowDown')
   await effect.press('Enter')
   const removePlus3 = target.getByRole('button', { name: /移除词条.*#6001400/ })
@@ -159,8 +162,9 @@ test('matches either selected effect within one target and requires both target 
 
   await addTarget.click()
   const another = page.getByRole('group', { name: '目标 2', exact: true })
-  await another.getByRole('combobox', { name: '目标词条', exact: true }).fill('强韧 1')
-  await another.getByRole('option', { name: /#7001000$/ }).click()
+  const anotherEffect = another.getByRole('combobox', { name: '目标词条', exact: true })
+  await anotherEffect.fill('强韧 1')
+  await (await dropdownList(anotherEffect)).getByRole('option', { name: /#7001000$/ }).click()
   await start.click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(plus3).toHaveCount(0)
@@ -180,7 +184,7 @@ test('matches either selected effect within one target and requires both target 
 
   // Edit the same request again after a completed no-solution search.
   await effect.fill('#6001401')
-  await target.getByRole('option', { name: /#6001401$/ }).click()
+  await (await dropdownList(effect)).getByRole('option', { name: /#6001401$/ }).click()
   await start.click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(plus3).toHaveCount(0)
@@ -199,10 +203,15 @@ test('changes the top build when switching from target coverage to occurrences',
   for (const [index, id] of ids.entries()) {
     if (index > 0) await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
     const target = page.getByRole('group', { name: '目标 ' + (index + 1), exact: true })
-    await target.getByRole('combobox', { name: '目标词条', exact: true }).fill('#' + id)
-    await target.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
+    const effect = target.getByRole('combobox', { name: '目标词条', exact: true })
+    await effect.fill('#' + id)
+    await (
+      await dropdownList(effect)
+    )
+      .getByRole('option', { name: new RegExp('#' + id + '$') })
+      .click()
     await target.getByText('目标高级设置', { exact: true }).click()
-    await target.getByRole('combobox', { name: '次数口径' }).selectOption('raw')
+    await selectDropdown(target.getByRole('combobox', { name: '次数口径' }), '原始出现次数')
   }
   const minimum = fifth.getByRole('spinbutton', { name: '最少次数' })
   await minimum.fill('')
@@ -214,14 +223,14 @@ test('changes the top build when switching from target coverage to occurrences',
   const first = results.first()
   const start = page.getByRole('button', { name: '生成方案', exact: true })
   const finished = page.getByText('搜索完成', { exact: true })
-  await expect(strategy).toHaveValue('coverage')
+  await expect(strategy).toHaveText('覆盖优先（默认）')
   await start.click()
   await expect(finished).toBeVisible()
   await expect(first).toContainText('覆盖 5 / 5 组')
   await expect(first).toContainText('目标词条出现 7 次')
   await expect(first).toContainText('深夜遗物 #30010')
 
-  await strategy.selectOption('quantity')
+  await selectDropdown(strategy, '数量优先')
   await expect(results).toHaveCount(0)
   await start.click()
   await expect(finished).toBeVisible()
@@ -264,7 +273,7 @@ test('defaults to ordinary slots when deep slots are locked and retries after a 
   await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html?scenario=locked-depth')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
   await page.getByText('高级设置', { exact: true }).click()
-  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveValue('normal')
+  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveText('普通模式')
   await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
   const target = page.getByRole('group', { name: '目标 1', exact: true })
   const search = target.getByRole('combobox', { name: '目标词条', exact: true })
@@ -272,7 +281,7 @@ test('defaults to ordinary slots when deep slots are locked and retries after a 
   const results = page.locator('article.result')
 
   await search.fill('#11000')
-  await target.getByRole('option', { name: /#11000$/ }).click()
+  await (await dropdownList(search)).getByRole('option', { name: /#11000$/ }).click()
   await generate.click()
   await expect(page.getByRole('status')).toHaveText('已到达搜索时间上限')
   await expect(page.getByText('搜索结束前尚未找到可行方案。', { exact: true })).toBeVisible()
@@ -309,8 +318,8 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   const advanced = page.getByText('高级设置', { exact: true })
   const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
   await advanced.click()
-  await expect(mode).toHaveValue('deep')
-  await mode.selectOption('normal')
+  await expect(mode).toHaveText('深夜模式')
+  await selectDropdown(mode, '普通模式')
   const scenario = page.getByRole('combobox', { name: '已击败黑夜入侵者', exact: true })
   await expect(scenario).toHaveCount(0)
   await expect(page.getByText('night-invader-defeated', { exact: true })).toHaveCount(0)
@@ -330,7 +339,11 @@ test('ranks the most concentrated four-target build first and keeps each hard li
     }
     for (const id of ids) {
       await input.fill('#' + id)
-      await target.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
+      await (
+        await dropdownList(input)
+      )
+        .getByRole('option', { name: new RegExp('#' + id + '$') })
+        .click()
     }
     if (index === 0) {
       await expect(switchToDeep).toBeVisible()
@@ -339,23 +352,23 @@ test('ranks the most concentrated four-target build first and keeps each hard li
       await expect(target.getByRole('button', { name: /移除词条.*#7090000/ })).toBeVisible()
       await expect(target.getByRole('button', { name: /移除词条.*#6090000/ })).toBeVisible()
       await advanced.click()
-      await expect(mode).toHaveValue('deep')
+      await expect(mode).toHaveText('深夜模式')
       await advanced.click()
     }
     if (index === 2) {
       await target.getByText('目标高级设置', { exact: true }).click()
       const basis = target.getByRole('combobox', { name: '次数口径' })
-      await expect(basis).toHaveValue('raw')
+      await expect(basis).toHaveText('原始出现次数')
       await advanced.click()
       await expect(scenario).toHaveCount(0)
-      await basis.selectOption('effective')
+      await selectDropdown(basis, '已验证有效次数')
       await expect(scenario).toBeVisible()
-      await scenario.selectOption('false')
+      await selectDropdown(scenario, '未触发')
       const exclude = target.getByRole('checkbox', { name: '排除任何出现' })
       await exclude.check()
       await expect(scenario).toHaveCount(0)
       await exclude.uncheck()
-      await basis.selectOption('raw')
+      await selectDropdown(basis, '原始出现次数')
       await expect(scenario).toHaveCount(0)
       await advanced.click()
       await target.getByRole('spinbutton', { name: '最多次数' }).fill('1')

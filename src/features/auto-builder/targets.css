@@ -21,22 +21,3 @@
 .target-max > input {
   max-width: 5rem;
 }
-
-.target-block .effect-picker {
-  position: relative;
-}
-
-.target-block .effect-picker-results,
-.target-block .effect-picker > [role='status'] {
-  position: absolute;
-  inset: calc(100% + 0.25rem) 0 auto;
-  z-index: 2;
-}
-
-.target-block .effect-picker > [role='status'] {
-  padding: 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--muted);
-  background: var(--control);
-}

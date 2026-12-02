@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { DropdownPopup } from '@/features/controls/dropdown-popup'
 import { getEffectLabel, getEffectSearchTerms } from '@/domain/effect/catalog'
 
 interface EffectPickerProps {
@@ -26,7 +27,6 @@ export function EffectPicker({
 }: EffectPickerProps) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(-1)
@@ -63,10 +63,7 @@ export function EffectPicker({
     setActive(-1)
     setOpen(false)
   }
-  function highlight(index: number) {
-    setActive(index)
-    list.current?.children[index]?.scrollIntoView({ block: 'nearest' })
-  }
+  const activeId = open && matches[active] ? listId + '-' + matches[active].id : undefined
 
   return (
     <div className="effect-picker">
@@ -78,11 +75,9 @@ export function EffectPicker({
         autoComplete="off"
         aria-autocomplete="list"
         aria-haspopup="listbox"
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
         aria-expanded={open}
-        aria-activedescendant={
-          open && matches[active] ? listId + '-' + matches[active].id : undefined
-        }
+        aria-activedescendant={activeId}
         required={required}
         placeholder="输入词条名称或 ID"
         value={selection ? selection.label.replace(/[\r\n]+/g, ' ') : query}
@@ -109,7 +104,7 @@ export function EffectPicker({
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             setOpen(true)
-            highlight(
+            setActive(
               event.key === 'ArrowDown'
                 ? Math.min(active + 1, matches.length - 1)
                 : active < 0
@@ -135,13 +130,13 @@ export function EffectPicker({
           清除
         </button>
       )}
-      <div
-        ref={list}
-        className="effect-picker-results"
-        role="listbox"
+      <DropdownPopup
+        open={open}
+        anchor={input}
+        activeId={activeId}
         id={listId}
-        aria-label={label}
-        hidden={!open}
+        label={label}
+        onDismiss={() => setOpen(false)}
       >
         {open &&
           matches.map(({ id, label: optionLabel }, index) => (
@@ -159,8 +154,8 @@ export function EffectPicker({
               {optionLabel}
             </button>
           ))}
-      </div>
-      {open && matches.length === 0 && <span role="status">没有匹配的词条</span>}
+        {matches.length === 0 && <span role="status">没有匹配的词条</span>}
+      </DropdownPopup>
     </div>
   )
 }

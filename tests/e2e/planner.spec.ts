@@ -16,6 +16,7 @@ import {
   plannerSave,
   plannerVesselEvidenceSave,
 } from '../fixtures/planner-save'
+import { dropdownList, openDropdown, selectDropdown } from './dropdown'
 
 const fixture = plannerSave()
 const DRAFT_NAME = '合成离线草稿'
@@ -227,7 +228,10 @@ test('saves explicit local drafts and filter templates, then restores them after
   await expect(page.getByText(DRAFT_NAME, { exact: true })).toBeVisible()
   await expect(page.getByText(PRESET_NAME, { exact: true })).toBeVisible()
   await navigate(page, '遗物仓库')
-  await page.getByLabel('载入筛选模板').selectOption({ label: TEMPLATE_NAME })
+  await selectDropdown(
+    page.getByRole('combobox', { name: '载入筛选模板', exact: true }),
+    TEMPLATE_NAME,
+  )
   await expect(page.getByRole('option', { name: /遗物 #/ })).toHaveCount(4)
   await expect(page.getByLabel('负面排除', { exact: true })).toHaveValue('90124')
 })
@@ -394,7 +398,7 @@ test('shows the matching local portrait for all ten heroes across the three page
     if (section === '手动配装') {
       const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
       await expect(vessel).toBeDisabled()
-      await expect(vessel).toHaveValue('')
+      await expect(vessel).toHaveText('无已确认容器')
     } else {
       await expect(page.getByRole('button', { name: '生成方案', exact: true })).toBeDisabled()
       await expect(page.getByText('所选角色尚未确认解锁。', { exact: true })).toBeVisible()
@@ -435,13 +439,13 @@ test('keeps the portrait choices usable by keyboard and preserves planner state 
   await expect(wylder).toBeChecked()
   await expect(wylder).toBeFocused()
   await expect(guardian).not.toBeChecked()
-  await expect(vessel).toHaveValue('1000')
+  await expect(vessel).toHaveText('追踪者 · 初始容器')
   await expect(firstSlot).not.toContainText('空槽位')
 
   page.once('dialog', (dialog) => dialog.accept())
   await heroChoice(page, '守护者').click()
   await expect(guardian).toBeChecked()
-  await expect(vessel).toHaveValue('2000')
+  await expect(vessel).toHaveText('守护者 · 初始容器')
   await expect(firstSlot).toContainText('空槽位')
 
   await navigate(page, '智能配装')
@@ -602,7 +606,7 @@ test('prevents reusing a locked instance and fills the ordinary starter vessel',
   await expect(options).toContainText('1 负')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
   await page.getByText('高级设置', { exact: true }).click()
-  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
+  await selectDropdown(page.getByRole('combobox', { name: '配装模式', exact: true }), '普通模式')
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
 
@@ -625,7 +629,7 @@ test('retains the equipped deep relic and its lock when solving ordinary slots',
   await page.getByRole('button', { name: '锁定深夜槽 3', exact: true }).click()
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
   await page.getByText('高级设置', { exact: true }).click()
-  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
+  await selectDropdown(page.getByRole('combobox', { name: '配装模式', exact: true }), '普通模式')
   await expect(page.getByText(/搜索限于追踪者 · 初始容器.*1 个深夜槽会保留/)).toBeVisible()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await page.getByRole('button', { name: '应用方案', exact: true }).first().click()
@@ -664,6 +668,91 @@ test('combines fuzzy positive and negative filters for a confirmed deep slot', a
   await expect(page.getByRole('button', { name: '锁定深夜槽 1', exact: true })).toBeEnabled()
 })
 
+test('floats the manual effect menu without moving candidates, including near the viewport edge', async ({
+  page,
+}) => {
+  const viewport = { width: 390, height: 580 }
+  await page.setViewportSize(viewport)
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '手动配装')
+  await page.getByRole('button', { name: '普通槽 3', exact: true }).click()
+  const field = page.getByRole('combobox', { name: '普通词条', exact: true })
+  const candidates = page.getByRole('listbox', { name: '遗物列表' })
+  await field.evaluate((input) => {
+    window.scrollBy(0, input.getBoundingClientRect().bottom - (window.innerHeight - 28))
+  })
+  const anchor = (await field.boundingBox())!
+  const before = (await candidates.boundingBox())!
+  expect(viewport.height - anchor.y - anchor.height).toBeLessThan(42)
+  const list = await openDropdown(field)
+  await expect(list.getByRole('option', { name: /#7001000$/ })).toBeVisible()
+  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect
+    .poll(async () => {
+      const box = (await list.boundingBox())!
+      return anchor.y - (box.y + box.height)
+    })
+    .toBeGreaterThanOrEqual(0)
+  expect((await candidates.boundingBox())!.y).toBeCloseTo(before.y, 0)
+  const panel = (await list.boundingBox())!
+  expect(panel.x).toBeGreaterThanOrEqual(0)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width)
+
+  await page.evaluate(() => window.scrollBy(0, 160))
+  await expect
+    .poll(async () => {
+      const nextAnchor = (await field.boundingBox())!
+      const nextPanel = (await list.boundingBox())!
+      const gap =
+        nextPanel.y > nextAnchor.y
+          ? nextPanel.y - nextAnchor.y - nextAnchor.height
+          : nextAnchor.y - nextPanel.y - nextPanel.height
+      return { moved: nextAnchor.y < anchor.y - 40, attached: gap >= -1 && gap <= 16 }
+    })
+    .toEqual({ moved: true, attached: true })
+
+  const afterScroll = (await candidates.boundingBox())!
+  await field.fill('不存在的词条')
+  await expect(page.getByText('没有匹配的词条', { exact: true })).toBeVisible()
+  expect((await candidates.boundingBox())!.y).toBeCloseTo(afterScroll.y, 0)
+  await field.press('Escape')
+  await expect(list).toBeHidden()
+  await expect(field).toBeFocused()
+  await field.fill('强韧')
+  await field.press('ArrowDown')
+  await field.press('Enter')
+  await expect(list).toBeHidden()
+  await expect(field).toHaveValue(/#7001000$/)
+})
+
+test('uses the same floating menu for inventory sorting with keyboard and outside dismissal', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await importFixture(page)
+  await navigate(page, '遗物仓库')
+  const sort = page.getByRole('combobox', { name: '排序', exact: true })
+  const inventory = page.getByRole('listbox', { name: '遗物列表' })
+  const before = (await inventory.boundingBox())!
+  await sort.press('ArrowDown')
+  const list = await dropdownList(sort)
+  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect(list.getByRole('option')).toHaveCount(3)
+  expect((await inventory.boundingBox())!.y).toBeCloseTo(before.y, 0)
+
+  await sort.press('End')
+  await sort.press('Enter')
+  await expect(sort).toHaveText('获得记录顺序（可识别时）')
+  await expect(sort).toBeFocused()
+  await expect(list).toBeHidden()
+  await openDropdown(sort)
+  await expect(list.getByRole('option', { selected: true })).toHaveText('获得记录顺序（可识别时）')
+  await page.getByRole('heading', { name: '遗物仓库', exact: true }).click()
+  await expect(list).toBeHidden()
+  await expect(sort).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('chooses a vessel for a required Balancers relic and a searched effect offline', async ({
   page,
   context,
@@ -679,7 +768,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(page.getByText('搜索范围 · 2 个已解锁容器', { exact: true })).toBeVisible()
   const advanced = page.getByText('高级设置', { exact: true })
   await advanced.click()
-  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveValue('normal')
+  await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveText('普通模式')
   await advanced.click()
   await page.getByText('选择必带遗物', { exact: true }).click()
   await page.getByLabel('搜索必带遗物', { exact: true }).fill('安定者的遗物')
@@ -720,7 +809,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await secondTarget.getByRole('button', { name: '移除目标 2', exact: true }).click()
   await advanced.click()
   const scope = page.getByRole('combobox', { name: '候选容器', exact: true })
-  await scope.selectOption('1000')
+  await selectDropdown(scope, '追踪者 · 初始容器')
   await start.click()
   await expect(page.getByRole('status')).toHaveText('当前规则和范围内没有符合条件的方案')
   const rejectedVessel = page.getByText('此容器的候选遗物无法达到目标次数。', { exact: true })
@@ -729,7 +818,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(rejectedVessel).toBeHidden()
   await failureDetails.click()
   await expect(rejectedVessel).toBeVisible()
-  await scope.selectOption('all')
+  await selectDropdown(scope, '全部已确认解锁的容器')
   await start.click()
   await expect(results).toHaveCount(2)
   await expect(results.getByRole('heading')).toHaveText([
@@ -748,7 +837,9 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await result.getByText('评分明细', { exact: true }).click()
   await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
   await result.getByRole('button', { name: '应用方案' }).click()
-  await expect(page.getByRole('combobox', { name: '配装容器', exact: true })).toHaveValue('1002')
+  await expect(page.getByRole('combobox', { name: '配装容器', exact: true })).toHaveText(
+    '追踪者 · 追忆容器',
+  )
 
   const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
   await expect(slots).toHaveCount(6)
@@ -821,8 +912,11 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
     '红色通用容器',
   ]
   const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
-  await expect(vessel).toHaveValue('')
-  await expect(vessel.getByRole('option')).toHaveText(['选择已确认容器', ...confirmed])
+  await expect(vessel).toHaveText('选择已确认容器')
+  const vesselOptions = (await openDropdown(vessel)).getByRole('option')
+  await expect(vesselOptions).toHaveText(confirmed)
+  await expect(vesselOptions.filter({ hasText: '选择已确认容器' })).toHaveCount(0)
+  await vessel.press('Escape')
   await page.getByText('其他容器线索（1）', { exact: true }).click()
   await expect(
     page.getByText('追踪者 · 覆灰容器 · 已有配装记录（当前配装）', { exact: true }),
@@ -834,27 +928,32 @@ test('admits supported DLC vessel goods and keeps pending vessels out of plannin
   await expect(page.getByText('搜索范围 · 5 个已解锁容器', { exact: true })).toBeVisible()
   await page.getByText('高级设置', { exact: true }).click()
   const candidates = page.getByRole('combobox', { name: '候选容器', exact: true })
-  await expect(candidates.getByRole('option')).toHaveText(['全部已确认解锁的容器', ...confirmed])
-  await candidates.selectOption('1005')
-  await expect(candidates).toHaveValue('1005')
+  const candidateOptions = (await openDropdown(candidates)).getByRole('option')
+  await expect(candidateOptions).toHaveText(['全部已确认解锁的容器', ...confirmed])
+  await candidateOptions.filter({ hasText: '追踪者 · 破旧容器' }).click()
+  await expect(candidates).toHaveText('追踪者 · 破旧容器')
 
   await navigate(page, '手动配装')
   page.once('dialog', (dialog) => dialog.accept())
-  await vessel.selectOption('1006')
-  await expect(vessel).toHaveValue('1006')
+  await selectDropdown(vessel, '追踪者 · 遗忘容器')
+  await expect(vessel).toHaveText('追踪者 · 遗忘容器')
   await expect(page.getByRole('button', { name: '自动补齐' })).toBeEnabled()
   await heroChoice(page, '守护者').click()
   const guardian = ['守护者 · 初始容器', '守护者 · 破旧容器', '红色通用容器']
-  await expect(vessel.getByRole('option')).toHaveText(guardian)
+  await expect((await openDropdown(vessel)).getByRole('option')).toHaveText(guardian)
+  await vessel.press('Escape')
   await expect(page.getByText(/其他容器线索/)).toHaveCount(0)
   await navigate(page, '智能配装')
   await page.getByText('高级设置', { exact: true }).click()
-  await expect(candidates.getByRole('option')).toHaveText(['全部已确认解锁的容器', ...guardian])
+  await expect((await openDropdown(candidates)).getByRole('option')).toHaveText([
+    '全部已确认解锁的容器',
+    ...guardian,
+  ])
 })
 
-for (const [evidence, vesselId, label, relicCount, firstEligibleId] of [
-  ['remembrance', '6002', '复仇者 · 追忆容器', 1, 109],
-  ['shop-and-preset', '6001', '复仇者 · 商店容器', 2, 100],
+for (const [evidence, label, relicCount, firstEligibleId] of [
+  ['remembrance', '复仇者 · 追忆容器', 1, 109],
+  ['shop-and-preset', '复仇者 · 商店容器', 2, 100],
 ] as const) {
   test(`uses Revenant ${evidence} vessel evidence in both planners offline`, async ({
     page,
@@ -872,8 +971,8 @@ for (const [evidence, vesselId, label, relicCount, firstEligibleId] of [
 
     const vessel = page.getByRole('combobox', { name: '配装容器', exact: true })
     await expect(vessel).toBeEnabled()
-    await expect(vessel.getByRole('option', { name: label, exact: true })).toBeAttached()
-    await vessel.selectOption(vesselId)
+    await selectDropdown(vessel, label)
+    await expect(vessel).toHaveText(label)
     const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
     await firstSlot.click()
     const candidates = page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')
@@ -886,7 +985,7 @@ for (const [evidence, vesselId, label, relicCount, firstEligibleId] of [
     await navigate(page, '智能配装')
     await expect(heroRadio(page, '复仇者')).toBeChecked()
     await page.getByText('高级设置', { exact: true }).click()
-    await page.getByRole('combobox', { name: '候选容器', exact: true }).selectOption(vesselId)
+    await selectDropdown(page.getByRole('combobox', { name: '候选容器', exact: true }), label)
     await page.getByRole('button', { name: '生成方案', exact: true }).click()
     await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
     await expect(page.locator('article.result').first().getByRole('heading')).toContainText(label)
@@ -917,7 +1016,7 @@ test('reports exhausted search without silently dropping the curse restriction',
   await importFixture(page)
   await navigate(page, '智能配装')
   await page.getByText('高级设置', { exact: true }).click()
-  await page.getByRole('combobox', { name: '配装模式', exact: true }).selectOption('normal')
+  await selectDropdown(page.getByRole('combobox', { name: '配装模式', exact: true }), '普通模式')
   const ban = page.getByLabel('禁止全部诅咒', { exact: true })
   await ban.check()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()

@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import type { EffectFilter, InventoryFilter } from '@/domain/inventory/filter'
 import { emptyFilter } from '@/domain/inventory/filter'
+import { Select } from '@/features/controls/select'
 import { colors, heroes, kinds, qualities } from '@/i18n/labels'
 import type { FilterTemplate } from '@/storage/preferences'
 
@@ -39,18 +40,15 @@ function EffectFields({
           }}
         />
       </label>
-      <label>
-        {title}匹配方式
-        <select
-          value={value.match}
-          onChange={(event) =>
-            onChange({ ...value, match: event.target.value === 'any' ? 'any' : 'all' })
-          }
-        >
-          <option value="all">全部包含</option>
-          <option value="any">包含任一</option>
-        </select>
-      </label>
+      <Select
+        label={title + '匹配方式'}
+        value={value.match}
+        onChange={(match) => onChange({ ...value, match })}
+        options={[
+          { value: 'all', label: '全部包含' },
+          { value: 'any', label: '包含任一' },
+        ]}
+      />
       <label>
         {title}排除
         <input
@@ -119,99 +117,71 @@ export function Filters({ value, templates, referencesKnown, onChange, onSave }:
       <details className="advanced-filters" open>
         <summary>更多筛选</summary>
         <div className="form-pair">
-          <label>
-            类型
-            <select
-              value={value.kind ?? ''}
-              onChange={(event) =>
-                change({ kind: (event.target.value || undefined) as InventoryFilter['kind'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(kinds).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            颜色
-            <select
-              value={value.color ?? ''}
-              onChange={(event) =>
-                change({ color: (event.target.value || undefined) as InventoryFilter['color'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(colors).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            品质
-            <select
-              value={value.quality ?? ''}
-              onChange={(event) =>
-                change({ quality: (event.target.value || undefined) as InventoryFilter['quality'] })
-              }
-            >
-              <option value="">全部</option>
-              {Object.entries(qualities).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            收藏
-            <select
-              value={String(value.favorite ?? '')}
-              onChange={(event) =>
-                change({ favorite: event.target.value ? event.target.value === 'true' : undefined })
-              }
-            >
-              <option value="">全部</option>
-              <option value="true">已收藏</option>
-              <option value="false">未收藏</option>
-            </select>
-          </label>
-          <label>
-            配装引用
-            <select
-              disabled={!referencesKnown}
-              value={referencesKnown ? String(value.referenced ?? '') : ''}
-              onChange={(event) =>
-                change({
-                  referenced: event.target.value ? event.target.value === 'true' : undefined,
-                })
-              }
-            >
-              <option value="">{referencesKnown ? '全部' : '引用待确认'}</option>
-              <option value="true">已引用</option>
-              <option value="false">未引用</option>
-            </select>
-          </label>
-          <label>
-            适用角色
-            <select
-              value={value.heroId ?? ''}
-              onChange={(event) =>
-                change({ heroId: event.target.value ? Number(event.target.value) : undefined })
-              }
-            >
-              <option value="">全部</option>
-              {heroes.map((hero, index) => (
-                <option key={hero} value={index + 1}>
-                  {hero}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="类型"
+            value={value.kind ?? ''}
+            onChange={(kind) => change({ kind: (kind || undefined) as InventoryFilter['kind'] })}
+            options={[
+              { value: '', label: '全部' },
+              ...Object.entries(kinds).map(([value, label]) => ({ value, label })),
+            ]}
+          />
+          <Select
+            label="颜色"
+            value={value.color ?? ''}
+            onChange={(color) =>
+              change({ color: (color || undefined) as InventoryFilter['color'] })
+            }
+            options={[
+              { value: '', label: '全部' },
+              ...Object.entries(colors).map(([value, label]) => ({ value, label })),
+            ]}
+          />
+          <Select
+            label="品质"
+            value={value.quality ?? ''}
+            onChange={(quality) =>
+              change({ quality: (quality || undefined) as InventoryFilter['quality'] })
+            }
+            options={[
+              { value: '', label: '全部' },
+              ...Object.entries(qualities).map(([value, label]) => ({ value, label })),
+            ]}
+          />
+          <Select
+            label="收藏"
+            value={String(value.favorite ?? '')}
+            onChange={(favorite) =>
+              change({ favorite: favorite ? favorite === 'true' : undefined })
+            }
+            options={[
+              { value: '', label: '全部' },
+              { value: 'true', label: '已收藏' },
+              { value: 'false', label: '未收藏' },
+            ]}
+          />
+          <Select
+            label="配装引用"
+            disabled={!referencesKnown}
+            value={referencesKnown ? String(value.referenced ?? '') : ''}
+            onChange={(referenced) =>
+              change({ referenced: referenced ? referenced === 'true' : undefined })
+            }
+            options={[
+              { value: '', label: referencesKnown ? '全部' : '引用待确认' },
+              { value: 'true', label: '已引用' },
+              { value: 'false', label: '未引用' },
+            ]}
+          />
+          <Select
+            label="适用角色"
+            value={value.heroId ?? ''}
+            onChange={(heroId) => change({ heroId: heroId || undefined })}
+            options={[
+              { value: '', label: '全部' },
+              ...heroes.map((label, index) => ({ value: index + 1, label })),
+            ]}
+          />
         </div>
         {value.heroId && <p className="muted">角色筛选仅匹配已有适用性定义的词条。</p>}
         <EffectFields
@@ -226,23 +196,16 @@ export function Filters({ value, templates, referencesKnown, onChange, onSave }:
           value={value.negative}
           onChange={(negative) => change({ negative })}
         />
-        <label>
-          载入筛选模板
-          <select
-            value=""
-            onChange={(event) => {
-              const template = templates.find((item) => item.id === event.target.value)
-              if (template) apply(template.filter)
-            }}
-          >
-            <option value="">选择模板</option>
-            {templates.map((template) => (
-              <option value={template.id} key={template.id}>
-                {template.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="载入筛选模板"
+          placeholder="选择模板"
+          value={undefined}
+          onChange={(id) => {
+            const template = templates.find((item) => item.id === id)
+            if (template) apply(template.filter)
+          }}
+          options={templates.map(({ id, name }) => ({ value: id, label: name }))}
+        />
         <form
           className="inline-form"
           onSubmit={(event) => {

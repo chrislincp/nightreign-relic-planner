@@ -34,7 +34,9 @@ test('accepts a dropped save, cancels a subsequent pending parse and retains the
   await transfer.dispose()
   await expect(page.getByText('存档导入成功。')).toBeVisible()
   await expect(page.getByRole('heading', { name: '导入结果' })).toBeVisible()
-  const priorSlot = await page.getByLabel('存档槽', { exact: true }).inputValue()
+  const saveSlot = page.getByRole('combobox', { name: '存档槽', exact: true })
+  await expect(saveSlot).toBeVisible()
+  const priorSlot = await saveSlot.textContent()
   await page.evaluate(() => {
     ;(window as DeferredParseWindow).deferParse = true
   })
@@ -45,7 +47,7 @@ test('accepts a dropped save, cancels a subsequent pending parse and retains the
   })
   await page.getByRole('button', { name: '取消导入', exact: true }).click()
   await expect(page.getByText('已取消导入。', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('存档槽', { exact: true })).toHaveValue(priorSlot)
+  await expect(saveSlot).toHaveText(priorSlot!)
   await page.getByRole('navigation').getByRole('button', { name: '遗物仓库', exact: true }).click()
   await expect(page.getByRole('listbox', { name: '遗物列表' }).getByRole('option')).toHaveCount(6)
   const search = page.getByRole('searchbox', { name: '搜索遗物', exact: true })

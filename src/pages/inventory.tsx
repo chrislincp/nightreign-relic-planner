@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
 import type { SaveSlot } from '@/domain/save'
+import { Select } from '@/features/controls/select'
 import { Filters } from '@/features/inventory/filters'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import { RelicList } from '@/features/inventory/relic-list'
@@ -63,19 +64,17 @@ export function Inventory({ slot, templates, onSaveFilter }: InventoryProps) {
               {relics.length} / {slot.relics.length} 件
             </span>
           </div>
-          <label className="sort-select">
-            排序
-            <select
-              value={filter.order}
-              onChange={(event) =>
-                setFilter({ ...filter, order: event.target.value as InventoryFilter['order'] })
-              }
-            >
-              <option value="matches">词条命中数</option>
-              <option value="effects">词条数</option>
-              <option value="acquired">获得记录顺序（可识别时）</option>
-            </select>
-          </label>
+          <Select
+            className="sort-select"
+            label="排序"
+            value={filter.order}
+            onChange={(order) => setFilter({ ...filter, order })}
+            options={[
+              { value: 'matches', label: '词条命中数' },
+              { value: 'effects', label: '词条数' },
+              { value: 'acquired', label: '获得记录顺序（可识别时）' },
+            ]}
+          />
           {!slot.relics.length ? (
             <p className="empty">此存档槽没有已读取的遗物。</p>
           ) : (
