@@ -54,6 +54,9 @@ const resultTone: Record<SolveResult['status'], string> = {
 const conditionLabels: Readonly<Record<string, string>> = {
   'night-invader-defeated': '已击败黑夜入侵者',
 }
+const solverViews = ['conditions', 'results'] as const
+type SolverView = (typeof solverViews)[number]
+
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
 
 export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: AutoBuilderProps) {
@@ -93,8 +96,8 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [newTargetId, setNewTargetId] = useState<string>()
   const formId = useId()
   const strategyHelpId = useId()
-  const conditionsHeading = useRef<HTMLHeadingElement>(null)
-  const resultsHeading = useRef<HTMLHeadingElement>(null)
+  const [view, setView] = useState<SolverView>('conditions')
+  const panels = useRef<HTMLDivElement>(null)
   const results = (outcome ?? progress)?.results ?? []
   const active = useRef<
     { worker: Worker; requestId: string; timer: ReturnType<typeof setTimeout> } | undefined
@@ -188,9 +191,16 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     [targets],
   )
 
-  function jumpTo(heading: HTMLHeadingElement | null) {
-    heading?.focus({ preventScroll: true })
-    heading?.scrollIntoView({ block: 'start' })
+  function selectView(next: SolverView) {
+    setView(next)
+    const tab = document.getElementById(formId + '-tab-' + next)
+    tab?.focus({ preventScroll: true })
+    const toolbar = tab?.closest('.solver-toolbar')
+    if (panels.current && toolbar) {
+      const offset =
+        panels.current.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
+      if (offset < 0) window.scrollBy({ top: offset - 8 })
+    }
   }
 
   function clearResult() {
@@ -223,7 +233,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     }
     clearResult()
     setNotice('已调整条件，请重新生成方案。')
-    jumpTo(conditionsHeading.current)
+    selectView('conditions')
   }
 
   function start(event: FormEvent) {
@@ -343,9 +353,9 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     worker.onerror = () => fail('error')
     worker.onmessageerror = () => fail('error')
     setRunning(true)
+    selectView('results')
     try {
       worker.postMessage({ type: 'solve', requestId, input } satisfies SolverRequest)
-      jumpTo(resultsHeading.current)
     } catch {
       fail('error')
     }
@@ -438,25 +448,49 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       </header>
       <div className="solver-toolbar">
         <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
-          <button type="button" onClick={() => jumpTo(conditionsHeading.current)}>
-            编辑条件
-          </button>
-          <button type="button" onClick={() => jumpTo(resultsHeading.current)}>
-            {results.length > 0 ? `查看方案（${results.length}）` : '查看方案'}
-          </button>
+          <div role="tablist" aria-label="智能配装视图" className="solver-tabs">
+            {solverViews.map((item) => (
+              <button
+                type="button"
+                key={item}
+                role="tab"
+                id={formId + '-tab-' + item}
+                aria-controls={formId + '-panel-' + item}
+                aria-selected={view === item}
+                tabIndex={view === item ? 0 : -1}
+                onClick={() => selectView(item)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Home') selectView('conditions')
+                  else if (event.key === 'End') selectView('results')
+                  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+                    selectView(item === 'conditions' ? 'results' : 'conditions')
+                  else return
+                  event.preventDefault()
+                }}
+              >
+                {item === 'conditions'
+                  ? '编辑条件'
+                  : results.length
+                    ? `查看方案（${results.length}）`
+                    : '查看方案'}
+              </button>
+            ))}
+          </div>
           {running ? (
             <button type="button" disabled={cancelling} onClick={cancel}>
               {cancelling ? '正在取消' : '取消求解'}
             </button>
           ) : (
-            <button
-              type="submit"
-              form={formId}
-              className="primary"
-              disabled={heroState !== 'unlocked' || !searched.length || !slot.relics.length}
-            >
-              生成方案
-            </button>
+            view === 'conditions' && (
+              <button
+                type="submit"
+                form={formId}
+                className="primary"
+                disabled={heroState !== 'unlocked' || !searched.length || !slot.relics.length}
+              >
+                生成方案
+              </button>
+            )
           )}
         </div>
         {notice && (
@@ -465,12 +499,16 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           </p>
         )}
       </div>
-      <div className="builder-grid">
-        <section className="panel">
+      <div className="solver-panels" ref={panels}>
+        <section
+          className="panel"
+          role="tabpanel"
+          id={formId + '-panel-conditions'}
+          aria-labelledby={formId + '-tab-conditions'}
+          hidden={view !== 'conditions'}
+        >
           <div className="section-heading">
-            <h2 className="solver-section-heading" ref={conditionsHeading} tabIndex={-1}>
-              配装条件
-            </h2>
+            <h2>配装条件</h2>
             <button onClick={onManual}>前往手动配装</button>
           </div>
           <form id={formId} onSubmit={start}>
@@ -708,10 +746,15 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           )}
           {!slot.relics.length && <p className="notice">此存档槽没有可用于配装的遗物。</p>}
         </section>
-        <section className="panel solution-panel">
-          <h2 className="solver-section-heading" ref={resultsHeading} tabIndex={-1}>
-            求解结果
-          </h2>
+        <section
+          className="panel solution-panel"
+          role="tabpanel"
+          id={formId + '-panel-results'}
+          aria-labelledby={formId + '-tab-results'}
+          hidden={view !== 'results'}
+          tabIndex={0}
+        >
+          <h2>求解结果</h2>
           <p
             role="status"
             data-status={outcome && !running ? resultTone[outcome.status] : undefined}

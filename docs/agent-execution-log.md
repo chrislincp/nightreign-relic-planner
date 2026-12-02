@@ -223,3 +223,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |---|---|---|
 |frontend · /root/name_filters|gpt-6.2-sol / high|四个包含和排除字段接入浮层、逐项移除、批量 ID 与旧模板。Chromium 定向 6 项通过。|
 |qa · /root/name_qa|gpt-6.2-sol / high|在旧构建复现输入名称无候选；在合成存档上验证正负筛选、多选、模板还原和键盘操作。自动化场景见 tests/e2e/planner.spec.ts。|
+
+## 智能配装全宽标签与方案卡 · 2026-12-02
+
+基线 `d59757a`。具名 spawn_agent 派单，已核对客户端 session_meta、派单后的 turn_context 和角色配置。Provider 后端未独立验证。本轮工具未提供独立回收操作。
+
+|角色及任务路径|请求与客户端记录|交付与证据|
+|---|---|---|
+|frontend · /root/inline_relic_hits|gpt-6.2-sol / high|按槽内联配对词条及命中组标记，复核宽窄布局、负面目标、纯规避和同名版本。|
+|qa · /root/planner_tabs_qa|gpt-6.2-sol / high|使用合成存档验收全宽标签、延迟 Worker 完成时的焦点、评分与应用。验收用例见 tests/e2e。|

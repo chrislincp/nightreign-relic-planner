@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
-import { collectRelicEffects } from '@/domain/effect/evaluate'
-import type { EffectOccurrence, EffectSelector } from '@/domain/effect/types'
+import type { EffectSelector } from '@/domain/effect/types'
 import type { Relic } from '@/domain/relic/types'
 import type { SolvedBuild, TargetBreakdown } from '@/domain/solver/types'
 import { vesselSlots } from '@/domain/vessel/eligibility'
@@ -35,63 +33,43 @@ function targetEffectIds(selector: EffectSelector): readonly number[] {
   })
 }
 
-function targetStatus({ raw, effective, possibleEffective, target }: TargetBreakdown) {
-  if (raw === 0) return target.excludeRaw ? '已排除' : '未命中'
-  const equipped = `已装备 ${raw} 次`
-  if (possibleEffective === effective) return `${equipped} · 生效 ${effective} 次`
-  if (effective === 0) return `${equipped} · 生效次数待确认`
-  return `${equipped} · 确认生效 ${effective} 次，最多可能 ${possibleEffective} 次`
-}
+function indexTargetHits(targets: readonly TargetBreakdown[], relics: readonly Relic[]) {
+  const groups = {
+    positive: new Map<number, number[]>(),
+    negative: new Map<number, number[]>(),
+  }
+  const seenNames = new Set<string>()
+  const ambiguousNames = new Set<string>()
+  const seenIds = new Set<number>()
 
-interface TargetMatchesProps {
-  occurrences: readonly EffectOccurrence[]
-  targets: readonly TargetBreakdown[]
-}
+  function trackName(id: number) {
+    if (seenIds.has(id)) return
+    seenIds.add(id)
+    const name = getEffectLabel(id)
+    if (seenNames.has(name)) ambiguousNames.add(name)
+    seenNames.add(name)
+  }
 
-function TargetMatches({ occurrences, targets }: TargetMatchesProps) {
-  return (
-    <ul className="solution-targets" role="list" aria-label="目标匹配">
-      {targets.map((entry, index) => {
-        const { selector } = entry.target
-        const choices = new Set(targetEffectIds(selector))
-        const nameCounts = new Map<string, number>()
-        for (const id of choices) {
-          const name = getEffectLabel(id)
-          nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
-        }
-        const matches = new Map<number, number>()
-        for (const { effectId, polarity } of occurrences) {
-          if (polarity === selector.polarity && choices.has(effectId)) {
-            matches.set(effectId, (matches.get(effectId) ?? 0) + 1)
-          }
-        }
-        return (
-          <li key={index}>
-            <div className="solution-target-heading">
-              <strong>目标 {index + 1}</strong>
-              <span>{targetStatus(entry)}</span>
-            </div>
-            {matches.size ? (
-              <ul className="solution-target-hits" role="list" aria-label="实际命中的词条">
-                {[...matches].map(([id, count]) => {
-                  const name = getEffectLabel(id)
-                  return (
-                    <li key={id} data-polarity={selector.polarity}>
-                      {name}
-                      {(nameCounts.get(name) ?? 0) > 1 && ` · #${id}`}
-                      {count > 1 && ` ×${count}`}
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : (
-              <p>{effectLabel(selector)}</p>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
+  for (const relic of relics) {
+    relic.positiveEffects.forEach(trackName)
+    relic.negativeEffects.forEach(trackName)
+  }
+
+  targets.forEach(({ target }, index) => {
+    const { selector, excludeRaw, min, preferWeight } = target
+    // Match the solver's per-slot hit counts, which measure raw desired matches.
+    const desired = !excludeRaw && ((min ?? 0) > 0 || (preferWeight ?? 0) > 0)
+    for (const id of targetEffectIds(selector)) {
+      trackName(id)
+      if (!desired) continue
+      const byEffect = groups[selector.polarity]
+      const hits = byEffect.get(id)
+      if (hits) hits.push(index + 1)
+      else byEffect.set(id, [index + 1])
+    }
+  })
+
+  return { groups, ambiguousNames }
 }
 
 export function SolutionCard({
@@ -107,7 +85,6 @@ export function SolutionCard({
   const { build, slotTargetHits, coveredTargetCount, desiredTargetCount, targetOccurrenceCount } =
     solution
   const maximumHits = Math.max(0, ...slotTargetHits)
-  const [showDetails, setShowDetails] = useState(false)
   const positions = vessel ? vesselSlots(vessel, build.mode) : []
   const rows = build.orderedSlotAssignments.map((id, index) => {
     const relic = id === null ? undefined : instanceById.get(id)
@@ -128,8 +105,13 @@ export function SolutionCard({
       hits: slotTargetHits[index],
     }
   })
+  const { groups, ambiguousNames } = indexTargetHits(
+    solution.targets,
+    rows.flatMap(({ relic }) => (relic ? [relic] : [])),
+  )
+
   return (
-    <article className="result">
+    <article className="result solution-card">
       <div className="section-heading">
         <h3>
           {rank}. {vesselLabel(build.vesselId)}
@@ -145,53 +127,42 @@ export function SolutionCard({
         )}
       </div>
       <ol className="solution-relics" role="list" aria-label="配装遗物">
-        {rows.map(({ id, relic, slotLabel, hits, slotId }) => (
+        {rows.map(({ id, relic, slotLabel, slotColors, hits, slotId }) => (
           <li key={slotId}>
-            <span className="solution-slot-label">{slotLabel}</span>
+            <div className="solution-slot-heading">
+              <span>{slotLabel}</span>
+              {slotColors && <small>{slotColors}</small>}
+              {hits > 0 && <span className="solution-hit-count">命中 {hits} 组</span>}
+            </div>
             <div className="solution-relic-name">
               {relic && <RelicSwatch relic={relic} />}
-              <span>{relic ? relicLabel(relic) : '未识别实例'}</span>
+              <strong>{relic ? relicLabel(relic) : id ? '未识别实例' : '空槽'}</strong>
               {relic && <small className="muted">{colors[relic.color]}</small>}
               {id && requiredIds.includes(id) && (
                 <small className="muted">必带遗物 #{id.split('/').at(-1)}</small>
               )}
             </div>
-            {hits > 0 && <span className="solution-hit-count">命中 {hits} 组</span>}
+            {relic && (
+              <RelicEffects
+                relic={relic}
+                renderMeta={({ effectId, polarity }) => {
+                  const hits = groups[polarity].get(effectId)
+                  const showId = ambiguousNames.has(getEffectLabel(effectId))
+                  if (!hits && !showId) return
+                  return (
+                    <>
+                      {hits && (
+                        <span className="solution-effect-hit">命中目标 {hits.join('、')}</span>
+                      )}
+                      {showId && <span>#{effectId}</span>}
+                    </>
+                  )
+                }}
+              />
+            )}
           </li>
         ))}
       </ol>
-      <details
-        className="solution-details"
-        onToggle={(event) => setShowDetails(event.currentTarget.open)}
-      >
-        <summary>命中词条与遗物</summary>
-        {showDetails && (
-          <>
-            {solution.targets.length > 0 && (
-              <TargetMatches
-                occurrences={collectRelicEffects(
-                  rows.flatMap(({ relic }) => (relic ? [relic] : [])),
-                )}
-                targets={solution.targets}
-              />
-            )}
-            <ul className="solution-relic-details" role="list" aria-label="各槽位词条">
-              {rows.map(
-                ({ relic, slotLabel, slotColors, slotId }) =>
-                  relic && (
-                    <li key={slotId}>
-                      <strong>
-                        {slotLabel} · {relicLabel(relic)}
-                      </strong>
-                      {slotColors && <small className="muted"> · {slotColors}</small>}
-                      <RelicEffects relic={relic} />
-                    </li>
-                  ),
-              )}
-            </ul>
-          </>
-        )}
-      </details>
       <details className="solution-details">
         <summary>评分明细</summary>
         <p>

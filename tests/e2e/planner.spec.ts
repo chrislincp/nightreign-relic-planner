@@ -36,6 +36,7 @@ const portraits = [
 
 interface WorkerTestWindow extends Window {
   duplicateSolverWorker?: Worker
+  releasePlannerSearch?: () => void
 }
 
 async function navigate(page: Page, name: string) {
@@ -949,6 +950,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     await expect(result).toContainText('必带遗物 #c0800013')
   }
 
+  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await effect.fill('强韧 1')
   await start.click()
   await expect(effect).toBeFocused()
@@ -974,6 +976,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(rejectedVessel).toBeHidden()
   await failureDetails.click()
   await expect(rejectedVessel).toBeVisible()
+  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await selectDropdown(scope, '全部已确认解锁的容器')
   await start.click()
   await expect(results).toHaveCount(2)
@@ -986,10 +989,10 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
-  await result.getByText('命中词条与遗物', { exact: true }).click()
-  const matches = result.getByRole('list', { name: '目标匹配', exact: true })
-  await expect(matches).toContainText('强韧度＋１')
-  await expect(matches).toContainText('生效次数待确认')
+  const matchingRelic = result.locator('ol > li').filter({ hasText: '普通遗物 #118' })
+  const match = matchingRelic.locator('.relic-effect').filter({ hasText: '强韧度＋１' })
+  await expect(match.locator('.solution-effect-hit')).toHaveText('命中目标 1')
+  await expect(match).toBeVisible()
   await result.getByText('评分明细', { exact: true }).click()
   await expect(result.getByText(/强韧度＋１ · 原始 1 · 有效 0–1/)).toBeVisible()
   await result.getByRole('button', { name: '应用方案' }).click()
@@ -1179,10 +1182,105 @@ test('reports exhausted search without silently dropping the curse restriction',
   await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(0)
 
+  await page.getByRole('tab', { name: '编辑条件', exact: true }).click()
   await ban.uncheck()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
+})
+
+test('keeps one full-width planner panel and does not take focus back when results arrive', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await importFixture(page)
+  await page.evaluate(() => {
+    const postMessage = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (message, transfer) {
+      const send = () =>
+        Reflect.apply(postMessage, this, transfer === undefined ? [message] : [message, transfer])
+      if (message?.type === 'solve') {
+        // Pause delivery to the compiled Worker so tab switching is tested while search is running.
+        ;(window as WorkerTestWindow).releasePlannerSearch = send
+      } else {
+        send()
+      }
+    }
+  })
+  await navigate(page, '智能配装')
+
+  const tabs = page.getByRole('tablist')
+  const edit = tabs.getByRole('tab', { name: '编辑条件', exact: true })
+  const view = tabs.getByRole('tab', { name: /^查看方案/ })
+  const panel = page.getByRole('tabpanel')
+  const conditions = page.getByRole('heading', { name: '配装条件', exact: true })
+  const results = page.getByRole('heading', { name: '求解结果', exact: true })
+  const start = page.getByRole('button', { name: '生成方案', exact: true })
+  const cancel = page.getByRole('button', { name: '取消求解', exact: true })
+
+  async function expectFullWidth() {
+    await expect(panel).toHaveCount(1)
+    const main = await page.getByRole('main').evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect()
+      const { paddingLeft, paddingRight } = getComputedStyle(element)
+      return { left: left + parseFloat(paddingLeft), right: right - parseFloat(paddingRight) }
+    })
+    const box = (await panel.boundingBox())!
+    expect(box.x).toBeCloseTo(main.left, 0)
+    expect(box.x + box.width).toBeCloseTo(main.right, 0)
+  }
+
+  await expect(edit).toHaveAttribute('aria-selected', 'true')
+  await expect(conditions).toBeVisible()
+  await expect(results).toBeHidden()
+  await expectFullWidth()
+
+  await edit.press('ArrowRight')
+  await expect(view).toBeFocused()
+  await expect(view).toHaveAttribute('aria-selected', 'true')
+  await expect(results).toBeVisible()
+  await expect(conditions).toBeHidden()
+  await expect(start).toBeHidden()
+  await expectFullWidth()
+  await view.press('Home')
+  await expect(edit).toBeFocused()
+  await expect(edit).toHaveAttribute('aria-selected', 'true')
+
+  await page.getByText('高级设置', { exact: true }).click()
+  const deadline = page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })
+  await deadline.fill('27')
+  await start.click()
+  await expect(view).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.getByRole('status')).toHaveText('正在搜索')
+  await expect(conditions).toBeHidden()
+  await expect(cancel).toBeVisible()
+  await expectFullWidth()
+
+  await edit.click()
+  await expect(edit).toBeFocused()
+  await expect(deadline).toHaveValue('27')
+  await expect(deadline).toBeDisabled()
+  await expect(cancel).toBeVisible()
+  await expect(results).toBeHidden()
+  await page.evaluate(() => {
+    const release = (window as WorkerTestWindow).releasePlannerSearch
+    if (!release) throw new Error('The planner did not send a solve request')
+    release()
+  })
+  await expect(deadline).toBeEnabled()
+  await expect(edit).toBeFocused()
+  await expect(edit).toHaveAttribute('aria-selected', 'true')
+  await expect(results).toBeHidden()
+
+  await view.click()
+  await expect(panel.getByRole('status')).toHaveText('搜索完成')
+  await expect(panel.locator('article.result').first()).toBeVisible()
+  await expect(view).toHaveAccessibleName(/^查看方案（\d+）$/)
+  await expectFullWidth()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expectFullWidth()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('distinguishes a compiled Worker cancellation from deadline expiry', async ({ page }) => {
