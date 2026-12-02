@@ -46,10 +46,6 @@ body {
   margin: 0;
   min-width: 280px;
 }
-.startup {
-  padding: 1.5rem;
-  color: var(--muted);
-}
 button,
 input,
 select {

@@ -241,3 +241,7 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |---|---|---|
 |frontend · /root/condition_sections|gpt-6.2-sol / high|实现第二层标签导航、全条件表单验证、错误定位与无解建议跳转。|
 |qa · /root/condition_sections_qa|gpt-6.2-sol / high|在合成存档上复现旧版无条件标签。新版 Chromium 和 WebKit 各通过 46 项端到端测试，涵盖桌面与窄屏、键盘、跨标签求解和隐藏字段校验。|
+
+## 工作台启动动画 · 2026-12-02
+
+基线 `26413d8`。具名 spawn_agent 调用 /root/startup_loader_qa（qa，gpt-6.2-sol / high）已结束，客户端 session_meta 和本次 turn_context 与请求一致。Provider 后端未独立验证，本轮无独立回收工具。QA 延迟加载入口模块，在 Chromium 和 WebKit 验证全屏居中、减少动态效果及 React 就绪后移除加载层。回归见 tests/e2e/startup.spec.ts。
