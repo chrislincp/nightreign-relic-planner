@@ -265,3 +265,13 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |frontend · /root/hero_switch|gpt-6.2-sol / high|角色切换保留、清空、取消分支及键盘操作。|
 |solver · /root/ranking_explanation|gpt-6.2-astra / high|只读核对上下限、权重、惩罚和排序比较顺序。|
 |qa · /root/flow_qa|gpt-6.2-sol / high|验证旧版缺失流程、旧本地数据、保存直达、显式加入及导出重读。集成产物 Chromium、WebKit 各 50 项通过，见 tests/e2e/planner.spec.ts 与 tests/e2e/native-export.spec.ts。|
+
+## 2026-12-02 · 本地预设加入游戏预设时的角色资格
+
+基线 `3ed346a`，代码候选 `f3337dd`。主线程核对了三个具名委派的客户端 session_meta 角色与 turn_context 型号和档位。服务端路由未独立验证。三项均经 spawn_agent 派单、close_agent 回收。子任务仅使用合成样本。
+
+| 任务 / 角色 | Agent ID 前缀 | 请求及客户端记录 | 交付及验证 |
+| --- | --- | --- | --- |
+| 原生预设资格 / save_engine | 01a236d6-fb62 | gpt-6.2-astra / xhigh | 校验选中物理行并保留独立容器和深夜资格检查。隔离基线出现 7 项预期失败，候选通过 36 项专项测试。 |
+| 本地预设离线流程 / qa | 01a236d6-fbeb | gpt-6.2-sol / high | 在 Chromium 中独立验证学者预设暂存、导出、重读，以及原件、原选中行和当前装备。 |
+| 独立安全复审 / security_reviewer | 01a236d6-faef | gpt-6.2-astra / xhigh | 对候选独立核对 26 个预览与实际导出场景，5 项放行、21 项拒绝。复核源字节重读、批次资格和非目标字节，本地代码交付通过。 |
