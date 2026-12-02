@@ -6,9 +6,42 @@
     <meta name="description" content="在浏览器本地查看、筛选与规划黑夜君临遗物配装。" />
     <meta name="theme-color" content="#10141f" />
     <title>黑夜君临 · 遗物工作台</title>
+    <style>
+      .startup-loader {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--bg, #10141f);
+      }
+      .startup-spinner {
+        box-sizing: border-box;
+        width: 3rem;
+        height: 3rem;
+        border: 3px solid var(--line, #343f53);
+        border-top-color: var(--highlight, #b7c9e6);
+        border-right-color: var(--accent, #829bc4);
+        border-radius: 50%;
+        animation: startup-spin 0.9s linear infinite;
+      }
+      @keyframes startup-spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .startup-spinner {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"><p class="startup" role="status">正在初始化本地工作台…</p></div>
+    <div id="root">
+      <div class="startup-loader" role="status" aria-label="正在加载工作台">
+        <span class="startup-spinner" aria-hidden="true"></span>
+      </div>
+    </div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>
