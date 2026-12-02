@@ -20,6 +20,7 @@ interface SolutionCardProps {
   disabled: boolean
   checkingNativeAdd: boolean
   nativeAddError?: string
+  savedLocal?: boolean
   onApply: () => void
   onSaveLocal?: () => void
 }
@@ -86,6 +87,7 @@ export function SolutionCard({
   disabled,
   checkingNativeAdd,
   nativeAddError,
+  savedLocal = false,
   onApply,
   onSaveLocal,
 }: SolutionCardProps) {
@@ -129,7 +131,8 @@ export function SolutionCard({
             {String(rank).padStart(2, '0')}
           </span>
           <h3>
-            {rank}. {vesselLabel(build.vesselId)}
+            <span className="sr-only">{rank}. </span>
+            {vesselLabel(build.vesselId)}
           </h3>
         </div>
         {desiredTargetCount > 0 && (
@@ -216,11 +219,11 @@ export function SolutionCard({
         {onSaveLocal && (
           <button
             type="button"
-            disabled={actionsDisabled}
+            disabled={actionsDisabled || savedLocal}
             aria-describedby={preflightDescription}
             onClick={onSaveLocal}
           >
-            直接存为本地预设
+            {savedLocal ? '已存为本地预设' : '直接存为本地预设'}
           </button>
         )}
       </div>

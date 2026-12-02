@@ -5,7 +5,7 @@ import type { Relic } from '@/domain/relic/types'
 import { checkSlotEligibility } from '@/domain/vessel/eligibility'
 import type { VesselSlot } from '@/domain/vessel/types'
 import { RelicEffects } from '@/features/inventory/relic-effects'
-import { RelicList } from '@/features/inventory/relic-list'
+import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import { colors, relicLabel } from '@/i18n/labels'
 
@@ -67,24 +67,28 @@ export function RequiredRelics({
     <div inert={disabled}>
       <p className="muted">每套方案都须包含所选实例，同时满足目标词条。</p>
       {ids.length > 0 && (
-        <ul>
+        <ul className="required-selected-list" role="list" aria-label="已选必带遗物">
           {ids.map((id) => {
             const relic = instanceById.get(id)
             const name = relic ? relicLabel(relic) : '未识别遗物'
             const instance = id.split('/').at(-1)
             return (
-              <li key={id}>
-                <span>
-                  {name} · #{instance}
-                  {relic && ` · ${colors[relic.color]}`}
-                </span>{' '}
-                <button
-                  type="button"
-                  aria-label={`移除必带遗物 ${name} #${instance}`}
-                  onClick={() => onChange(ids.filter((other) => other !== id))}
-                >
-                  移除
-                </button>
+              <li key={id} className="required-selected-card">
+                <div className="required-selected-header">
+                  {relic && <RelicSwatch relic={relic} />}
+                  <span className="required-selected-title">
+                    {name} · #{instance}
+                    {relic && ` · ${colors[relic.color]}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="danger"
+                    aria-label={`移除必带遗物 ${name} #${instance}`}
+                    onClick={() => onChange(ids.filter((other) => other !== id))}
+                  >
+                    移除
+                  </button>
+                </div>
                 {relic && <RelicEffects relic={relic} />}
               </li>
             )
@@ -110,7 +114,14 @@ export function RequiredRelics({
         <RelicList
           relics={filtered}
           selectedId={selectedId}
+          actionLabel="加入必带"
           onSelect={(relic) => setSelectedId(relic.stableInstanceId)}
+          onActivate={(relic) => {
+            if (!ids.includes(relic.stableInstanceId)) {
+              onChange([...ids, relic.stableInstanceId])
+              setSelectedId('')
+            }
+          }}
         />
         <div className="actions">
           <button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
 import type { EditorPatch } from '@/features/presets/session-edits'
 import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
@@ -9,10 +9,16 @@ export function ExportSave({
   session,
   active,
   patches,
+  onUndoPatch,
+  onClearPatches,
+  onPresets,
 }: {
   session: SaveSession
   active: boolean
   patches: EditorPatch[]
+  onUndoPatch?: (index: number) => void
+  onClearPatches?: () => void
+  onPresets?: () => void
 }) {
   const task = useRef<AbortController | undefined>(undefined)
   const [validating, setValidating] = useState(false)
@@ -23,7 +29,7 @@ export function ExportSave({
       ? '此存档仅支持原样导出。可使用「校验并下载未修改存档」。'
       : '没有待导出的游戏预设变更。可在「预设管理」将本地预设加入游戏预设，或新增、改名、删除游戏预设。'
 
-  useEffect(() => () => task.current?.abort(), [active, session])
+  useLayoutEffect(() => () => task.current?.abort(), [active, session, patches])
 
   async function validate(changes: EditorPatch[]) {
     if (task.current) return
@@ -125,18 +131,52 @@ export function ExportSave({
           </dl>
         </section>
         <section className="panel panel-altar">
-          <h2>待导出的变更</h2>
+          <div className="section-heading">
+            <h2>待导出的变更</h2>
+            <div className="actions" style={{ marginTop: 0 }}>
+              {patches.length > 1 && onClearPatches && (
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={validating}
+                  onClick={onClearPatches}
+                >
+                  全部撤销
+                </button>
+              )}
+              {onPresets && (
+                <button type="button" className="quiet" onClick={onPresets}>
+                  返回预设管理
+                </button>
+              )}
+            </div>
+          </div>
           {!!patches.length && (
             <ul className="patch-list">
-              {patches.map((patch, index) => (
-                <li key={index} className="patch-item" data-action={patch.action}>
-                  {patch.action === 'add'
+              {patches.map((patch, index) => {
+                const summary =
+                  patch.action === 'add'
                     ? `${patch.build.slotId} · 新增 ${patch.name}`
                     : patch.action === 'rename'
                       ? `${patch.slotId} · 记录 #${patch.recordIndex} · ${patch.expected.name} → ${patch.name}`
-                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`}
-                </li>
-              ))}
+                      : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`
+                return (
+                  <li key={index} className="patch-item" data-action={patch.action}>
+                    <span>{summary}</span>
+                    {onUndoPatch && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={`撤销变更：${summary}`}
+                        disabled={validating}
+                        onClick={() => onUndoPatch(index)}
+                      >
+                        撤销
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
           <div className="safety-checklist" aria-hidden="true">

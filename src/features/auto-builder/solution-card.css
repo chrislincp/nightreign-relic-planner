@@ -100,12 +100,8 @@
 }
 
 .solution-relic-name .relic-swatch {
-  width: 1.25rem;
+  width: 1.35rem;
   border-radius: 5px;
-}
-
-.solution-relic-name .relic-swatch span {
-  width: 0.55rem;
 }
 
 .solution-hit-count {

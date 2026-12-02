@@ -71,6 +71,7 @@ test('supports drag and keyboard assignment while keeping the curse restriction 
   await nav.getByRole('button', { name: '手动配装', exact: true }).click()
   const firstSlot = page.getByRole('button', { name: '普通槽 1', exact: true })
   await firstSlot.click()
+  await expect(firstSlot.locator('..')).toHaveCSS('border-top-color', 'rgb(222, 91, 96)')
   const candidates = page.getByRole('listbox', { name: '遗物列表' })
   const firstRelic = candidates.getByRole('option').first()
   const dataTransfer = await page.evaluateHandle(() => new DataTransfer())

@@ -301,3 +301,13 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | 任务 / 角色 | Agent ID 前缀 | 请求与运行时记录 | 交付及回收 |
 | --- | --- | --- | --- |
 | 发布规则复核 / devops | 01a23710-0a46 | 具名 spawn_agent，gpt-6.2-sol / high。客户端角色、模型、档位一致，服务端未独立验证。 | 只读核对 main 和 develop 的 PR 规则、production 环境、同 SHA 校验、回滚步骤和上一成功版本。已用 close_agent 回收。 |
+
+## 2026-12-02 · UI 交互优化发布复核
+
+功能基线 `c32c3da`，修正 `e0d4412`。[集成 PR](https://github.com/chrislincp/nightreign-relic-planner/pull/27) 记录合并与正式 CI。主线程复验使用合成存档，258 项单元及集成测试和 56 项 Chromium 用例通过。最终构建另通过 5 项预设管理专项。以下具名任务均经 spawn_agent 派单及 close_agent 回收。角色、模型及档位已核对客户端 session_meta 与 turn_context，服务端路由未独立验证。
+
+| 角色 | Agent ID 前缀 | 请求及客户端记录 | 交付、回收及异常 |
+| --- | --- | --- | --- |
+| devops | 01a23737-21ee | gpt-6.2-sol / high | 核对功能分支、保护规则及已测产物，发现校验期间仍可撤销及两处界面状态问题。已回收。 |
+| qa | 01a2373a-229b | gpt-6.2-sol / high | 新增真实 Worker 成功返回延迟至取消后的合成浏览器回归。目标工具首次依赖探测中止，使用本地 CLI 完成静态检查，主线程运行浏览器。已回收。 |
+| security_reviewer | 01a2373a-c47c | gpt-6.2-astra / xhigh | 初审指出切槽的中止时机及跨页恢复的状态同步。通过 send_input 复审 e0d4412，两项均关闭。已回收。 |

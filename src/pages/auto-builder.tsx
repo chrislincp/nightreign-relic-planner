@@ -23,6 +23,7 @@ import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
 import { SolverTabs } from '@/features/auto-builder/solver-tabs'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
+import { ConfirmDialog } from '@/features/controls/confirm-dialog'
 import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { heroPortrait } from '@/features/heroes/portraits'
@@ -124,7 +125,6 @@ function HeroSwitchDialog({
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
       onClose={(event) => onChoose(event.currentTarget.returnValue)}
-      style={{ width: 'min(32rem, calc(100% - 2rem))', color: 'var(--text)' }}
     >
       <h3 id={headingId}>切换到{heroLabel(heroId)}？</h3>
       <p id={descriptionId}>是否清空已选的目标词条和必带遗物？两项选择都会切换角色。</p>
@@ -154,6 +154,8 @@ export function AutoBuilder({
   const { build, locks } = planner
   const [heroId, setHeroId] = useState(build.heroId)
   const [requestedHero, setRequestedHero] = useState<number>()
+  const [pendingApply, setPendingApply] = useState<{ solved: Build; changes: string[] }>()
+  const [savedSolutionKeys, setSavedSolutionKeys] = useState<ReadonlySet<string>>(() => new Set())
   const heroFields = useRef<HTMLFieldSetElement>(null)
   const access = useMemo(() => planningAccess(slot), [slot])
   const [mode, setMode] = useState<Build['mode']>(() =>
@@ -371,6 +373,7 @@ export function AutoBuilder({
     setOutcome(undefined)
     setProgress(undefined)
     setNotice('')
+    setSavedSolutionKeys(new Set())
   }
 
   function changeHero(id: number) {
@@ -600,7 +603,8 @@ export function AutoBuilder({
         ...(hiddenDeepFilled ? ['清空当前配装的深夜槽'] : []),
         ...(locks.length ? [`移除当前配装的 ${locks.length} 个锁位`] : []),
       ]
-      if (!window.confirm(`应用到新的角色或容器将${changes.join('，并')}。是否继续？`)) return
+      setPendingApply({ solved: planned, changes })
+      return
     }
 
     onApply(planned)
@@ -625,6 +629,56 @@ export function AutoBuilder({
     )
   })
   const activePortrait = heroPortrait(heroId)
+  const configuredTargetCount = targets.filter((target) => target.effects.length > 0).length
+  const advancedCustomCount =
+    (banCurses ? 1 : 0) +
+    (matchStrategy !== 'coverage' ? 1 : 0) +
+    (vesselScope !== 'all' && !locksApply ? 1 : 0) +
+    (curseWeight !== '1' ? 1 : 0) +
+    (wasteWeight !== '0' ? 1 : 0) +
+    (budgetSeconds !== '60' ? 1 : 0) +
+    (k !== 20 ? 1 : 0)
+  const conditionTabItems = [
+    {
+      id: 'targets' as const,
+      label: (
+        <>
+          目标词条
+          {configuredTargetCount > 0 && (
+            <span className="tab-badge" aria-hidden="true">
+              {configuredTargetCount}
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'required' as const,
+      label: (
+        <>
+          必带遗物
+          {requiredIds.length > 0 && (
+            <span className="tab-badge" data-tone="brass" aria-hidden="true">
+              {requiredIds.length}
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'advanced' as const,
+      label: (
+        <>
+          高级设置
+          {advancedCustomCount > 0 && (
+            <span className="tab-badge" aria-hidden="true">
+              {advancedCustomCount}
+            </span>
+          )}
+        </>
+      ),
+    },
+  ]
   return (
     <>
       <header className="page-header">
@@ -642,6 +696,56 @@ export function AutoBuilder({
             </div>
           </div>
           <div className="actions">
+            <button type="button" onClick={onManual}>
+              前往手动配装
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <section className="panel hero-bar-panel">
+        <fieldset ref={heroFields} className="solver-form" disabled={running}>
+          <HeroPicker heroState={access.heroState} value={heroId} onChange={requestHero} />
+        </fieldset>
+      </section>
+
+      <div className="solver-toolbar">
+        <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
+          <div className="solver-mobile-only">
+            <SolverTabs<SolverView>
+              id={formId}
+              label="智能配装视图"
+              tabs={[
+                { id: 'conditions', label: '编辑条件' },
+                {
+                  id: 'results',
+                  label: results.length ? `查看方案（${results.length}）` : '查看方案',
+                },
+              ]}
+              selected={view}
+              onSelect={selectView}
+            />
+          </div>
+          <div className="solver-toolbar-summary">
+            <strong>{heroLabel(heroId)}</strong>
+            <span>·</span>
+            <span>{mode === 'deep' ? '深夜 6 槽' : '普通 3 槽'}</span>
+            <span>·</span>
+            <span>{searched.length} 容器</span>
+            {configuredTargetCount > 0 && (
+              <>
+                <span>·</span>
+                <span>{configuredTargetCount} 组目标</span>
+              </>
+            )}
+            {requiredIds.length > 0 && (
+              <>
+                <span>·</span>
+                <span>{requiredIds.length} 件必带</span>
+              </>
+            )}
+          </div>
+          <div className="solver-toolbar-actions">
             {running ? (
               <button type="button" disabled={cancelling} onClick={cancel}>
                 {cancelling ? '正在取消' : '取消求解'}
@@ -656,34 +760,7 @@ export function AutoBuilder({
                 生成方案
               </button>
             )}
-            <button type="button" onClick={onManual}>
-              前往手动配装
-            </button>
           </div>
-        </div>
-      </header>
-
-      <section className="panel hero-bar-panel">
-        <fieldset ref={heroFields} className="solver-form" disabled={running}>
-          <HeroPicker heroState={access.heroState} value={heroId} onChange={requestHero} />
-        </fieldset>
-      </section>
-
-      <div className="solver-toolbar solver-mobile-only">
-        <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
-          <SolverTabs<SolverView>
-            id={formId}
-            label="智能配装视图"
-            tabs={[
-              { id: 'conditions', label: '编辑条件' },
-              {
-                id: 'results',
-                label: results.length ? `查看方案（${results.length}）` : '查看方案',
-              },
-            ]}
-            selected={view}
-            onSelect={selectView}
-          />
         </div>
       </div>
 
@@ -726,7 +803,7 @@ export function AutoBuilder({
               <SolverTabs
                 id={conditionTabsId}
                 label="配装设置"
-                tabs={conditionTabs}
+                tabs={conditionTabItems}
                 selected={conditionTab}
                 onSelect={selectConditionTab}
               />
@@ -1032,13 +1109,14 @@ export function AutoBuilder({
           )}
           {results.map((solution, index) => {
             const { vesselId, orderedSlotAssignments } = solution.build
+            const solutionKey = `${vesselId}/${orderedSlotAssignments.join(',')}`
             const plannedBuild = () =>
               preflight?.builds[index] ?? resultBuild(solution.build, retainedDeepSlots)
             const nativeAddError =
               checked && checked.preflight === preflight ? checked.errors[index] : undefined
             return (
               <SolutionCard
-                key={`${vesselId}/${orderedSlotAssignments.join(',')}`}
+                key={solutionKey}
                 solution={solution}
                 rank={index + 1}
                 vessel={searchedById.get(vesselId)}
@@ -1048,14 +1126,19 @@ export function AutoBuilder({
                 disabled={running}
                 checkingNativeAdd={!!preflight && nativeAddError === undefined}
                 nativeAddError={nativeAddError ?? undefined}
+                savedLocal={savedSolutionKeys.has(solutionKey)}
                 onApply={() => apply(solution, plannedBuild())}
                 onSaveLocal={
                   onSaveDraft
-                    ? () =>
-                        onSaveDraft(
+                    ? () => {
+                        const saved = onSaveDraft(
                           `${heroLabel(solution.build.heroId)} · ${vesselLabel(vesselId)} #${index + 1}`,
                           plannedBuild(),
                         )
+                        if (saved) {
+                          setSavedSolutionKeys((prev) => new Set([...prev, solutionKey]))
+                        }
+                      }
                     : undefined
                 }
               />
@@ -1065,6 +1148,21 @@ export function AutoBuilder({
       </div>
       {requestedHero !== undefined && (
         <HeroSwitchDialog heroId={requestedHero} onChoose={answerHeroSwitch} />
+      )}
+      {pendingApply && (
+        <ConfirmDialog
+          title="应用方案到新的角色或容器？"
+          message={`应用此方案将会${pendingApply.changes.join('，并')}。是否继续？`}
+          details={pendingApply.changes}
+          confirmLabel="继续应用"
+          danger
+          onConfirm={() => {
+            const next = pendingApply.solved
+            setPendingApply(undefined)
+            onApply(next)
+          }}
+          onCancel={() => setPendingApply(undefined)}
+        />
       )}
     </>
   )
