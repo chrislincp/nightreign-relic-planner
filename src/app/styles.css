@@ -1866,9 +1866,11 @@ button.hero-tab {
 }
 
 .slot-dots-sep {
-  color: var(--line-strong);
-  margin-inline: 0.15rem;
-  font-size: 0.72rem;
+  display: inline-block;
+  width: 1px;
+  height: 0.65rem;
+  background: var(--line-strong);
+  margin-inline: 0.16rem;
 }
 
 .slot-group {
@@ -2253,6 +2255,329 @@ button.hero-tab {
 }
 
 /* =========================================================
+   V2 INTERACTION LAYOUTS (WORKBENCH / INVENTORY / MANUAL)
+   ========================================================= */
+.workbench-loaded.dropzone {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.workbench-loaded.dropzone::before {
+  display: none;
+}
+
+.workbench-loaded.dropzone.dragging {
+  outline: 2px dashed var(--accent-hover);
+  outline-offset: 8px;
+  border-radius: 12px;
+}
+
+.workbench-file-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.workbench-header-actions {
+  margin-top: 0;
+}
+
+.workbench-status-line {
+  display: inline-block;
+  margin: 0.6rem 0 0;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  background: var(--sidebar);
+  border: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.workbench-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(17rem, 1fr);
+  align-items: start;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.workbench-roster-panel .section-heading p {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+}
+
+.workflow-links {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.workflow-card {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 0.72rem 0.85rem;
+  border-radius: 10px;
+  background: #1b2439;
+  border: 1px solid var(--line);
+}
+
+.workflow-card > div {
+  display: grid;
+  gap: 0.16rem;
+}
+
+.workflow-card strong {
+  font-size: 0.84rem;
+  color: #edf4ff;
+}
+
+.workflow-card span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.workflow-card.is-brass {
+  background: var(--gold-dim);
+  border-color: var(--gold-border);
+}
+
+.workflow-card.is-brass strong {
+  color: var(--gold-bright);
+}
+
+.diagnostics-list {
+  margin: 0.6rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Inventory v2 Top Search Bar & Cross-page Bridge */
+.quick-search-input {
+  flex: 1 1 13rem;
+  min-height: 2.05rem;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.sort-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sort-inline .dropdown-select {
+  min-height: 2rem;
+  padding: 0.24rem 0.55rem;
+  font-size: 0.78rem;
+  width: auto;
+  min-width: 9rem;
+}
+
+.effect-fields[data-polarity='positive'] legend {
+  color: var(--success);
+}
+
+.effect-fields[data-polarity='negative'] legend {
+  color: var(--error);
+}
+
+.tier-details {
+  margin-top: 0.5rem;
+}
+
+.tier-details summary {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.template-section {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.instance-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.copy-btn {
+  min-height: 1.7rem;
+  padding: 0.15rem 0.48rem;
+  font-size: 0.72rem;
+  flex: none;
+}
+
+.detail-bridge-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.detail-bridge-actions button {
+  width: 100%;
+}
+
+/* Full-width 10-Hero Chibi Bar */
+.hero-bar-panel {
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.hero-bar-panel .hero-picker {
+  margin: 0;
+}
+
+.hero-bar-panel .preset-hero-tabs {
+  margin: 0;
+}
+
+.hero-bar-panel .hero-grid {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+/* Manual Builder v2 Dual-Focus Workspace */
+.manual-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(20rem, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.vessel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.48rem;
+  margin-bottom: 0.85rem;
+}
+
+.vessel-card {
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  padding: 0.52rem 0.72rem;
+  min-height: 2.55rem;
+  border-radius: 9px;
+  background: #101626;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.79rem;
+}
+
+.vessel-card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.vessel-card[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--accent-hover);
+  color: #edf4ff;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.slot-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.slot-group-count {
+  font-size: 0.73rem;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+}
+
+.context-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.context-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #121828;
+  border-bottom: 1px solid var(--line);
+}
+
+.context-tabs [role='tab'] {
+  min-height: 2.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.context-tabs [role='tab'][aria-selected='true'] {
+  color: var(--highlight);
+  background: color-mix(in srgb, var(--panel) 85%, var(--selected));
+  border-bottom-color: var(--accent-hover);
+}
+
+.context-body {
+  padding: 1rem;
+}
+
+.candidate-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.candidate-meta strong {
+  color: var(--highlight);
+  font-family: ui-monospace, monospace;
+}
+
+.lock-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.relic-row-trail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.relic-equip-btn {
+  min-height: 1.75rem;
+  padding: 0.18rem 0.52rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.summary-embedded .relic-summary-group:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* =========================================================
    RESPONSIVE & ACCESSIBILITY
    ========================================================= */
 @media (max-width: 1180px) {
@@ -2262,13 +2587,18 @@ button.hero-tab {
   .detail-panel {
     grid-column: 2;
   }
+  .hero-bar-panel .hero-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1100px) {
   .app-shell {
     grid-template-columns: 12.25rem minmax(0, 1fr);
   }
-  .builder-grid {
+  .builder-grid,
+  .manual-workspace,
+  .workbench-dashboard {
     grid-template-columns: minmax(0, 1fr);
   }
   .brand {

@@ -240,8 +240,11 @@ async function expectTotal(page: Page, total: number) {
 }
 
 async function addPreset(page: Page, name: string) {
-  await page.getByRole('textbox', { name: '原生预设名称', exact: true }).fill(name)
   await page.getByRole('button', { name: '新增原生预设', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '将当前配装新增为原生预设', exact: true })
+  await dialog.getByRole('textbox', { name: '预设名称', exact: true }).fill(name)
+  await dialog.getByRole('button', { name: '新增原生预设', exact: true }).click()
+  await expect(dialog).toBeHidden()
   await expect(preset(page, name)).toBeVisible()
 }
 

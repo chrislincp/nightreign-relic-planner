@@ -18,6 +18,7 @@ interface SolutionCardProps {
   replacingHiddenDeep: boolean
   disabled: boolean
   onApply: (solution: SolvedBuild) => void
+  onSaveLocal?: (solution: SolvedBuild) => void
 }
 
 function targetEffectIds(selector: EffectSelector): readonly number[] {
@@ -81,6 +82,7 @@ export function SolutionCard({
   replacingHiddenDeep,
   disabled,
   onApply,
+  onSaveLocal,
 }: SolutionCardProps) {
   const { build, slotTargetHits, coveredTargetCount, desiredTargetCount, targetOccurrenceCount } =
     solution
@@ -188,9 +190,16 @@ export function SolutionCard({
         )}
       </details>
       {replacingHiddenDeep && <p className="muted">应用此普通方案时会清空当前配装的深夜槽。</p>}
-      <button disabled={disabled} onClick={() => onApply(solution)}>
-        应用方案
-      </button>
+      <div className="actions">
+        <button className="primary" disabled={disabled} onClick={() => onApply(solution)}>
+          应用方案
+        </button>
+        {onSaveLocal && (
+          <button type="button" disabled={disabled} onClick={() => onSaveLocal(solution)}>
+            直接存为本地预设
+          </button>
+        )}
+      </div>
     </article>
   )
 }

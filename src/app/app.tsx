@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
+import type { Relic } from '@/domain/relic/types'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
 import { presetExportError } from '@/domain/save/transaction'
+import { checkSlotEligibility } from '@/domain/vessel/eligibility'
 import { Select } from '@/features/controls/select'
+import { vesselAccess } from '@/features/manual-builder/access'
 import {
   editPresetList,
   stagePresetEdit,
@@ -65,6 +68,12 @@ export function App() {
     preset?: Pick<Draft, 'id' | 'heroId'>
   }>()
   const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
+  const [manualSeed, setManualSeed] = useState<{ targetIndex?: number; query?: string }>()
+  const [solverSeed, setSolverSeed] = useState<{
+    nonce: number
+    requiredIds: string[]
+    tab: 'targets' | 'required' | 'advanced'
+  }>({ nonce: 0, requiredIds: [], tab: 'targets' })
   useEffect(() => {
     if (!notice || notice.preset) return
     const timer = window.setTimeout(() => setNotice(undefined), notice.error ? 8000 : 4000)
@@ -115,6 +124,8 @@ export function App() {
     setDirty(false)
     setNotice(undefined)
     setRevealPreset(undefined)
+    setManualSeed(undefined)
+    setSolverSeed({ nonce: 0, requiredIds: [], tab: 'targets' })
   }
   function openSession(next: SaveSession) {
     if (
@@ -301,6 +312,37 @@ export function App() {
     }
     go('/manual')
   }
+  function tryRelicInManual(relic: Relic) {
+    if (!slot || !planner) return
+    const vessel = vesselAccess(slot, planner.build.heroId, planner.build.vesselId)
+    const allSlots = vessel ? [...vessel.normalSlots, ...vessel.deepSlots] : []
+    const matchIndex = allSlots.findIndex(
+      (slotDef, index) =>
+        slotDef.unlockState === 'unlocked' &&
+        !planner.locks.includes(index) &&
+        checkSlotEligibility(relic, slotDef, slot.slotId, new Set()) === 'eligible',
+    )
+    setManualSeed({
+      targetIndex: matchIndex >= 0 ? matchIndex : undefined,
+      query: `#${relic.itemId}`,
+    })
+    setEditorKey((key) => key + 1)
+    if (matchIndex < 0) {
+      setNotice({ text: '当前容器暂无匹配该遗物颜色与类型的未锁定槽位，可先切换容器。' })
+    }
+    go('/manual')
+  }
+  function pinRequiredRelic(relic: Relic) {
+    setSolverSeed((prev) => ({
+      nonce: prev.nonce + 1,
+      requiredIds: prev.requiredIds.includes(relic.stableInstanceId)
+        ? prev.requiredIds
+        : [...prev.requiredIds, relic.stableInstanceId],
+      tab: 'required',
+    }))
+    setNotice({ text: '已加入智能配装必带遗物列表。' })
+    go('/optimizer')
+  }
   const solverKey = planner
     ? JSON.stringify([
         slotId,
@@ -309,6 +351,7 @@ export function App() {
         planner.build.mode,
         planner.locks.map((index) => [index, planner.build.orderedSlotAssignments[index]]),
         conditions,
+        solverSeed.nonce,
       ])
     : ''
   const contextKey = (session?.document.sourceHash ?? '') + '/' + slotId
@@ -468,18 +511,18 @@ export function App() {
               session={session}
               slot={editedSlot}
               drafts={preferences.drafts}
+              pendingCount={patches.length}
               onImport={openSession}
+              onDownloadBackup={
+                session ? () => downloadFile(session.file, 'NR0000-原始备份.sl2') : undefined
+              }
               onInventory={() => go('/inventory')}
+              onManual={() => go('/manual')}
+              onOptimizer={() => go('/optimizer')}
+              onPresets={() => go('/presets')}
+              onExport={() => go('/export')}
               onSelectHero={openHeroInManual}
             />
-            {session && (
-              <section className="panel actions workbench-download">
-                <button onClick={() => downloadFile(session.file, 'NR0000-原始备份.sl2')}>
-                  下载原始备份
-                </button>
-                <button onClick={() => go('/export')}>查看备份与导出</button>
-              </section>
-            )}
           </div>
           {(needsSlot || needsSave) && (
             <section className="panel empty-page">
@@ -493,13 +536,21 @@ export function App() {
           {slot && planner && (
             <div key={'planner/' + contextKey}>
               <div hidden={path !== '/inventory'}>
-                <Inventory slot={slot} templates={preferences.filters} onSaveFilter={saveFilter} />
+                <Inventory
+                  slot={slot}
+                  templates={preferences.filters}
+                  onSaveFilter={saveFilter}
+                  onTryRelic={tryRelicInManual}
+                  onPinRequiredRelic={pinRequiredRelic}
+                />
               </div>
               <div hidden={path !== '/manual'}>
                 <ManualBuilder
                   key={editorKey}
                   slot={slot}
                   planner={planner}
+                  initialTargetIndex={manualSeed?.targetIndex}
+                  initialQuery={manualSeed?.query}
                   onPlanner={(value) => {
                     setPlanner(value)
                     setDirty(true)
@@ -516,6 +567,8 @@ export function App() {
                   slot={slot}
                   planner={planner}
                   conditions={conditions}
+                  initialRequiredIds={solverSeed.requiredIds}
+                  initialConditionTab={solverSeed.tab}
                   onApply={(build) => {
                     const sameVessel =
                       build.heroId === planner.build.heroId &&
@@ -524,6 +577,7 @@ export function App() {
                     setDirty(true)
                     go('/manual')
                   }}
+                  onSaveDraft={saveDraft}
                   onManual={() => go('/manual')}
                 />
               </div>
@@ -532,6 +586,8 @@ export function App() {
           <div hidden={path !== '/presets'}>
             <Presets
               revealPreset={revealPreset}
+              pendingCount={patches.length}
+              onExport={session ? () => go('/export') : undefined}
               onAddLocalPreset={addLocalPreset}
               slot={editedSlot}
               build={planner?.build}

@@ -8,7 +8,6 @@ import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
-import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { heroPortrait } from '@/features/heroes/portraits'
 import { EffectPicker } from '@/features/inventory/effect-picker'
@@ -38,9 +37,22 @@ function otherAssignments(assignments: Build['orderedSlotAssignments'], targetIn
   )
 }
 
+function vesselColorDots(vesselId: number) {
+  const def = gameRules.vessels.get(vesselId)
+  if (!def) return null
+  const code = (slot?: { readonly colors: readonly string[] | 'any' }) =>
+    slot?.colors === 'any' ? 'any' : slot?.colors.length === 1 ? slot.colors[0] : 'unknown'
+  return {
+    normal: [0, 1, 2].map((i) => code(def.normalSlots[i])),
+    deep: [0, 1, 2].map((i) => code(def.deepSlots[i])),
+  }
+}
+
 interface ManualBuilderProps {
   slot: SaveSlot
   planner: Planner
+  initialTargetIndex?: number
+  initialQuery?: string
   onPlanner: (planner: Planner) => void
   onSaveDraft: (name: string, build: Build) => boolean
   onNotice?: (text: string, error?: boolean) => void
@@ -51,6 +63,8 @@ interface ManualBuilderProps {
 export function ManualBuilder({
   slot,
   planner,
+  initialTargetIndex,
+  initialQuery = '',
   onPlanner,
   onSaveDraft,
   onNotice,
@@ -58,9 +72,12 @@ export function ManualBuilder({
   onPresets,
 }: ManualBuilderProps) {
   const { build, locks } = planner
-  const [targetIndex, setTargetIndex] = useState<number>()
+  const [targetIndex, setTargetIndex] = useState<number | undefined>(initialTargetIndex)
+  const [rightTab, setRightTab] = useState<'candidates' | 'summary'>(
+    initialTargetIndex !== undefined ? 'candidates' : 'summary',
+  )
   const [candidateId, setCandidateId] = useState<string>()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [positiveEffect, setPositiveEffect] = useState('')
   const [negativeEffect, setNegativeEffect] = useState('')
   const [name, setName] = useState(build.name ?? '')
@@ -97,6 +114,7 @@ export function ManualBuilder({
       setPositiveEffect('')
       setNegativeEffect('')
     }
+    setRightTab(index === undefined ? 'summary' : 'candidates')
   }
 
   function setup(heroId: number, vesselId: number) {
@@ -119,6 +137,7 @@ export function ManualBuilder({
       locks: [],
     })
   }
+
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const target = targetIndex === undefined ? undefined : indexedSlot(vessel, targetIndex)
   const targetLocked = targetIndex !== undefined && locks.includes(targetIndex)
@@ -185,6 +204,7 @@ export function ManualBuilder({
     })
     onNotice?.(relic ? `已放入槽位 ${index + 1}。` : `已清空槽位 ${index + 1}。`)
   }
+
   const equippedSlots = slotGroups.flatMap(({ kind, start }) =>
     Array.from({ length: 3 }, (_, offset) => {
       const id = build.orderedSlotAssignments[start + offset]
@@ -195,6 +215,7 @@ export function ManualBuilder({
       }
     }),
   )
+  const equippedCount = build.orderedSlotAssignments.filter(Boolean).length
   const issues = vessel
     ? validateBuild(build, {
         sourceSaveFingerprint: build.sourceSaveFingerprint,
@@ -214,10 +235,13 @@ export function ManualBuilder({
     vessel !== undefined &&
     vessel.normalSlots.length === 3 &&
     vesselSlots(vessel, solveMode).every((item) => item.unlockState === 'unlocked')
-
   const activePortrait = heroPortrait(build.heroId)
-  const vesselColorCode = (info: ReturnType<typeof indexedSlot>) =>
-    info?.colors === 'any' ? 'any' : info?.colors.length === 1 ? info.colors[0] : 'unknown'
+  const activeSlotLabel =
+    targetIndex === undefined
+      ? undefined
+      : targetIndex < 3
+        ? `普通槽 ${targetIndex + 1}`
+        : `深夜槽 ${targetIndex - 2}`
 
   return (
     <>
@@ -232,52 +256,94 @@ export function ManualBuilder({
             <div>
               <p className="eyebrow">当前存档槽 · {heroLabel(build.heroId)}</p>
               <h1>手动配装</h1>
-              <p>选择容器和槽位，再使用当前持有的遗物组合配装（双击候选遗物可直接镶嵌）。</p>
+              <p>点选左侧星坛槽位，右侧即时筛选合法遗物并一键镶嵌；可锁定核心遗物后自动补齐。</p>
             </div>
+          </div>
+          <div className="actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={!canSolve}
+              onClick={() => {
+                if (solveMode !== build.mode)
+                  onPlanner({ build: { ...build, mode: solveMode }, locks })
+                onSolve()
+              }}
+            >
+              自动补齐
+              {locks.length > 0 && <span aria-hidden="true">（锁 {locks.length} 槽）</span>}
+            </button>
+            <button type="button" onClick={onPresets}>
+              前往预设管理
+            </button>
           </div>
         </div>
       </header>
-      <div className="builder-grid">
-        <section className="panel panel-altar">
-          <h2>角色与容器</h2>
-          <HeroPicker
-            heroState={heroState}
-            value={build.heroId}
-            onChange={(id) => setup(id, vesselOptions(slot, id, 0)[0] ?? 0)}
-          />
-          <Select
-            label="配装容器"
-            value={currentVesselAvailable ? build.vesselId : undefined}
-            placeholder={vessels.length ? '选择已确认容器' : '无已确认容器'}
-            options={vessels.map((id) => ({ value: id, label: vesselLabel(id) }))}
-            onChange={(id) => setup(build.heroId, id)}
-          />
-          {vessel && (
-            <div className="vessel-preview" aria-hidden="true">
-              <span>容器槽位色系（普通 3 + 深夜 3）</span>
-              <span className="slot-dots">
-                {[0, 1, 2].map((index) => (
-                  <span
-                    key={`n-${index}`}
-                    className="slot-dot"
-                    data-kind="normal"
-                    data-color={vesselColorCode(indexedSlot(vessel, index))}
-                    data-filled={Boolean(build.orderedSlotAssignments[index])}
-                  />
-                ))}
-                <span className="slot-dots-sep">|</span>
-                {[3, 4, 5].map((index) => (
-                  <span
-                    key={`d-${index}`}
-                    className="slot-dot"
-                    data-kind="deep"
-                    data-color={vesselColorCode(indexedSlot(vessel, index))}
-                    data-filled={Boolean(build.orderedSlotAssignments[index])}
-                  />
-                ))}
-              </span>
+
+      {/* Full-width 10-Hero Q-Version Chibi Switcher */}
+      <section className="panel hero-bar-panel">
+        <HeroPicker
+          heroState={heroState}
+          value={build.heroId}
+          onChange={(id) => setup(id, vesselOptions(slot, id, 0)[0] ?? 0)}
+        />
+      </section>
+
+      {/* v2 Dual-Focus Workspace: Left Vessel Altar (7) + Right Contextual Candidates/Summary (5) */}
+      <div className="manual-workspace">
+        <section className="panel panel-altar altar-column">
+          <div className="section-heading">
+            <h2>配装容器与星坛槽位</h2>
+            <span>
+              {currentVesselAvailable ? currentVesselLabel : '请选择已确认容器'} · 已填{' '}
+              {equippedCount} 槽
+            </span>
+          </div>
+
+          {/* Visual Vessel Cards Grid with inline 3+3 color dots! */}
+          {vessels.length > 0 ? (
+            <div className="vessel-grid" role="group" aria-label="配装容器">
+              {vessels.map((id) => {
+                const dots = vesselColorDots(id)
+                const active = currentVesselAvailable && build.vesselId === id
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="vessel-card"
+                    aria-pressed={active}
+                    onClick={() => setup(build.heroId, id)}
+                  >
+                    <span className="vessel-card-name">{vesselLabel(id)}</span>
+                    {dots && (
+                      <span className="slot-dots" aria-hidden="true">
+                        {dots.normal.map((color, idx) => (
+                          <span
+                            key={`n-${idx}`}
+                            className="slot-dot"
+                            data-kind="normal"
+                            data-color={color}
+                          />
+                        ))}
+                        <span className="slot-dots-sep" />
+                        {dots.deep.map((color, idx) => (
+                          <span
+                            key={`d-${idx}`}
+                            className="slot-dot"
+                            data-kind="deep"
+                            data-color={color}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
+          ) : (
+            <p className="empty">当前角色在存档中尚无已确认解锁的容器。</p>
           )}
+
           {!currentVesselAvailable && build.vesselId !== 0 && (
             <p className="notice">
               {pendingVessels.some((item) => item.vesselId === build.vesselId && item.historical)
@@ -306,14 +372,27 @@ export function ManualBuilder({
               </ul>
             </details>
           )}
+
           <div className="segmented">
-            <button aria-pressed={targetIndex === undefined} onClick={() => pickTarget()}>
+            <button
+              type="button"
+              aria-pressed={targetIndex === undefined}
+              onClick={() => pickTarget()}
+            >
               全部遗物
             </button>
           </div>
+
           {slotGroups.map(({ kind, label, start }) => (
             <section key={kind} className="slot-group" data-kind={kind} aria-label={label}>
-              <h3>{label}</h3>
+              <div className="slot-group-header">
+                <h3>{label}</h3>
+                <span className="slot-group-count">
+                  已装备{' '}
+                  {build.orderedSlotAssignments.slice(start, start + 3).filter(Boolean).length}
+                  /3
+                </span>
+              </div>
               {kind === 'deep' && !depthKnown && (
                 <p className="muted">
                   {depthLocked ? '当前容器的深夜槽未解锁。' : '当前容器的深夜槽解锁状态待确认。'}
@@ -360,6 +439,7 @@ export function ManualBuilder({
                       }}
                     >
                       <button
+                        type="button"
                         className="slot-main"
                         aria-label={title}
                         aria-description={`${colorLabel} · ${assignmentLabel}`}
@@ -381,6 +461,7 @@ export function ManualBuilder({
                       </button>
                       <div className="slot-controls">
                         <button
+                          type="button"
                           aria-label={`清空${title}`}
                           disabled={!id || locked}
                           onClick={() => setAssignment(index)}
@@ -388,6 +469,7 @@ export function ManualBuilder({
                           清空
                         </button>
                         <button
+                          type="button"
                           aria-label={`${locked ? '解锁' : '锁定'}${title}`}
                           aria-pressed={locked}
                           disabled={!locked && !relic}
@@ -407,94 +489,131 @@ export function ManualBuilder({
               </div>
             </section>
           ))}
-          <h3>当前槽位候选</h3>
-          {targetIndex === undefined ? (
-            <p className="empty">请选择一个遗物槽位。</p>
-          ) : targetLocked ? (
-            <p className="empty">槽位已锁定。</p>
-          ) : !targetAvailable ? (
-            <p className="empty">
-              {target?.unlockState === 'locked' ? '槽位未解锁。' : '槽位尚未确认可用。'}
-            </p>
-          ) : (
-            <>
-              <label>
-                搜索候选遗物
-                <input
-                  type="search"
-                  placeholder="物品或词条名称、ID"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    setCandidateId(undefined)
-                  }}
-                />
-              </label>
-              <div
-                className="form-pair effect-fields"
-                key={`${build.heroId}/${build.vesselId}/${targetIndex}`}
-              >
-                <EffectPicker
-                  label={targetIndex < 3 ? '普通词条' : '深夜词条'}
-                  options={effectOptions.positive}
-                  value={activePositive}
-                  onChange={(id) => {
-                    setPositiveEffect(id)
-                    setCandidateId(undefined)
-                  }}
-                />
-                <EffectPicker
-                  label="负面词条"
-                  options={effectOptions.negative}
-                  value={activeNegative}
-                  onChange={(id) => {
-                    setNegativeEffect(id)
-                    setCandidateId(undefined)
-                  }}
-                />
-              </div>
-              <RelicList
-                key={JSON.stringify([
-                  build.vesselId,
-                  targetIndex,
-                  query,
-                  activePositive,
-                  activeNegative,
-                ])}
-                relics={candidates}
-                selectedId={chosen?.stableInstanceId}
-                onSelect={(relic) => setCandidateId(relic.stableInstanceId)}
-                onActivate={(relic) => {
-                  if (targetIndex !== undefined) setAssignment(targetIndex, relic)
-                }}
-                drag
-              />
-            </>
-          )}
-          <div className="actions">
-            <button
-              disabled={!chosen || targetIndex === undefined}
-              onClick={() => {
-                if (targetIndex !== undefined && chosen) setAssignment(targetIndex, chosen)
-              }}
-            >
-              放入选定槽位
-            </button>
-            <button
-              disabled={!canSolve}
-              onClick={() => {
-                if (solveMode !== build.mode)
-                  onPlanner({ build: { ...build, mode: solveMode }, locks })
-                onSolve()
-              }}
-            >
-              自动补齐
-            </button>
-          </div>
         </section>
-        <div className="stack">
-          <Summary slots={equippedSlots} selectedSlot={targetIndex} />
-          <section className="panel">
+
+        {/* Right Column: Contextual Dual-Tab Panel (Slot Candidates / Summary) + Save Preset */}
+        <div className="stack manual-context-column">
+          <section className="panel context-panel">
+            <div className="context-tabs" role="tablist" aria-label="槽位候选与词条汇总">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === 'candidates'}
+                onClick={() => setRightTab('candidates')}
+              >
+                {activeSlotLabel ? `槽位候选 · ${activeSlotLabel}` : '槽位候选'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === 'summary'}
+                onClick={() => setRightTab('summary')}
+              >
+                词条汇总（{equippedCount}）
+              </button>
+            </div>
+
+            {rightTab === 'candidates' ? (
+              <div className="context-body">
+                {targetIndex === undefined ? (
+                  <p className="empty">请点击左侧任意遗物槽位，右侧将即时列出合法候选遗物。</p>
+                ) : targetLocked ? (
+                  <div className="notice lock-banner">
+                    <span>当前槽位已锁定，需先解锁后才能替换遗物。</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPlanner({
+                          build,
+                          locks: locks.filter((i) => i !== targetIndex),
+                        })
+                      }
+                    >
+                      解锁槽位
+                    </button>
+                  </div>
+                ) : !targetAvailable ? (
+                  <p className="empty">
+                    {target?.unlockState === 'locked' ? '槽位未解锁。' : '槽位尚未确认可用。'}
+                  </p>
+                ) : (
+                  <>
+                    <div className="candidate-meta">
+                      <span>
+                        合法候选 <strong>{candidates.length}</strong> / {eligible.length} 件
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!chosen}
+                        onClick={() => {
+                          if (chosen) setAssignment(targetIndex, chosen)
+                        }}
+                      >
+                        放入选定槽位
+                      </button>
+                    </div>
+                    <label>
+                      搜索候选遗物
+                      <input
+                        type="search"
+                        placeholder="物品或词条名称、ID"
+                        value={query}
+                        onChange={(event) => {
+                          setQuery(event.target.value)
+                          setCandidateId(undefined)
+                        }}
+                      />
+                    </label>
+                    <div
+                      className="form-pair effect-fields"
+                      key={`${build.heroId}/${build.vesselId}/${targetIndex}`}
+                    >
+                      <EffectPicker
+                        label={targetIndex < 3 ? '普通词条' : '深夜词条'}
+                        options={effectOptions.positive}
+                        value={activePositive}
+                        onChange={(id) => {
+                          setPositiveEffect(id)
+                          setCandidateId(undefined)
+                        }}
+                      />
+                      <EffectPicker
+                        label="负面词条"
+                        options={effectOptions.negative}
+                        value={activeNegative}
+                        onChange={(id) => {
+                          setNegativeEffect(id)
+                          setCandidateId(undefined)
+                        }}
+                      />
+                    </div>
+                    <RelicList
+                      key={JSON.stringify([
+                        build.vesselId,
+                        targetIndex,
+                        query,
+                        activePositive,
+                        activeNegative,
+                      ])}
+                      relics={candidates}
+                      selectedId={chosen?.stableInstanceId}
+                      equippedId={build.orderedSlotAssignments[targetIndex] ?? undefined}
+                      actionLabel="一键镶嵌"
+                      onSelect={(relic) => setCandidateId(relic.stableInstanceId)}
+                      onActivate={(relic) => setAssignment(targetIndex, relic)}
+                      drag
+                    />
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="context-body">
+                <Summary slots={equippedSlots} selectedSlot={targetIndex} embedded />
+              </div>
+            )}
+          </section>
+
+          <section className="panel save-preset-panel">
             <h2>保存配装</h2>
             <form
               onSubmit={(event) => {
@@ -507,6 +626,7 @@ export function ManualBuilder({
                 <input
                   value={name}
                   maxLength={80}
+                  placeholder="输入本地预设名称（支持中文）"
                   onChange={(event) => setName(event.target.value)}
                 />
               </label>

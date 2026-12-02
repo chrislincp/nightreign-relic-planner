@@ -35,7 +35,10 @@ interface AutoBuilderProps {
   slot: SaveSlot
   planner: Planner
   conditions: Readonly<Record<string, boolean>>
+  initialRequiredIds?: readonly string[]
+  initialConditionTab?: 'targets' | 'required' | 'advanced'
   onApply: (build: Build) => void
+  onSaveDraft?: (name: string, build: Build) => boolean
   onManual: () => void
 }
 
@@ -114,7 +117,16 @@ function HeroSwitchDialog({
   )
 }
 
-export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: AutoBuilderProps) {
+export function AutoBuilder({
+  slot,
+  planner,
+  conditions,
+  initialRequiredIds = [],
+  initialConditionTab = 'targets',
+  onApply,
+  onSaveDraft,
+  onManual,
+}: AutoBuilderProps) {
   const { build, locks } = planner
   const [heroId, setHeroId] = useState(build.heroId)
   const [requestedHero, setRequestedHero] = useState<number>()
@@ -137,7 +149,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     !first.prefer &&
     !first.avoid
   const activeTargets = onlyBlankTarget ? [] : targets
-  const [requiredIds, setRequiredIds] = useState<string[]>([])
+  const [requiredIds, setRequiredIds] = useState<string[]>(() => [...initialRequiredIds])
   const [scenario, setScenario] = useState(conditions)
   const [banCurses, setBanCurses] = useState(false)
   const [curseWeight, setCurseWeight] = useState('1')
@@ -155,7 +167,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const conditionTabsId = useId()
   const strategyHelpId = useId()
   const [view, setView] = useState<SolverView>('conditions')
-  const [conditionTab, setConditionTab] = useState<ConditionTab>('targets')
+  const [conditionTab, setConditionTab] = useState<ConditionTab>(initialConditionTab)
   const panels = useRef<HTMLDivElement>(null)
   const results = (outcome ?? progress)?.results ?? []
   const active = useRef<
@@ -562,12 +574,38 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <div>
               <p className="eyebrow">精确分支定界求解 · {heroLabel(heroId)}</p>
               <h1>智能配装</h1>
-              <p>选择角色、目标词条或必带遗物，从已解锁的容器中搜索配装。</p>
+              <p>顶部切换 Q 版角色，左栏配置目标与必带遗物，右栏实时审阅 Top-K 方案与放宽建议。</p>
             </div>
+          </div>
+          <div className="actions">
+            {running ? (
+              <button type="button" disabled={cancelling} onClick={cancel}>
+                {cancelling ? '正在取消' : '取消求解'}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                form={formId}
+                className="primary"
+                disabled={heroState !== 'unlocked' || !searched.length || !slot.relics.length}
+              >
+                生成方案
+              </button>
+            )}
+            <button type="button" onClick={onManual}>
+              前往手动配装
+            </button>
           </div>
         </div>
       </header>
-      <div className="solver-toolbar">
+
+      <section className="panel hero-bar-panel">
+        <fieldset ref={heroFields} className="solver-form" disabled={running}>
+          <HeroPicker heroState={access.heroState} value={heroId} onChange={requestHero} />
+        </fieldset>
+      </section>
+
+      <div className="solver-toolbar solver-mobile-only">
         <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
           <SolverTabs<SolverView>
             id={formId}
@@ -582,50 +620,40 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             selected={view}
             onSelect={selectView}
           />
-          {running ? (
-            <button type="button" disabled={cancelling} onClick={cancel}>
-              {cancelling ? '正在取消' : '取消求解'}
-            </button>
-          ) : (
-            view === 'conditions' && (
-              <button
-                type="submit"
-                form={formId}
-                className="primary"
-                disabled={heroState !== 'unlocked' || !searched.length || !slot.relics.length}
-              >
-                生成方案
-              </button>
-            )
-          )}
         </div>
-        {notice && (
-          <p role="alert" className="notice solver-notice">
-            {notice}
-          </p>
-        )}
       </div>
-      <div className="solver-panels" ref={panels}>
+
+      {notice && (
+        <p role="alert" className="notice solver-notice">
+          {notice}
+        </p>
+      )}
+
+      <div className="solver-panels solver-split" data-active-view={view} ref={panels}>
         <section
-          className="panel"
-          role="tabpanel"
+          className="panel solver-conditions-panel"
           id={formId + '-panel-conditions'}
-          aria-labelledby={formId + '-tab-conditions'}
-          hidden={view !== 'conditions'}
+          aria-label="配装条件"
         >
           <div className="section-heading">
             <h2>配装条件</h2>
-            <button onClick={onManual}>前往手动配装</button>
+            <span>
+              {mode === 'deep' ? '深夜 6 槽' : '普通 3 槽'} · {searched.length} 容器
+            </span>
           </div>
           <form id={formId} onSubmit={start} noValidate>
-            <fieldset ref={heroFields} className="solver-form" disabled={running}>
-              <HeroPicker heroState={access.heroState} value={heroId} onChange={requestHero} />
+            <fieldset className="solver-form" disabled={running}>
               {locksApply ? (
-                <p className="notice">
-                  手动配装已锁定 {locks.length} 个槽位，搜索限于{vesselLabel(build.vesselId)}。
-                  {locks.length > visibleLocks.length &&
-                    `其中 ${locks.length - visibleLocks.length} 个深夜槽会保留。`}
-                </p>
+                <div className="notice lock-banner">
+                  <span>
+                    手动配装已锁定 {locks.length} 个槽位，搜索限于{vesselLabel(build.vesselId)}。
+                    {locks.length > visibleLocks.length &&
+                      `其中 ${locks.length - visibleLocks.length} 个深夜槽会保留。`}
+                  </span>
+                  <button type="button" onClick={onManual}>
+                    调整锁位
+                  </button>
+                </div>
               ) : searched.length > 0 ? (
                 <p className="muted">搜索范围 · {searched.length} 个已解锁容器</p>
               ) : null}
@@ -721,7 +749,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                   ids={requiredIds}
                   slots={candidateSlots}
                   slotId={slot.slotId}
-                  active={view === 'conditions' && conditionTab === 'required'}
+                  active={conditionTab === 'required'}
                   disabled={running}
                   onChange={updateRequired}
                 />
@@ -877,14 +905,15 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
           {!slot.relics.length && <p className="notice">此存档槽没有可用于配装的遗物。</p>}
         </section>
         <section
-          className="panel solution-panel"
-          role="tabpanel"
+          className="panel panel-altar solution-panel"
           id={formId + '-panel-results'}
-          aria-labelledby={formId + '-tab-results'}
-          hidden={view !== 'results'}
+          aria-label="求解结果"
           tabIndex={0}
         >
-          <h2>求解结果</h2>
+          <div className="section-heading">
+            <h2>求解结果</h2>
+            {results.length > 0 && <span className="tag">共 {results.length} 套方案</span>}
+          </div>
           <p
             role="status"
             data-status={outcome && !running ? resultTone[outcome.status] : undefined}
@@ -950,6 +979,22 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                 replacingHiddenDeep={hiddenDeepFilled && (!sameHero || vesselId !== build.vesselId)}
                 disabled={running}
                 onApply={apply}
+                onSaveLocal={
+                  onSaveDraft
+                    ? (solved) =>
+                        onSaveDraft(
+                          `${heroLabel(solved.build.heroId)} · ${vesselLabel(solved.build.vesselId)} #${index + 1}`,
+                          {
+                            ...solved.build,
+                            orderedSlotAssignments: Array.from({ length: 6 }, (_, i) =>
+                              i < slotCount
+                                ? (solved.build.orderedSlotAssignments[i] ?? null)
+                                : null,
+                            ),
+                          },
+                        )
+                    : undefined
+                }
               />
             )
           })}

@@ -28,6 +28,8 @@ interface RelicListProps {
   selectedId?: string
   onSelect: (relic: Relic) => void
   onActivate?: (relic: Relic) => void
+  actionLabel?: string
+  equippedId?: string
   drag?: boolean
 }
 
@@ -36,7 +38,15 @@ export function RelicList(props: RelicListProps) {
   return <VirtualRelicList {...props} />
 }
 
-function VirtualRelicList({ relics, selectedId, onSelect, onActivate, drag }: RelicListProps) {
+function VirtualRelicList({
+  relics,
+  selectedId,
+  onSelect,
+  onActivate,
+  actionLabel,
+  equippedId,
+  drag,
+}: RelicListProps) {
   const id = useId()
   const [scroll, setScroll] = useState(0)
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
@@ -171,10 +181,31 @@ function VirtualRelicList({ relics, selectedId, onSelect, onActivate, drag }: Re
               / {relic.negativeEffects.length} 负
             </small>
           </div>
-          <span className="relic-row-kind" data-kind={relic.kind}>
-            {kinds[relic.kind]}
-            {relic.favorite ? ' ★' : ''}
-          </span>
+          <div className="relic-row-trail">
+            <span className="relic-row-kind" data-kind={relic.kind}>
+              {kinds[relic.kind]}
+              {relic.favorite ? ' ★' : ''}
+            </span>
+            {actionLabel && onActivate && (
+              <button
+                type="button"
+                tabIndex={-1}
+                className={
+                  equippedId === relic.stableInstanceId
+                    ? 'relic-equip-btn'
+                    : 'primary relic-equip-btn'
+                }
+                disabled={equippedId === relic.stableInstanceId}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onSelect(relic)
+                  onActivate(relic)
+                }}
+              >
+                {equippedId === relic.stableInstanceId ? '已装备' : actionLabel}
+              </button>
+            )}
+          </div>
         </div>
       ))}
       <div style={{ height: offsets[relics.length] - offsets[last] }} aria-hidden="true" />

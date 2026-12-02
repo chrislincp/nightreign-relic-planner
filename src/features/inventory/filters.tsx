@@ -1,9 +1,8 @@
 import { useState, type ChangeEvent } from 'react'
 import type { EffectPolarity } from '@/domain/effect/types'
 import type { EffectFilter, InventoryFilter } from '@/domain/inventory/filter'
-import { emptyFilter } from '@/domain/inventory/filter'
 import { Select } from '@/features/controls/select'
-import { colors, heroes, kinds, qualities } from '@/i18n/labels'
+import { heroes, qualities } from '@/i18n/labels'
 import type { FilterTemplate } from '@/storage/preferences'
 import { EffectFilterInput } from './effect-filter-input'
 
@@ -12,17 +11,19 @@ const numeric = (event: ChangeEvent<HTMLInputElement>) =>
 
 function EffectFields({
   title,
+  polarity,
   options,
   value,
   onChange,
 }: {
   title: string
+  polarity: EffectPolarity
   options: readonly number[]
   value: EffectFilter
   onChange: (value: EffectFilter) => void
 }) {
   return (
-    <fieldset className="effect-fields">
+    <fieldset className="effect-fields" data-polarity={polarity}>
       <legend>{title}词条</legend>
       <EffectFilterInput
         label={title + '包含'}
@@ -45,39 +46,45 @@ function EffectFields({
         value={value.exclude}
         onChange={(exclude) => onChange({ ...value, exclude })}
       />
-      <div className="form-pair">
-        <label>
-          {title}最低等级
-          <input
-            type="number"
-            min={0}
-            value={value.minTier ?? ''}
-            onChange={(event) => onChange({ ...value, minTier: numeric(event) })}
-          />
-        </label>
-        <label>
-          {title}最高等级
-          <input
-            type="number"
-            min={0}
-            value={value.maxTier ?? ''}
-            onChange={(event) => onChange({ ...value, maxTier: numeric(event) })}
-          />
-        </label>
-      </div>
+      <details className="tier-details">
+        <summary>等级范围（可选）</summary>
+        <div className="form-pair">
+          <label>
+            {title}最低等级
+            <input
+              type="number"
+              min={0}
+              value={value.minTier ?? ''}
+              onChange={(event) => onChange({ ...value, minTier: numeric(event) })}
+            />
+          </label>
+          <label>
+            {title}最高等级
+            <input
+              type="number"
+              min={0}
+              value={value.maxTier ?? ''}
+              onChange={(event) => onChange({ ...value, maxTier: numeric(event) })}
+            />
+          </label>
+        </div>
+      </details>
     </fieldset>
   )
 }
 
 interface FiltersProps {
+  version: number
   value: InventoryFilter
   effectOptions: Record<EffectPolarity, readonly number[]>
   templates: FilterTemplate[]
   referencesKnown: boolean
   onChange: (value: InventoryFilter) => void
+  onReset: () => void
   onSave: (name: string, filter: InventoryFilter) => boolean
 }
 export function Filters({
+  version,
   value,
   effectOptions,
   templates,
@@ -85,51 +92,39 @@ export function Filters({
   onChange,
   onSave,
 }: FiltersProps) {
-  const [version, setVersion] = useState(0)
+  const [localVersion, setLocalVersion] = useState(0)
   const [name, setName] = useState('')
+  const effectiveVersion = version + localVersion
   const change = (updates: Partial<InventoryFilter>) => onChange({ ...value, ...updates })
   const apply = (filter: InventoryFilter) => {
     onChange(filter)
-    setVersion((current) => current + 1)
+    setLocalVersion((current) => current + 1)
   }
   return (
     <aside className="panel filter-panel">
       <div className="section-heading">
-        <h2>筛选</h2>
-        <button onClick={() => apply(emptyFilter())}>重置</button>
+        <h2>词条组合过滤</h2>
+        <span>组间 AND</span>
       </div>
-      <label>
-        搜索遗物
-        <input
-          type="search"
-          value={value.query}
-          placeholder="名称、词条或 ID"
-          onChange={(event) => change({ query: event.target.value })}
-        />
-      </label>
-      <details className="advanced-filters" open>
-        <summary>更多筛选</summary>
+      <EffectFields
+        key={`positive-${effectiveVersion}`}
+        title="正面"
+        polarity="positive"
+        options={effectOptions.positive}
+        value={value.positive}
+        onChange={(positive) => change({ positive })}
+      />
+      <EffectFields
+        key={`negative-${effectiveVersion}`}
+        title="负面"
+        polarity="negative"
+        options={effectOptions.negative}
+        value={value.negative}
+        onChange={(negative) => change({ negative })}
+      />
+      <details className="advanced-filters">
+        <summary>属性与角色筛选</summary>
         <div className="form-pair">
-          <Select
-            label="类型"
-            value={value.kind ?? ''}
-            onChange={(kind) => change({ kind: (kind || undefined) as InventoryFilter['kind'] })}
-            options={[
-              { value: '', label: '全部' },
-              ...Object.entries(kinds).map(([value, label]) => ({ value, label })),
-            ]}
-          />
-          <Select
-            label="颜色"
-            value={value.color ?? ''}
-            onChange={(color) =>
-              change({ color: (color || undefined) as InventoryFilter['color'] })
-            }
-            options={[
-              { value: '', label: '全部' },
-              ...Object.entries(colors).map(([value, label]) => ({ value, label })),
-            ]}
-          />
           <Select
             label="品质"
             value={value.quality ?? ''}
@@ -138,19 +133,7 @@ export function Filters({
             }
             options={[
               { value: '', label: '全部' },
-              ...Object.entries(qualities).map(([value, label]) => ({ value, label })),
-            ]}
-          />
-          <Select
-            label="收藏"
-            value={String(value.favorite ?? '')}
-            onChange={(favorite) =>
-              change({ favorite: favorite ? favorite === 'true' : undefined })
-            }
-            options={[
-              { value: '', label: '全部' },
-              { value: 'true', label: '已收藏' },
-              { value: 'false', label: '未收藏' },
+              ...Object.entries(qualities).map(([val, label]) => ({ value: val, label })),
             ]}
           />
           <Select
@@ -177,20 +160,8 @@ export function Filters({
           />
         </div>
         {value.heroId && <p className="muted">角色筛选仅匹配已有适用性定义的词条。</p>}
-        <EffectFields
-          key={`positive-${version}`}
-          title="正面"
-          options={effectOptions.positive}
-          value={value.positive}
-          onChange={(positive) => change({ positive })}
-        />
-        <EffectFields
-          key={`negative-${version}`}
-          title="负面"
-          options={effectOptions.negative}
-          value={value.negative}
-          onChange={(negative) => change({ negative })}
-        />
+      </details>
+      <div className="template-section">
         <Select
           label="载入筛选模板"
           placeholder="选择模板"
@@ -199,7 +170,7 @@ export function Filters({
             const template = templates.find((item) => item.id === id)
             if (template) apply(template.filter)
           }}
-          options={templates.map(({ id, name }) => ({ value: id, label: name }))}
+          options={templates.map(({ id, name: label }) => ({ value: id, label }))}
         />
         <form
           className="inline-form"
@@ -217,7 +188,7 @@ export function Filters({
           />
           <button disabled={!name.trim()}>保存筛选</button>
         </form>
-      </details>
+      </div>
     </aside>
   )
 }

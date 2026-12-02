@@ -58,7 +58,9 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await expect(slotHeadings).toHaveCount(0)
   await expect(page.getByRole('button', { name: /普通三槽|深夜六槽/ })).toHaveCount(0)
   const deep = page.getByRole('button', { name: '深夜槽 3', exact: true })
+  const summaryTab = page.getByRole('tab', { name: /^词条汇总/ })
   await deep.click()
+  await summaryTab.click()
   await expect(summary.getByText('空槽位', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
   await expect(roster.getByRole('radio')).toHaveCount(10)
@@ -122,6 +124,7 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await expect(slotHeadings).toHaveText(equippedNames)
   await expect(summary.getByText('【追踪者】技艺的使用次数＋１', { exact: true })).toHaveCount(2)
   await deep.click()
+  await summaryTab.click()
   await expect(slotHeadings).toHaveText(['深夜遗物 #30009'])
   await expect(summary.getByText('提升物理攻击力＋３', { exact: true })).toBeVisible()
   await expect(summary.getByText(/生效规则待确认|叠加规则待确认/)).toHaveCount(0)
@@ -175,7 +178,6 @@ test('matches either selected effect within one target and requires both target 
     plus3.first().locator('details').filter({ hasText: '评分明细' }).locator('li'),
   ).toContainText('提升物理攻击力＋３ 或 提升物理攻击力＋４ · 原始 1')
 
-  await editConditions(page).click()
   await addTarget.click()
   const another = page.getByRole('group', { name: '目标 2', exact: true })
   const anotherEffect = another.getByRole('combobox', { name: '目标词条', exact: true })
@@ -189,19 +191,14 @@ test('matches either selected effect within one target and requires both target 
   await expect(plus4Matches.filter({ hasText: '强韧度＋１' })).toBeVisible()
 
   // Removing the only compatible option leaves two individually possible targets that conflict.
-  await editConditions(page).click()
   await removePlus4.click()
   await expect(removePlus3).toBeVisible()
-  const resultsTab = page.getByRole('tab', { name: /^查看方案/ })
-  await resultsTab.click()
   await expect(results).toHaveCount(0)
-  await editConditions(page).click()
   await start.click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案')).toBeVisible()
   await expect(results).toHaveCount(0)
 
   // Edit the same request again after a completed no-solution search.
-  await editConditions(page).click()
   await effect.fill('#6001401')
   await (await dropdownList(effect)).getByRole('option', { name: /#6001401$/ }).click()
   await start.click()
@@ -314,7 +311,6 @@ test('defaults to ordinary slots when deep slots are locked and retries after a 
   await expect(page.getByText('搜索结束前尚未找到可行方案。', { exact: true })).toBeVisible()
   await expect(page.getByText('查看未找到方案的原因', { exact: true })).toHaveCount(0)
   await expect(results).toHaveCount(0)
-  await editConditions(page).click()
   await expect(target.getByRole('button', { name: /移除词条.*#11000/ })).toBeVisible()
 
   await generate.click()
