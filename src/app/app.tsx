@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
@@ -85,6 +85,24 @@ export function App() {
   const editedSlot =
     slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
   const patches = useMemo(() => pendingEdits.map((entry) => entry.patch), [pendingEdits])
+  const getNativeAddError = useCallback(
+    (build: Build, name = 'Build') => {
+      if (
+        !session ||
+        build.slotId !== slotId ||
+        build.sourceSaveFingerprint !== session.document.sourceHash
+      )
+        return '请重新导入与此配装对应的存档并选择原存档槽。'
+      return presetExportError(session.document, {
+        sourceHash: session.document.sourceHash,
+        patches: [
+          ...patches,
+          { action: 'add', name, build, sourceSaveFingerprint: build.sourceSaveFingerprint },
+        ],
+      })
+    },
+    [session, slotId, patches],
+  )
   useEffect(() => {
     if (!patches.length) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -179,23 +197,16 @@ export function App() {
     if (error) setNotice({ text: error, error: true })
   }
   function addLocalPreset(draft: Draft, name: string) {
-    if (
-      !session ||
-      draft.slotId !== slot?.slotId ||
-      draft.sourceSaveFingerprint !== session.document.sourceHash
+    const issue = getNativeAddError(draft, name)
+    return (
+      issue ??
+      editPreset({
+        action: 'add',
+        name,
+        build: draft,
+        sourceSaveFingerprint: draft.sourceSaveFingerprint,
+      })
     )
-      return '请重新导入与此本地预设对应的存档并选择原存档槽。'
-    const patch: EditorPatch = {
-      action: 'add',
-      name,
-      build: draft,
-      sourceSaveFingerprint: draft.sourceSaveFingerprint,
-    }
-    const issue = presetExportError(session.document, {
-      sourceHash: draft.sourceSaveFingerprint,
-      patches: [...patches, patch],
-    })
-    return issue ?? editPreset(patch)
   }
   function editExisting(recordIndex: number, name?: string) {
     const expected = editedSlot?.presets?.find((row) => row.recordIndex === recordIndex)
@@ -564,6 +575,7 @@ export function App() {
               <div hidden={path !== '/optimizer'}>
                 <AutoBuilder
                   key={solverKey}
+                  getNativeAddError={getNativeAddError}
                   slot={slot}
                   planner={planner}
                   conditions={conditions}

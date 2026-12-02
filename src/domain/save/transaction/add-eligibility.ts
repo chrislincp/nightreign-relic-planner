@@ -1,4 +1,5 @@
 import { nativePresetAccess } from '../../../features/manual-builder/access'
+import { heroLabel, vesselLabel } from '../../../i18n/labels'
 import type { SaveDocument, SaveSlot } from '..'
 import type { Build } from '../../build/types'
 import { gameRules } from '../../effect/catalog'
@@ -13,21 +14,33 @@ import {
 import { firstAddRow, PRESET_ADD_LAYOUT_ID } from './profile/add-layout'
 
 function requireBuildEligibility(slot: SaveSlot, build: Build) {
+  const heroName = heroLabel(build.heroId)
+  const vesselName = vesselLabel(build.vesselId)
+  const definition = gameRules.vessels.get(build.vesselId)
+  check(definition, 'profile', `尚未识别「${vesselName}」的槽位配置。`)
+  check(
+    definition.heroEligibility.includes(build.heroId),
+    'profile',
+    `${heroName}无法使用「${vesselName}」。`,
+  )
   const table = slot.nativePresetLayout!.vessels
   const inHero = table.byHero[build.heroId]?.includes(build.vesselId) ?? false
   const inExtra = table.extra.includes(build.vesselId)
-  check(inHero !== inExtra, 'profile', '目标容器未在该角色的存档布局中唯一确认。')
+  check(inHero !== inExtra, 'profile', `存档中无法为${heroName}唯一定位「${vesselName}」。`)
 
   const access = nativePresetAccess(slot)
-  const definition = gameRules.vessels.get(build.vesselId)
+  const heroState = access.heroState(build.heroId)
+  check(heroState !== 'locked', 'profile', `存档显示${heroName}尚未解锁，缺少写入游戏预设的资格。`)
+  check(
+    heroState === 'unlocked',
+    'profile',
+    `这份存档尚不能确认${heroName}的游戏预设写入资格。可在游戏中为该角色装备一件遗物，保存后重新导入。`,
+  )
   const unlockState = access.vesselState(build.heroId, build.vesselId)
   check(
-    definition &&
-      access.heroState(build.heroId) === 'unlocked' &&
-      unlockState !== 'locked' &&
-      definition.heroEligibility.includes(build.heroId),
+    unlockState !== 'locked',
     'profile',
-    '目标角色或容器不满足已知资格。',
+    `当前存档或导出规则不允许${heroName}使用「${vesselName}」写入预设。`,
   )
   const vessel = resolveVessel(definition, {
     heroId: build.heroId,
@@ -46,7 +59,7 @@ function requireBuildEligibility(slot: SaveSlot, build: Build) {
   check(
     vessel.unlockState === 'unlocked' || exactEquipped,
     'profile',
-    '此容器的解锁依据不足，仅可原样复制当前装备。',
+    `「${vesselName}」的解锁状态待确认，目前仅可原样复制该容器的当前装备。要调整槽位，可在游戏中用此容器装备一件遗物，保存后重新导入。`,
   )
   const owned = new Map(slot.relics.map((r) => [r.stableInstanceId, r]))
   const used = new Set<string>()

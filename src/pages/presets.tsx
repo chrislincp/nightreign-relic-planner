@@ -302,14 +302,12 @@ interface LocalPresetRecordProps extends Pick<
 > {
   id: string
   draft: Draft
-  compatible: boolean
   exportIssue?: string
 }
 
 function LocalPresetRecord({
   id,
   draft,
-  compatible,
   exportIssue,
   onLoadDraft,
   onDeleteDraft,
@@ -318,7 +316,7 @@ function LocalPresetRecord({
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const title = id + '-name'
-  const canAdd = compatible && !exportIssue
+  const canAdd = !exportIssue
 
   return (
     <article className="record local-preset-record" id={id} aria-labelledby={title} tabIndex={-1}>
@@ -331,14 +329,13 @@ function LocalPresetRecord({
           <p>
             {vesselLabel(draft.vesselId)} · 已填{' '}
             {draft.orderedSlotAssignments.filter(Boolean).length} 槽
-            {compatible ? '' : ' · 需重新导入对应存档'}
           </p>
           <PresetSlotDots vesselId={draft.vesselId} assignments={draft.orderedSlotAssignments} />
         </div>
-        {compatible && exportIssue && <p>{exportIssue}</p>}
+        {exportIssue && <p>{exportIssue}</p>}
       </div>
       <div className="actions">
-        <button type="button" disabled={!compatible} onClick={() => onLoadDraft(draft)}>
+        <button type="button" onClick={() => onLoadDraft(draft)}>
           载入本地预设
         </button>
         {onAddLocalPreset && (
@@ -395,7 +392,7 @@ function HeroPresets({
   slot,
   fingerprint,
   build,
-  drafts,
+  drafts: allDrafts,
   filters,
   revealPreset,
   onLoadDraft,
@@ -411,6 +408,12 @@ function HeroPresets({
   const id = useId()
   const [addingCurrent, setAddingCurrent] = useState(false)
   const presets = slot?.presets ?? []
+  const drafts =
+    slot && fingerprint
+      ? allDrafts.filter(
+          (draft) => draft.sourceSaveFingerprint === fingerprint && draft.slotId === slot.slotId,
+        )
+      : []
   const active =
     slot?.activeLoadouts?.filter((record) => record.orderedSlotAssignments.some(Boolean)) ?? []
   const heroIds = [
@@ -421,13 +424,10 @@ function HeroPresets({
       ...drafts.map((draft) => draft.heroId),
     ]),
   ].sort((a, b) => a - b)
-  const matchesSlot = (draft: Draft) =>
-    draft.sourceSaveFingerprint === fingerprint && draft.slotId === slot?.slotId
   const defaultHeroId =
     heroIds.find((hid) => presets.some((preset) => preset.heroId === hid)) ??
-    drafts.find(matchesSlot)?.heroId ??
-    active[0]?.heroId ??
     drafts[0]?.heroId ??
+    active[0]?.heroId ??
     heroIds[0]
   const [chosenHeroId, setChosenHeroId] = useState(defaultHeroId)
   const [lastReveal, setLastReveal] = useState<typeof revealPreset>()
@@ -637,13 +637,15 @@ function HeroPresets({
                   <section className="panel">
                     <div className="section-heading">
                       <h2>本地预设</h2>
-                      <span>保存在当前浏览器 · 支持中文</span>
+                      <span>仅显示当前存档槽的本地预设</span>
                     </div>
                     {!heroDrafts.length ? (
                       <p className="empty">
-                        {drafts.length
-                          ? '此角色还没有保存的本地预设。'
-                          : '还没有保存的本地预设。在手动配装或智能配装保存后会显示在这里。'}
+                        {!slot
+                          ? '导入对应的存档副本后可查看本地预设。'
+                          : drafts.length
+                            ? '此角色还没有保存的本地预设。'
+                            : '此存档槽还没有保存的本地预设。'}
                       </p>
                     ) : (
                       heroDrafts.map((draft) => (
@@ -651,7 +653,6 @@ function HeroPresets({
                           key={draft.id}
                           id={localRecordId(draft.id)}
                           draft={draft}
-                          compatible={matchesSlot(draft)}
                           exportIssue={onAddLocalPreset ? localExportIssue : undefined}
                           onLoadDraft={onLoadDraft}
                           onDeleteDraft={onDeleteDraft}
@@ -682,7 +683,7 @@ function HeroPresets({
                     <div className="actions">
                       <button
                         type="button"
-                        disabled={!drafts.length && !filters.length}
+                        disabled={!allDrafts.length && !filters.length}
                         onClick={onClear}
                       >
                         清除此浏览器的本地预设和模板

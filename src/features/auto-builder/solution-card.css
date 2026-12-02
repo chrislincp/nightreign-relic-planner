@@ -149,6 +149,10 @@
 
 .solution-details {
   margin-bottom: 0.65rem;
+}
+
+.solution-details,
+.solution-preflight {
   overflow-wrap: anywhere;
 }
 

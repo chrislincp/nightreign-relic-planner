@@ -8,13 +8,23 @@ import {
   NATIVE_EXISTING_NAME,
   NATIVE_OTHER_HERO_NAME,
   NATIVE_RELIC_IDS,
+  NATIVE_REVENANT,
+  NATIVE_REVENANT_HERO_HEADER,
+  NATIVE_REVENANT_PRESET_NAME,
+  NATIVE_REVENANT_RELIC_IDS,
+  NATIVE_REVENANT_ROWS_START,
+  NATIVE_REVENANT_STARTER_ROW,
+  NATIVE_REVENANT_VESSEL_ROW,
   NATIVE_ROW_BYTES,
   NATIVE_ROWS_START,
+  NATIVE_SCHOLAR,
+  NATIVE_SCHOLAR_PRESET_NAME,
   NATIVE_SLOT_INDEX,
   NATIVE_TWIN,
   NATIVE_VESSEL,
   nativeExportSave,
   nativeRelicHandle,
+  revenantSolverSave,
 } from '../fixtures/native-export-save'
 
 function sha256(bytes: Buffer) {
@@ -46,8 +56,8 @@ function openCharacterEntry(bytes: Buffer) {
   return { content, start, end }
 }
 
-function rowOffset(index: number) {
-  return NATIVE_ROWS_START + index * NATIVE_ROW_BYTES
+function rowOffset(index: number, rowsStart = NATIVE_ROWS_START) {
+  return rowsStart + index * NATIVE_ROW_BYTES
 }
 
 function verifyNativeExport(
@@ -78,14 +88,14 @@ function verifyNativeExport(
   ).toBe(-1)
 }
 
-function writeExpectedName(expected: Buffer, index: number, name: string) {
-  const start = rowOffset(index) + 4
+function writeExpectedName(expected: Buffer, index: number, name: string, rowsStart?: number) {
+  const start = rowOffset(index, rowsStart) + 4
   expected.fill(0, start, start + 36)
   expected.write(name, start, 36, 'utf16le')
 }
 
-function clearExpectedRow(expected: Buffer, index: number) {
-  const row = rowOffset(index)
+function clearExpectedRow(expected: Buffer, index: number, rowsStart?: number) {
+  const row = rowOffset(index, rowsStart)
   expected.fill(0, row, row + NATIVE_ROW_BYTES)
   expected.writeUInt32LE(0xffffffff, row + 44)
 }
@@ -112,8 +122,12 @@ function writeExpectedAddition(
   order: readonly (number | null)[],
   startedAt: number,
   finishedAt: number,
+  target: { heroId: number; vesselId: number; rowsStart?: number } = {
+    heroId: 1,
+    vesselId: NATIVE_VESSEL,
+  },
 ) {
-  const addedRow = rowOffset(index)
+  const addedRow = rowOffset(index, target.rowsStart)
   expect(expected[addedRow]).toBe(0)
   const filetime = decrypted.readBigUInt64LE(addedRow + 72)
   expect(filetime % 10_000n).toBe(0n)
@@ -122,14 +136,14 @@ function writeExpectedAddition(
   expect(unixMs).toBeLessThanOrEqual(BigInt(finishedAt))
 
   for (let i = 0; i < 100; i++) {
-    const row = rowOffset(i)
+    const row = rowOffset(i, target.rowsStart)
     if (expected[row] === 1) expected[row + 3]++
   }
-  clearExpectedRow(expected, index)
+  clearExpectedRow(expected, index, target.rowsStart)
   expected[addedRow] = 1
-  expected[addedRow + 1] = 1
-  writeExpectedName(expected, index, name)
-  expected.writeUInt32LE(NATIVE_VESSEL, addedRow + 44)
+  expected[addedRow + 1] = target.heroId
+  writeExpectedName(expected, index, name, target.rowsStart)
+  expected.writeUInt32LE(target.vesselId, addedRow + 44)
   for (const [slot, relic] of order.entries()) {
     expected.writeUInt32LE(nativeRelicHandle(relic), addedRow + 48 + slot * 4)
   }
@@ -248,6 +262,29 @@ async function addPreset(page: Page, name: string) {
   await expect(preset(page, name)).toBeVisible()
 }
 
+async function saveLocalPreset(page: Page, name: string) {
+  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(name)
+  await page.getByRole('button', { name: '保存预设', exact: true }).click()
+  await page.getByRole('button', { name: '前往查看', exact: true }).click()
+  const local = page.getByRole('article', { name, exact: true })
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+}
+
+async function stageLocalPreset(page: Page, localName: string, gameName: string) {
+  const local = page.getByRole('article', { name: localName, exact: true })
+  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `将「${localName}」加入游戏预设` })
+  const gameInput = dialog.getByRole('textbox', { name: '预设名称', exact: true })
+  await expect(gameInput).toHaveValue('')
+  const stage = dialog.getByRole('button', { name: '加入游戏预设', exact: true })
+  await expect(stage).toBeDisabled()
+  await gameInput.fill(gameName)
+  await stage.click()
+  await expect(dialog).toBeHidden()
+  await expect(preset(page, gameName).getByText('待导出', { exact: true })).toBeVisible()
+  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+}
+
 async function renamePreset(page: Page, index: number, name: string, newName: string) {
   await preset(page, name, index).getByRole('button', { name: '编辑名称', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: `编辑「${name}（记录 #${index}）」的名称` })
@@ -268,7 +305,7 @@ async function deletePreset(page: Page, index: number, name: string) {
   await expect(dialog).toBeHidden()
 }
 
-async function reimportSave(page: Page, path: string, exported: Buffer) {
+async function reimportSave(page: Page, path: string, exported: Buffer, hero = '追踪者') {
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: '关闭存档', exact: true }).click()
   await expect(page.getByRole('heading', { name: '导入存档副本', exact: true })).toBeVisible()
@@ -276,7 +313,7 @@ async function reimportSave(page: Page, path: string, exported: Buffer) {
   await navigate(page, '备份与导出')
   await expect(page.getByText(sha256(exported), { exact: true })).toBeVisible()
   await navigate(page, '预设管理')
-  await selectHero(page, '追踪者')
+  await selectHero(page, hero)
 }
 
 async function expectOriginalBackup(
@@ -312,6 +349,145 @@ const scenarios = [
   { mode: 'ordinary', name: 'E2E Ordinary', order: [0, 1, 2, null, null, null] },
   { mode: 'deep', name: 'E2E Deep', order: [1, 0, 2, 4, 3, 5] },
 ] as const
+
+const revenantLocalName = '复仇者离线配装'
+const revenantGameName = 'Revenant Build'
+const revenantWriteWarning = /尚不能确认复仇者的游戏预设写入资格/
+
+function expectRevenantSource(original: Buffer, withVesselEquipment: boolean) {
+  const { content } = openCharacterEntry(original)
+  const hero = NATIVE_REVENANT_HERO_HEADER
+  const starter = NATIVE_REVENANT_STARTER_ROW
+  const chalice = NATIVE_REVENANT_VESSEL_ROW
+  const oldPreset = NATIVE_REVENANT_ROWS_START
+  expect(content[hero]).toBe(NATIVE_REVENANT.heroId)
+  expect(content[hero + 1], 'selected native preset').toBe(0xff)
+  expect(content.readUInt32LE(hero + 4)).toBe(content.readUInt32LE(starter))
+  expect(content.readUInt32LE(starter)).toBe(6000)
+  expect(content.subarray(starter + 4, starter + 28)).toEqual(Buffer.alloc(24))
+  expect(content.readUInt32LE(chalice)).toBe(NATIVE_REVENANT.vesselId)
+  const equipment = Buffer.alloc(24)
+  if (withVesselEquipment) equipment.writeUInt32LE(nativeRelicHandle(0))
+  expect(content.subarray(chalice + 4, chalice + 28)).toEqual(equipment)
+  expect(content[oldPreset]).toBe(1)
+  expect(content[oldPreset + 1]).toBe(NATIVE_REVENANT.heroId)
+  expect(content.readUInt32LE(oldPreset + 44)).toBe(NATIVE_REVENANT.vesselId)
+  expect(content.readUInt32LE(oldPreset + 56)).toBe(nativeRelicHandle(2))
+}
+
+async function solveRevenant(page: Page) {
+  await navigate(page, '预设管理')
+  await selectHero(page, '复仇者')
+  await expectTotal(page, 1)
+  const old = preset(page, NATIVE_REVENANT_PRESET_NAME, 0)
+  await expect(old).toContainText('复仇者 · 追忆容器 · 已填 1 槽')
+  await expect(old).not.toContainText('游戏当前选中')
+  await navigate(page, '智能配装')
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: '复仇者', exact: true }) })
+    .click()
+  await page.getByRole('button', { name: '生成方案', exact: true }).click()
+  return page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: /复仇者 · 追忆容器/ }) })
+    .first()
+}
+
+async function expectRevenantLoadout(page: Page) {
+  await expect(page.getByRole('heading', { name: '手动配装', exact: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: '复仇者', exact: true })).toBeChecked()
+  await expect(
+    page.getByRole('button', { name: '复仇者 · 追忆容器', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  for (const [slot, itemId] of NATIVE_REVENANT_RELIC_IDS.entries()) {
+    await expect(slotButton(page, slot)).toContainText(`普通遗物 #${itemId}`)
+  }
+}
+
+test('exports and reimports a solved Revenant preset with independent chalice equipment', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    revenantSolverSave(true),
+  )
+  expectRevenantSource(original, true)
+  const result = await solveRevenant(page)
+  const apply = result.getByRole('button', { name: '应用方案', exact: true })
+  await expect(apply).toBeEnabled()
+  await expect(result.getByText(/游戏预设预检未通过/)).toHaveCount(0)
+  await apply.click()
+  await expectRevenantLoadout(page)
+  await saveLocalPreset(page, revenantLocalName)
+  const startedAt = Date.now()
+  await stageLocalPreset(page, revenantLocalName, revenantGameName)
+  await expectTotal(page, 2)
+
+  await navigate(page, '备份与导出')
+  const path = testInfo.outputPath('synthetic-revenant.sl2')
+  const exported = await downloadSave(page, '导出游戏存档', path)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedAddition(
+      expected,
+      decrypted,
+      1,
+      revenantGameName,
+      [0, 1, 2, null, null, null],
+      startedAt,
+      Date.now(),
+      { ...NATIVE_REVENANT, rowsStart: NATIVE_REVENANT_ROWS_START },
+    )
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, path, exported, '复仇者')
+  await expectTotal(page, 2)
+  await expect(preset(page, NATIVE_REVENANT_PRESET_NAME, 0)).toContainText('已填 1 槽')
+  const added = preset(page, revenantGameName, 1)
+  await expect(added.getByText('游戏原生', { exact: true })).toBeVisible()
+  await added.getByRole('button', { name: '载入配装', exact: true }).click()
+  await expectRevenantLoadout(page)
+  expectPrivate()
+})
+
+test('warns before applying a solved Revenant preset backed only by ownership and history', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    revenantSolverSave(false),
+  )
+  expectRevenantSource(original, false)
+  const result = await solveRevenant(page)
+  const apply = result.getByRole('button', { name: '应用方案', exact: true })
+  await expect(result.getByText(revenantWriteWarning)).toBeVisible()
+  await expect(apply).toHaveAccessibleDescription(revenantWriteWarning)
+  await expect(apply).toBeEnabled()
+  await apply.click()
+  await saveLocalPreset(page, revenantLocalName)
+
+  const local = page.getByRole('article', { name: revenantLocalName, exact: true })
+  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `将「${revenantLocalName}」加入游戏预设` })
+  await dialog.getByRole('textbox', { name: '预设名称', exact: true }).fill(revenantGameName)
+  await dialog.getByRole('button', { name: '加入游戏预设', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText(revenantWriteWarning)
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expectTotal(page, 1)
+  await expect(preset(page, revenantGameName)).toHaveCount(0)
+
+  await navigate(page, '备份与导出')
+  await expect(page.getByRole('button', { name: '导出游戏存档', exact: true })).toBeDisabled()
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+  expectPrivate()
+})
 
 for (const { mode, name, order } of scenarios) {
   test(`exports and reimports a modified ${mode} native preset offline`, async ({
@@ -368,11 +544,7 @@ test('stages the selected local preset for export without replacing the current 
     nativeExportSave(),
   )
   await buildLoadout(page, order)
-  await page.getByRole('textbox', { name: '预设名称', exact: true }).fill(localName)
-  await page.getByRole('button', { name: '保存预设', exact: true }).click()
-  await page.getByRole('button', { name: '前往查看', exact: true }).click()
-  const local = page.getByRole('article', { name: localName, exact: true })
-  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await saveLocalPreset(page, localName)
   await expectTotal(page, 2)
 
   await navigate(page, '备份与导出')
@@ -381,17 +553,7 @@ test('stages the selected local preset for export without replacing the current 
   await expectCurrentEquipment(page)
   await navigate(page, '预设管理')
 
-  await local.getByRole('button', { name: '加入游戏预设', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: `将「${localName}」加入游戏预设` })
-  const gameInput = dialog.getByRole('textbox', { name: '预设名称', exact: true })
-  await expect(gameInput).toHaveValue('')
-  const stage = dialog.getByRole('button', { name: '加入游戏预设', exact: true })
-  await expect(stage).toBeDisabled()
-  await gameInput.fill(gameName)
-  await stage.click()
-  await expect(dialog).toBeHidden()
-  await expect(preset(page, gameName).getByText('待导出', { exact: true })).toBeVisible()
-  await expect(local.getByText('本地', { exact: true })).toBeVisible()
+  await stageLocalPreset(page, localName, gameName)
   await expectTotal(page, 3)
 
   await navigate(page, '备份与导出')
@@ -402,6 +564,77 @@ test('stages the selected local preset for export without replacing the current 
   })
   await reimportSave(page, output, exported)
   await expectPresetLoadout(page, 2, gameName, order)
+  await expectCurrentEquipment(page)
+  expectPrivate()
+})
+
+test('exports a local Scholar preset with an empty selected starter loadout offline', async ({
+  page,
+  context,
+}, testInfo) => {
+  const localName = '学者离线预设'
+  const gameName = 'Scholar Local'
+  const starter = '学者 · 初始容器'
+  const empty = [null, null, null, null, null, null]
+  const order = [0, null, null, null, null, null]
+  const output = testInfo.outputPath('synthetic-scholar.sl2')
+  const { input, original, expectPrivate } = await importOfflineFixture(
+    page,
+    context,
+    testInfo,
+    nativeExportSave(2, { selectedScholar: true }),
+  )
+  await navigate(page, '预设管理')
+  await selectHero(page, '学者')
+  await expectTotal(page, 3)
+  const selected = preset(page, NATIVE_SCHOLAR_PRESET_NAME, 2)
+  await expect(selected).toContainText(`${starter} · 已填 0 槽`)
+  await expect(selected).toContainText('游戏当前选中')
+  await expect(preset(page, gameName)).toHaveCount(0)
+  await expectPresetLoadout(page, 2, NATIVE_SCHOLAR_PRESET_NAME, empty)
+
+  await buildLoadout(page, order)
+  await expect(page.getByRole('radio', { name: '学者', exact: true })).toBeChecked()
+  await expect(page.getByRole('button', { name: starter, exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await saveLocalPreset(page, localName)
+  await selectHero(page, '追踪者')
+  await expectCurrentEquipment(page)
+  await navigate(page, '预设管理')
+  await selectHero(page, '学者')
+  await stageLocalPreset(page, localName, gameName)
+  await expectTotal(page, 4)
+  await expect(selected).toContainText('游戏当前选中')
+
+  await navigate(page, '手动配装')
+  await expect(page.getByRole('radio', { name: '追踪者', exact: true })).toBeChecked()
+  await expectLoadout(page, NATIVE_EQUIPPED)
+  await navigate(page, '备份与导出')
+  const startedAt = Date.now()
+  const exported = await downloadSave(page, '导出游戏存档', output)
+  verifyNativeExport(original, exported, (expected, decrypted) => {
+    writeExpectedAddition(
+      expected,
+      decrypted,
+      3,
+      gameName,
+      order,
+      startedAt,
+      Date.now(),
+      NATIVE_SCHOLAR,
+    )
+  })
+  await expectOriginalBackup(page, input, original, testInfo.outputPath('synthetic-backup.sl2'))
+
+  await reimportSave(page, output, exported, '学者')
+  await expectTotal(page, 4)
+  await expect(preset(page, gameName, 3).getByText('游戏原生', { exact: true })).toBeVisible()
+  await expect(selected).toContainText('游戏当前选中')
+  await expectPresetLoadout(page, 3, gameName, order)
+  await expectPresetLoadout(page, 2, NATIVE_SCHOLAR_PRESET_NAME, empty)
+  await selectHero(page, '追踪者')
   await expectCurrentEquipment(page)
   expectPrivate()
 })
@@ -811,7 +1044,7 @@ test('preflight refuses addition when an apparent empty row has an unknown shape
     page,
     context,
     testInfo,
-    nativeExportSave(2, 2),
+    nativeExportSave(2, { opaqueEmptyRow: 2 }),
   )
   await navigate(page, '预设管理')
   await selectHero(page, '追踪者')
