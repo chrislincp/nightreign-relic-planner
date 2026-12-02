@@ -45,7 +45,7 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
   const heldVessels = new Set(slot.ownedVesselIds)
   let equippedDepth = false
   const owned = new Map(slot.relics.map((relic) => [relic.stableInstanceId, relic]))
-  function observe({ heroId, vesselId, orderedSlotAssignments }: ActiveLoadout) {
+  function observe({ heroId, vesselId, orderedSlotAssignments }: ActiveLoadout, selected = false) {
     const definition = gameRules.vessels.get(vesselId)
     if (
       !supported(vesselId) ||
@@ -74,16 +74,25 @@ function snapshotAccess(slot: SaveSlot, purpose: 'planning' | 'native-preset') {
       used.add(id)
       return true
     })
-    if (valid && used.size > 0) {
-      availableHeroes.add(heroId)
-      equippedVessels.add(vesselId)
-      if (orderedSlotAssignments.slice(3).some((id) => id !== null)) equippedDepth = true
-    }
+    if (!valid) return
+    // A verified preset selection can establish the hero even with all six slots empty.
+    if (used.size || selected) availableHeroes.add(heroId)
+    if (!used.size) return
+    equippedVessels.add(vesselId)
+    if (orderedSlotAssignments.slice(3).some((id) => id !== null)) equippedDepth = true
   }
 
-  slot.activeLoadouts?.forEach(observe)
+  for (const active of slot.activeLoadouts ?? []) {
+    const selected =
+      planning &&
+      slot.presets?.some(
+        (preset) =>
+          preset.selected && preset.heroId === active.heroId && preset.vesselId === active.vesselId,
+      )
+    observe(active, selected)
+  }
   if (planning) {
-    slot.planningLoadouts?.forEach(observe)
+    for (const loadout of slot.planningLoadouts ?? []) observe(loadout)
     for (const preset of slot.presets ?? []) {
       if (heldVessels.has(preset.vesselId)) observe(preset)
     }

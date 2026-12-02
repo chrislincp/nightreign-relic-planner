@@ -7,7 +7,14 @@ import {
   makeSyntheticContainer,
   makeSyntheticSlot,
 } from '@/domain/save/format.fixture'
-import { heroUnlock, nativePresetAccess, pendingVesselOptions, vesselAccess } from './access'
+import { makePresetAddSlot } from '@/domain/save/preset-add.fixture'
+import {
+  heroUnlock,
+  nativePresetAccess,
+  pendingVesselOptions,
+  planningAccess,
+  vesselAccess,
+} from './access'
 import { initialPlanner, vesselOptions } from './planner'
 
 async function snapshot(): Promise<SaveSlot> {
@@ -31,6 +38,125 @@ function equipped(
     ),
   }
 }
+
+async function emptyDuchessSnapshot(
+  currentVesselId: number,
+  history?: { heroId: number; vesselId: number; selected: boolean; deepRelic?: boolean },
+): Promise<SaveSlot> {
+  const raw = makePresetAddSlot(history ? 1 : 0)
+  const heroes = PRESET_MARKER + 0x21a + 20
+  const vessels = heroes + 10 * 120
+  const firstPreset = vessels + 70 * 28 + 4
+  raw[heroes + 1] = 0xff // Clear the fixture's Wylder selector.
+  raw.fill(0, vessels + 4, vessels + 28) // Remove the fixture's Wylder assignments.
+  raw.writeUInt32LE(currentVesselId, heroes + 3 * 120 + 4)
+  if (history) {
+    raw[firstPreset + 1] = history.heroId
+    raw.writeUInt32LE(history.vesselId, firstPreset + 44)
+    raw.fill(0, firstPreset + 48, firstPreset + 72)
+    if (history.deepRelic) raw.writeUInt32LE(HANDLE + 2, firstPreset + 60)
+    if (history.selected) raw[heroes + (history.heroId - 1) * 120 + 1] = 0
+  }
+
+  const [slot] = (await parseSave(makeSyntheticContainer(raw))).slots
+  expect(slot.ownedVesselIds).toEqual([1002]) // The only held vessel belongs to Wylder.
+  expect(
+    slot.activeLoadouts?.every((row) => row.orderedSlotAssignments.every((id) => id === null)),
+  ).toBe(true)
+  expect(slot.activeLoadouts?.find((row) => row.heroId === 4)).toEqual(
+    equipped(slot, 4, currentVesselId),
+  )
+  expect(slot.planningLoadouts).toEqual([])
+  expect(slot.presets).toEqual(
+    history
+      ? [
+          {
+            ...equipped(
+              slot,
+              history.heroId,
+              history.vesselId,
+              null,
+              null,
+              null,
+              history.deepRelic ? 2 : null,
+            ),
+            name: 'Preset1',
+            recordIndex: 0,
+            ...(history.selected && { selected: true }),
+          },
+        ]
+      : [],
+  )
+  return slot
+}
+
+describe('ROSTER-EMPTY selected native preset evidence', () => {
+  it.each([
+    { vesselId: 4000, deepRelic: false },
+    { vesselId: 4000, deepRelic: true },
+    { vesselId: 4001, deepRelic: false },
+  ])(
+    'makes Duchess available for planning with vessel $vesselId and saved depth relic $deepRelic',
+    async ({ vesselId, deepRelic }) => {
+      const slot = await emptyDuchessSnapshot(vesselId, {
+        heroId: 4,
+        vesselId,
+        selected: true,
+        deepRelic,
+      })
+      const planning = planningAccess(slot)
+      expect(planning.heroState(4)).toBe('unlocked')
+      expect(planning.heroState(6)).toBe('unknown')
+      expect(planning.vesselEvidence(4, 4000)).toBe('starting')
+      expect(vesselOptions(slot, 4, vesselId)).toEqual([4000])
+      expect(planning.deepState).toBe('unknown')
+
+      const native = nativePresetAccess(slot)
+      expect(native.heroState(4)).toBe('unknown')
+      expect(native.vesselState(4, 4000)).toBe('unknown')
+      expect(native.vesselState(4, 4001)).toBe('unknown')
+      expect(native.deepState).toBe('unknown')
+    },
+  )
+
+  it.each([
+    { reason: 'default empty rows', currentVesselId: 4000 },
+    {
+      reason: 'an unselected preset',
+      currentVesselId: 4000,
+      history: { heroId: 4, vesselId: 4000, selected: false },
+    },
+    {
+      reason: 'a selected preset for a different vessel',
+      currentVesselId: 4000,
+      history: { heroId: 4, vesselId: 4001, selected: true },
+    },
+    {
+      reason: 'another hero’s selected preset for the same shared vessel',
+      currentVesselId: 19000,
+      history: { heroId: 6, vesselId: 19000, selected: true },
+    },
+  ])('keeps Duchess unknown with $reason', async ({ currentVesselId, history }) => {
+    const slot = await emptyDuchessSnapshot(currentVesselId, history)
+    expect(planningAccess(slot).heroState(4)).toBe('unknown')
+    expect(vesselOptions(slot, 4, currentVesselId)).toEqual([])
+  })
+
+  it('honors explicit hero, vessel and depth locks with a matching selected preset', async () => {
+    const slot = await emptyDuchessSnapshot(4000, { heroId: 4, vesselId: 4000, selected: true })
+    const heroLocked = planningAccess({ ...slot, unlockedHeroes: [1] })
+    expect(heroLocked.heroState(4)).toBe('locked')
+    expect(heroLocked.vesselState(4, 4000)).toBe('locked')
+
+    const vesselLocked = planningAccess({ ...slot, unlockedVessels: [1000] })
+    expect(vesselLocked.heroState(4)).toBe('unknown')
+    expect(vesselLocked.vesselState(4, 4000)).toBe('locked')
+
+    const depthLocked = planningAccess({ ...slot, deepUnlockState: 'locked' })
+    expect(depthLocked.heroState(4)).toBe('unlocked')
+    expect(depthLocked.deepState).toBe('locked')
+  })
+})
 
 describe('snapshot evidence for local planning', () => {
   it('reads positive held goods independently of loadouts, resolving the reviewed vessel item IDs', async () => {
