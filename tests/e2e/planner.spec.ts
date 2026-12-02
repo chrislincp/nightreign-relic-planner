@@ -1173,6 +1173,10 @@ test('uses the same floating menu for inventory sorting with keyboard and outsid
   await page.getByRole('heading', { name: '遗物仓库', exact: true }).click()
   await expect(list).toBeHidden()
   await expect(sort).toHaveAttribute('aria-expanded', 'false')
+  const reset = page.getByRole('button', { name: '重置', exact: true })
+  await reset.click()
+  await expect(sort).toHaveText('词条命中数')
+  await expect(reset).toBeDisabled()
 })
 
 test('chooses a vessel for a required Balancers relic and a searched effect offline', async ({

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
 import type { EditorPatch } from '@/features/presets/session-edits'
 import { exportVerifiedTransaction } from '@/domain/save/transaction/download'
@@ -29,7 +29,7 @@ export function ExportSave({
       ? '此存档仅支持原样导出。可使用「校验并下载未修改存档」。'
       : '没有待导出的游戏预设变更。可在「预设管理」将本地预设加入游戏预设，或新增、改名、删除游戏预设。'
 
-  useEffect(() => () => task.current?.abort(), [active, session])
+  useLayoutEffect(() => () => task.current?.abort(), [active, session, patches])
 
   async function validate(changes: EditorPatch[]) {
     if (task.current) return
@@ -135,7 +135,12 @@ export function ExportSave({
             <h2>待导出的变更</h2>
             <div className="actions" style={{ marginTop: 0 }}>
               {patches.length > 1 && onClearPatches && (
-                <button type="button" className="danger" onClick={onClearPatches}>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={validating}
+                  onClick={onClearPatches}
+                >
                   全部撤销
                 </button>
               )}
@@ -163,6 +168,7 @@ export function ExportSave({
                         type="button"
                         className="quiet"
                         aria-label={`撤销变更：${summary}`}
+                        disabled={validating}
                         onClick={() => onUndoPatch(index)}
                       >
                         撤销

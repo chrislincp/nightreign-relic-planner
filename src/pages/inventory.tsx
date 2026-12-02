@@ -104,7 +104,7 @@ export function Inventory({
             <button
               type="button"
               className="btn-count-host"
-              disabled={activeFilterCount === 0}
+              disabled={activeFilterCount === 0 && filter.order === 'matches'}
               onClick={resetFilter}
             >
               重置

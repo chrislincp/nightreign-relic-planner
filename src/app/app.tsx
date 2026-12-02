@@ -68,7 +68,7 @@ export function App() {
     text: string
     error?: boolean
     preset?: Pick<Draft, 'id' | 'heroId'>
-    undo?: () => void
+    undo?: () => boolean
   }>()
   const [confirmRequest, setConfirmRequest] =
     useState<Omit<ConfirmDialogProps, 'onConfirm' | 'onCancel'>>()
@@ -584,8 +584,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        notice.undo?.()
-                        setNotice({ text: '已撤销删除。' })
+                        if (notice.undo?.()) setNotice({ text: '已撤销删除。' })
                       }}
                     >
                       撤销
@@ -714,10 +713,13 @@ export function App() {
                     text: `已删除本地预设「${removed.name}」。`,
                     undo: () => {
                       const currentPrefs = readPreferences()
-                      if (currentPrefs.drafts.some((item) => item.id === removed.id)) return
+                      if (currentPrefs.drafts.some((item) => item.id === removed.id)) {
+                        setPreferences(currentPrefs)
+                        return true
+                      }
                       const restored = [...currentPrefs.drafts]
                       restored.splice(Math.min(removedIndex, restored.length), 0, removed)
-                      commitPreferences({ ...currentPrefs, drafts: restored })
+                      return commitPreferences({ ...currentPrefs, drafts: restored })
                     },
                   })
                 }
@@ -735,10 +737,13 @@ export function App() {
                     text: `已删除筛选模板「${removed.name}」。`,
                     undo: () => {
                       const currentPrefs = readPreferences()
-                      if (currentPrefs.filters.some((item) => item.id === removed.id)) return
+                      if (currentPrefs.filters.some((item) => item.id === removed.id)) {
+                        setPreferences(currentPrefs)
+                        return true
+                      }
                       const restored = [...currentPrefs.filters]
                       restored.splice(Math.min(removedIndex, restored.length), 0, removed)
-                      commitPreferences({ ...currentPrefs, filters: restored })
+                      return commitPreferences({ ...currentPrefs, filters: restored })
                     },
                   })
                 }

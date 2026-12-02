@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  NATIVE_EXISTING_NAME,
+  NATIVE_OTHER_HERO_NAME,
+  nativeExportSave,
+} from '../fixtures/native-export-save'
+import {
   FIXTURE_NAME,
   GUARDIAN_PRESET_NAME,
   PRESET_NAME,
@@ -252,4 +257,91 @@ test('undoes a staged export patch and restores a deleted local preset', async (
   await expect(local).toHaveCount(0)
   await page.locator('.global-notice').getByRole('button', { name: '撤销', exact: true }).click()
   await expect(local).toBeVisible()
+})
+
+test('locks staged undo during export and ignores a late result after canceling', async ({
+  page,
+}) => {
+  await importSave(page, nativeExportSave())
+  await navigate(page, '预设管理')
+  for (const [hero, current, slots, staged] of [
+    ['追踪者', NATIVE_EXISTING_NAME, 6, 'Pending Wylder'],
+    ['守护者', NATIVE_OTHER_HERO_NAME, 1, 'Pending Guardian'],
+  ] as const) {
+    await selectHero(page, hero)
+    await record(page, current, slots)
+      .getByRole('button', { name: '编辑名称', exact: true })
+      .click()
+    const rename = page.getByRole('dialog', { name: /^编辑/ })
+    await rename.getByRole('textbox', { name: '预设名称', exact: true }).fill(staged)
+    await rename.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(record(page, staged, slots)).toBeVisible()
+  }
+
+  const exportGate = await page.evaluateHandle(() => {
+    const downloads: string[] = []
+    let replyType: string | undefined
+    let deliverReply: (() => Promise<void>) | undefined
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (event.target instanceof HTMLAnchorElement && event.target.download) {
+          downloads.push(event.target.download)
+        }
+      },
+      true,
+    )
+
+    const postMessage = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (message, transfer) {
+      if (message?.type === 'export') {
+        const receive = this.onmessage
+        // Hold the real reply on the page side so it can be delivered after Worker termination.
+        this.onmessage = (event) => {
+          if (event.data?.requestId === message.requestId) {
+            replyType = event.data.type
+            deliverReply = async () => {
+              await receive?.call(this, event)
+            }
+          } else {
+            receive?.call(this, event)
+          }
+        }
+      }
+      Reflect.apply(postMessage, this, transfer === undefined ? [message] : [message, transfer])
+    }
+    return { replyType: () => replyType, deliverReply: () => deliverReply?.(), downloads }
+  })
+
+  await navigate(page, '备份与导出')
+  const undoRows = page.getByRole('button', { name: /^撤销变更：/ })
+  const undoWylder = page.getByRole('button', { name: /^撤销变更：.*Pending Wylder$/ })
+  const undoGuardian = page.getByRole('button', { name: /^撤销变更：.*Pending Guardian$/ })
+  const undoAll = page.getByRole('button', { name: '全部撤销', exact: true })
+  const exportSave = page.getByRole('button', { name: '导出游戏存档', exact: true })
+  const cancel = page.getByRole('button', { name: '取消校验', exact: true })
+  await expect(undoRows).toHaveCount(2)
+  await expect(undoWylder).toBeEnabled()
+  await expect(undoGuardian).toBeEnabled()
+  await expect(undoAll).toBeEnabled()
+  await exportSave.click()
+  await expect
+    .poll(() => exportGate.evaluate((gate) => gate.replyType()), { timeout: 10_000 })
+    .toBe('export-modified')
+  await expect(cancel).toBeVisible()
+  await expect(undoWylder).toBeDisabled()
+  await expect(undoGuardian).toBeDisabled()
+  await expect(undoAll).toBeDisabled()
+
+  await cancel.click()
+  await expect(page.getByRole('status').filter({ hasText: '已取消导出校验。' })).toBeVisible()
+  await expect(undoWylder).toBeEnabled()
+  await expect(undoGuardian).toBeEnabled()
+  await expect(undoAll).toBeEnabled()
+  await undoWylder.click()
+  await expect(undoRows).toHaveCount(1)
+  await expect(undoGuardian).toBeEnabled()
+
+  await exportGate.evaluate((gate) => gate.deliverReply())
+  expect(await exportGate.evaluate((gate) => gate.downloads)).toEqual([])
 })
