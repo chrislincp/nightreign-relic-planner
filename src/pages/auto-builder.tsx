@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
+import { relicEffectOptions } from '@/domain/effect/search'
 import type { SaveSlot } from '@/domain/save'
 import type {
   MatchStrategy,
@@ -150,17 +151,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     () => new Map(slot.relics.map((relic) => [relic.stableInstanceId, relic])),
     [slot.relics],
   )
-  const effectOptions = useMemo(
-    () => ({
-      positive: [...new Set(slot.relics.flatMap((relic) => relic.positiveEffects))].sort(
-        (a, b) => a - b,
-      ),
-      negative: [...new Set(slot.relics.flatMap((relic) => relic.negativeEffects))].sort(
-        (a, b) => a - b,
-      ),
-    }),
-    [slot.relics],
-  )
+  const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const deepOnlyEffects = useMemo(() => {
     const ordinary = { positive: new Set<number>(), negative: new Set<number>() }
     const deep = { positive: new Set<number>(), negative: new Set<number>() }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
+import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory } from '@/domain/inventory/filter'
 import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
@@ -136,17 +137,7 @@ export function ManualBuilder({
     build.slotId,
     slot.relics,
   ])
-  const effectOptions = useMemo(
-    () => ({
-      positive: [...new Set(eligible.flatMap((relic) => relic.positiveEffects))].sort(
-        (a, b) => a - b,
-      ),
-      negative: [...new Set(eligible.flatMap((relic) => relic.negativeEffects))].sort(
-        (a, b) => a - b,
-      ),
-    }),
-    [eligible],
-  )
+  const effectOptions = useMemo(() => relicEffectOptions(eligible), [eligible])
   const activePositive = effectOptions.positive.includes(Number(positiveEffect))
     ? positiveEffect
     : ''

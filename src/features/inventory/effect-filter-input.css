@@ -1,0 +1,33 @@
+.effect-filter-input {
+  margin-block: 0.35rem;
+}
+
+.effect-filter-selections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0.4rem 0 0;
+  list-style: none;
+}
+
+.effect-filter-selections li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-inline-start: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--selected);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.effect-filter-selections button {
+  flex: none;
+  min-height: 2rem;
+  min-width: 2rem;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.25rem;
+}
