@@ -1222,19 +1222,6 @@ button.hero-tab {
   margin-bottom: 0.65rem;
 }
 
-.relaxations {
-  border-top: 1px solid var(--line);
-  padding-top: 0.85rem;
-  margin-top: 0.8rem;
-}
-
-.relaxations ul {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
 .selected-target-effects {
   list-style: none;
   display: flex;

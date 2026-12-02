@@ -17,6 +17,7 @@ import type {
   SolverResponse,
 } from '@/domain/solver/types'
 import { resolveVessel, vesselSlots } from '@/domain/vessel/eligibility'
+import { RelaxationSuggestions } from '@/features/auto-builder/relaxation-suggestions'
 import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/relaxations'
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
@@ -451,16 +452,6 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     })
   }
   const stats = (outcome ?? progress)?.statistics
-  const relaxations =
-    outcome?.status === 'no-solution'
-      ? suggestedRelaxations({
-          diagnostics: outcome.diagnostics,
-          targets: activeTargets,
-          banCurses,
-          requiredIds,
-          canSearchMoreVessels: !locksApply && allVessels.length > searched.length,
-        })
-      : []
   const diagnosticDetails = outcome?.diagnostics.map((diagnostic, index) => {
     const position = diagnostic.slotId?.match(/^(normal|deep)-(\d+)$/)
     const target =
@@ -837,17 +828,17 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <section className="relaxations">
               <h3>可调整的条件</h3>
               <p className="muted">选择一项调整后，再开始一次新的搜索。</p>
-              {relaxations.length ? (
-                <ul>
-                  {relaxations.map((change) => (
-                    <li key={change.label}>
-                      <button onClick={() => relax(change)}>{change.label}</button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">可缩小指定遗物范围，或检查槽位颜色、目标次数及排除项。</p>
-              )}
+              <RelaxationSuggestions
+                suggestions={suggestedRelaxations({
+                  diagnostics: outcome.diagnostics,
+                  targets: activeTargets,
+                  banCurses,
+                  requiredIds,
+                  canSearchMoreVessels: !locksApply && allVessels.length > searched.length,
+                })}
+                instanceById={instanceById}
+                onChange={relax}
+              />
               {!!diagnosticDetails?.length && (
                 <details>
                   <summary>查看未找到方案的原因</summary>

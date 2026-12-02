@@ -382,6 +382,112 @@ test('keeps exact batch IDs and loads an existing ID-only inventory template', a
   await expect(selected.getByRole('listitem')).toHaveCount(2)
 })
 
+test('shows the exact relics and target alternatives in no-solution adjustments', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await importFixture(page, plannerEffectsSave())
+  await navigate(page, '智能配装')
+  const requiredTab = page.getByRole('tab', { name: '必带遗物', exact: true })
+  const targetTab = page.getByRole('tab', { name: '目标词条', exact: true })
+  const advancedTab = page.getByRole('tab', { name: '高级设置', exact: true })
+  const requiredPanel = page.getByRole('tabpanel', { name: '必带遗物', exact: true })
+  await requiredTab.click()
+  const inventory = requiredPanel.getByRole('listbox', { name: '遗物列表' })
+  const duplicatedName = inventory.getByRole('option', { name: /深夜遗物 #30000/ })
+  await expect(duplicatedName).toHaveCount(2)
+  const cursed = duplicatedName.filter({ hasText: chineseLabels[6_820_000] })
+  await cursed.click()
+  const addRequired = requiredPanel.getByRole('button', { name: '添加为必带遗物' })
+  await addRequired.click()
+  await expect(duplicatedName).toHaveCount(1)
+  await duplicatedName.click()
+  await addRequired.click()
+
+  await targetTab.click()
+  const firstTarget = page.getByRole('group', { name: '目标 1', exact: true })
+  const secondTarget = page.getByRole('group', { name: '目标 2', exact: true })
+  async function selectEffect(target: Locator, id: number) {
+    const input = target.getByRole('combobox', { name: '目标词条', exact: true })
+    await input.scrollIntoViewIfNeeded()
+    await input.fill('#' + id)
+    const menu = await dropdownList(input)
+    await menu.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
+  }
+  await selectEffect(firstTarget, 6_001_400)
+  await selectEffect(firstTarget, 7_000_002)
+  await firstTarget.getByText('目标高级设置', { exact: true }).click()
+  const firstMinimum = firstTarget.getByRole('spinbutton', { name: '最少次数', exact: true })
+  const firstMaximum = firstTarget.getByRole('spinbutton', { name: '最多次数', exact: true })
+  await firstMinimum.fill('3')
+  await firstMaximum.fill('3')
+  await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
+  await selectEffect(secondTarget, 7_001_000)
+  const secondMaximum = secondTarget.getByRole('spinbutton', { name: '最多次数', exact: true })
+  await secondMaximum.fill('1')
+  await advancedTab.click()
+  const banCurses = page.getByRole('checkbox', { name: '禁止全部诅咒', exact: true })
+  await banCurses.check()
+
+  const generate = page.getByRole('button', { name: '生成方案', exact: true })
+  const noSolution = page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })
+  await generate.click()
+  await expect(noSolution).toBeVisible()
+  const results = page.getByRole('tabpanel', { name: '查看方案', exact: true })
+  const requiredAdvice = results.getByRole('region', { name: '必带遗物', exact: true })
+  await expect(
+    requiredAdvice.getByRole('heading', { name: '深夜遗物 #30000', exact: true }),
+  ).toHaveCount(2)
+  const cursedButtonName = /取消必带遗物 深夜遗物 #30000.*#c0800014/
+  const cursedAdvice = requiredAdvice.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: cursedButtonName }),
+  })
+  const pairedEffects = cursedAdvice
+    .getByRole('listitem')
+    .filter({ hasText: chineseLabels[6_001_400] })
+  await expect(pairedEffects).toContainText('正面')
+  await expect(pairedEffects).toContainText('负面')
+  await expect(pairedEffects).toContainText(chineseLabels[6_820_000])
+  await expect(cursedAdvice).toContainText(chineseLabels[7_000_002])
+
+  const targetAdvice = results.getByRole('region', { name: '目标词条', exact: true })
+  const firstAdvice = targetAdvice.getByRole('listitem').filter({
+    has: page.getByRole('heading', { name: '目标 1', exact: true }),
+  })
+  const secondAdvice = targetAdvice.getByRole('listitem').filter({
+    has: page.getByRole('heading', { name: '目标 2', exact: true }),
+  })
+  await expect(firstAdvice).toContainText('以下词条任选其一')
+  await expect(firstAdvice.getByText(chineseLabels[6_001_400], { exact: true })).toBeVisible()
+  await expect(firstAdvice.getByText(chineseLabels[7_000_002], { exact: true })).toBeVisible()
+  await expect(secondAdvice.getByText(chineseLabels[7_001_000], { exact: true })).toBeVisible()
+  await expect(firstAdvice.getByRole('button', { name: /最少次数减为 2/ })).toBeVisible()
+  const removeMaximum = firstAdvice.getByRole('button', { name: /移除最多次数限制/ })
+  await expect(removeMaximum).toBeVisible()
+  await expect(
+    results.getByRole('button', { name: '取消禁止全部诅咒，保留已设惩罚' }),
+  ).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await cursedAdvice.getByRole('button', { name: cursedButtonName }).click()
+  await expect(requiredTab).toHaveAttribute('aria-selected', 'true')
+  await expect(requiredPanel.getByRole('button', { name: /移除必带遗物.*c0800014/ })).toHaveCount(0)
+  await expect(requiredPanel.getByRole('button', { name: /移除必带遗物.*c0800015/ })).toBeVisible()
+  await generate.click()
+  await expect(noSolution).toBeVisible()
+  await removeMaximum.click()
+  await expect(targetTab).toHaveAttribute('aria-selected', 'true')
+  await expect(firstMinimum).toHaveValue('3')
+  await expect(firstMaximum).toHaveValue('')
+  await expect(secondMaximum).toHaveValue('1')
+  await expect(
+    firstTarget.getByRole('list', { name: '已选目标词条' }).getByRole('listitem'),
+  ).toHaveCount(2)
+  await advancedTab.click()
+  await expect(banCurses).toBeChecked()
+})
+
 test('shows and searches tracked Chinese labels on the static build @production', async ({
   page,
   context,
