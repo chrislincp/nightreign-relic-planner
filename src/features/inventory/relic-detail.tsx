@@ -13,7 +13,7 @@ export function RelicDetail({ relic, referenced }: { relic?: Relic; referenced?:
       </aside>
     )
   return (
-    <aside className="panel detail-panel" aria-label="遗物详情">
+    <aside className="panel panel-altar detail-panel" aria-label="遗物详情">
       <div className="detail-title">
         <RelicSwatch relic={relic} />
         <div>

@@ -27,6 +27,7 @@ interface RelicListProps {
   relics: readonly Relic[]
   selectedId?: string
   onSelect: (relic: Relic) => void
+  onActivate?: (relic: Relic) => void
   drag?: boolean
 }
 
@@ -35,7 +36,7 @@ export function RelicList(props: RelicListProps) {
   return <VirtualRelicList {...props} />
 }
 
-function VirtualRelicList({ relics, selectedId, onSelect, drag }: RelicListProps) {
+function VirtualRelicList({ relics, selectedId, onSelect, onActivate, drag }: RelicListProps) {
   const id = useId()
   const [scroll, setScroll] = useState(0)
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
@@ -152,6 +153,14 @@ function VirtualRelicList({ relics, selectedId, onSelect, drag }: RelicListProps
             list.current?.focus({ preventScroll: true })
             onSelect(relic)
           }}
+          onDoubleClick={
+            onActivate
+              ? () => {
+                  onSelect(relic)
+                  onActivate(relic)
+                }
+              : undefined
+          }
         >
           <RelicSwatch relic={relic} />
           <div className="relic-row-name">

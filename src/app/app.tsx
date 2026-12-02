@@ -11,7 +11,7 @@ import {
   type EditorPatch,
   type PendingEdit,
 } from '@/features/presets/session-edits'
-import { initialPlanner, type Planner } from '@/features/manual-builder/planner'
+import { initialPlanner, vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { downloadFile } from '@/features/presets/download-file'
 import { AutoBuilder } from '@/pages/auto-builder'
 import { ExportSave } from '@/pages/export-save'
@@ -28,12 +28,21 @@ import {
 import type { SaveSession } from './types'
 
 const navigation = [
-  { path: '/', label: '工作台', icon: '◈' },
-  { path: '/inventory', label: '遗物仓库', icon: '▤' },
-  { path: '/manual', label: '手动配装', icon: '◇' },
-  { path: '/optimizer', label: '智能配装', icon: '✧' },
-  { path: '/presets', label: '预设管理', icon: '▧' },
-  { path: '/export', label: '备份与导出', icon: '↧' },
+  { path: '/', label: '工作台', iconPath: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z' },
+  { path: '/inventory', label: '遗物仓库', iconPath: 'M4 6h16M4 12h16M4 18h10' },
+  {
+    path: '/manual',
+    label: '手动配装',
+    iconPath: 'M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7l3-7z',
+  },
+  {
+    path: '/optimizer',
+    label: '智能配装',
+    iconPath:
+      'M12 3v3m0 12v3M3 12h3m12 0h3m-2.6-6.4l-2.1 2.1M7.7 16.3l-2.1 2.1m0-12.8l2.1 2.1m8.6 8.6l2.1 2.1',
+  },
+  { path: '/presets', label: '预设管理', iconPath: 'M5 5h14v14H5V5zm4 4h6m-6 4h6' },
+  { path: '/export', label: '备份与导出', iconPath: 'M12 3v12m0 0l-4-4m4 4l4-4M4 19h16' },
 ] as const
 type Path = (typeof navigation)[number]['path']
 const currentPage = () => navigation.find((item) => item.path === location.pathname)?.path ?? '/'
@@ -271,6 +280,27 @@ export function App() {
     setConditions({})
     go('/manual')
   }
+  function openHeroInManual(heroId: number) {
+    if (!slot || !session) return
+    if (planner && planner.build.heroId !== heroId) {
+      if (!acceptChanges('切换出击角色会清除未保存的配装。是否继续？')) return
+      setPlanner({
+        build: {
+          ...planner.build,
+          heroId,
+          vesselId: vesselOptions(slot, heroId, 0)[0] ?? 0,
+          mode: 'normal',
+          orderedSlotAssignments: Array<string | null>(6).fill(null),
+          name: undefined,
+        },
+        locks: [],
+      })
+      setEditorKey((key) => key + 1)
+      setDirty(false)
+      setConditions({})
+    }
+    go('/manual')
+  }
   const solverKey = planner
     ? JSON.stringify([
         slotId,
@@ -293,9 +323,18 @@ export function App() {
       <aside className="rail">
         <div className="brand">
           <span className="brand-glyph" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <circle
+                cx="12"
+                cy="12"
+                r="8.5"
+                stroke="#6C9EE8"
+                strokeWidth="1.3"
+                strokeDasharray="3 2"
+              />
+              <path d="M12 4L19 12L12 20L5 12L12 4Z" stroke="#C8B284" strokeWidth="1.4" />
+              <circle cx="12" cy="12" r="2.2" fill="#D7E6FB" />
+            </svg>
           </span>
           <div>
             <span>黑夜君临</span>
@@ -303,21 +342,50 @@ export function App() {
           </div>
         </div>
         <nav aria-label="主导航">
-          {navigation.map(({ path: next, label, icon }) => (
+          {navigation.map(({ path: next, label, iconPath }) => (
             <button
               key={next}
               aria-current={next === path ? 'page' : undefined}
               onClick={() => go(next)}
             >
-              <span aria-hidden="true">{icon}</span>
+              <span className="nav-icon" aria-hidden="true">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d={iconPath} />
+                </svg>
+              </span>
               {label}
+              {next === '/inventory' && slot && (
+                <span className="nav-badge nav-badge-count" aria-hidden="true">
+                  {slot.relics.length}
+                </span>
+              )}
+              {next === '/export' && patches.length > 0 && (
+                <span className="nav-badge nav-badge-pending" aria-hidden="true">
+                  {patches.length}
+                </span>
+              )}
             </button>
           ))}
         </nav>
         <footer className="rail-footer">
-          PC Steam
-          <br />
-          本地存档工具
+          <div className="rail-privacy-card">
+            <span className="rail-privacy-status">纯本地离线处理</span>
+            <span>存档仅留存于本页内存，零网络上传。</span>
+          </div>
+          <div className="rail-meta">
+            PC Steam · NR0000.sl2
+            <br />
+            本地存档工具
+          </div>
         </footer>
       </aside>
       <div className="app-stage">
@@ -326,7 +394,16 @@ export function App() {
             遗物工作台 <span aria-hidden="true">/</span> {current?.label}
           </span>
           <div className="session-controls">
-            <span className="tag">
+            <span
+              className="tag"
+              data-tone={
+                session
+                  ? session.document.writeCapability === 'preset-edit'
+                    ? 'success'
+                    : 'muted'
+                  : 'muted'
+              }
+            >
               {session
                 ? session.document.writeCapability === 'preset-edit'
                   ? '支持预设导出'
@@ -347,6 +424,11 @@ export function App() {
                   if (acceptChanges('切换存档槽会清除未保存的配装。是否继续？')) switchSlot(next)
                 }}
               />
+            )}
+            {session && patches.length > 0 && (
+              <button className="pending-pill" onClick={() => go('/export')}>
+                待导出 {patches.length} 项 →
+              </button>
             )}
             {session && (
               <button className="quiet" onClick={closeSession}>
@@ -384,9 +466,11 @@ export function App() {
             <Workbench
               key={workbenchKey}
               session={session}
-              slot={slot}
+              slot={editedSlot}
+              drafts={preferences.drafts}
               onImport={openSession}
               onInventory={() => go('/inventory')}
+              onSelectHero={openHeroInManual}
             />
             {session && (
               <section className="panel actions workbench-download">

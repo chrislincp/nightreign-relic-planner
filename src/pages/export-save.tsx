@@ -67,6 +67,32 @@ export function ExportSave({
         <h1>备份与导出</h1>
         <p>备份导入时的原始副本，并查看当前存档的写入能力。</p>
       </header>
+      <div className="export-steps" aria-hidden="true">
+        <div className="export-step" data-state="ready">
+          <span className="export-step-num">1</span>
+          <div>
+            <strong>留存原始备份</strong>
+            <span>原始字节零改动</span>
+          </div>
+        </div>
+        <div className="export-step" data-state={patches.length > 0 ? 'active' : 'idle'}>
+          <span className="export-step-num">2</span>
+          <div>
+            <strong>核对预设变更（{patches.length} 项）</strong>
+            <span>仅写入预设允许区间</span>
+          </div>
+        </div>
+        <div
+          className="export-step"
+          data-state={patches.length > 0 && exportIssue === null ? 'active' : 'idle'}
+        >
+          <span className="export-step-num">3</span>
+          <div>
+            <strong>独立重读并导出</strong>
+            <span>不变量失败立即拦截</span>
+          </div>
+        </div>
+      </div>
       <div className="builder-grid">
         <section className="panel">
           <h2>原始备份</h2>
@@ -98,12 +124,12 @@ export function ExportSave({
             </div>
           </dl>
         </section>
-        <section className="panel">
+        <section className="panel panel-altar">
           <h2>待导出的变更</h2>
           {!!patches.length && (
-            <ul>
+            <ul className="patch-list">
               {patches.map((patch, index) => (
-                <li key={index}>
+                <li key={index} className="patch-item" data-action={patch.action}>
                   {patch.action === 'add'
                     ? `${patch.build.slotId} · 新增 ${patch.name}`
                     : patch.action === 'rename'
@@ -113,17 +139,27 @@ export function ExportSave({
               ))}
             </ul>
           )}
+          <div className="safety-checklist" aria-hidden="true">
+            <h3>导出前自动执行的安全不变量核验</h3>
+            <ul>
+              <li>✓ 仅修改目标存档槽预设允许区间</li>
+              <li>✓ 非目标存档槽字节 100% 保持原样</li>
+              <li>✓ 游戏当前装备与进度零改动</li>
+              <li>✓ 独立参考解析器二次重读一致</li>
+            </ul>
+          </div>
           <p className="notice" id="export-eligibility">
             {exportIssue ?? '下载前会重新读取副本，逐项核对预设变更和当前装备。'}
           </p>
-          <button
-            aria-describedby="export-eligibility"
-            disabled={validating || exportIssue !== null}
-            onClick={() => void validate(patches)}
-          >
-            导出游戏存档
-          </button>
           <div className="actions">
+            <button
+              className={patches.length > 0 && exportIssue === null ? 'primary' : undefined}
+              aria-describedby="export-eligibility"
+              disabled={validating || exportIssue !== null}
+              onClick={() => void validate(patches)}
+            >
+              导出游戏存档
+            </button>
             <button disabled={validating} onClick={() => void validate([])}>
               {validating ? '正在校验' : '校验并下载未修改存档'}
             </button>

@@ -1,19 +1,22 @@
 .solver-toolbar {
   position: sticky;
-  inset-block-start: 0;
-  z-index: 3;
-  padding: 0.45rem;
-  margin-block-end: 0.75rem;
-  background: var(--sidebar);
+  inset-block-start: 3.45rem;
+  z-index: 6;
+  padding: 0.5rem 0.65rem;
+  margin-block-end: 0.85rem;
+  background: rgb(15 21 36 / 92%);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-top: 1px solid var(--accent-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgb(3 6 14 / 42%);
 }
 
 .solver-toolbar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .solver-toolbar-controls > button {
@@ -23,7 +26,7 @@
 .solver-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem;
+  gap: 0.25rem;
 }
 
 .solver-tabs [role='tab'] {
@@ -35,13 +38,14 @@
 .solver-tabs [aria-selected='true'] {
   color: var(--highlight);
   background: var(--selected);
-  border-color: var(--selected-border);
-  box-shadow: inset 0 -2px var(--accent);
+  border-color: var(--accent-border);
+  box-shadow: inset 0 -2px 0 var(--accent-hover);
+  font-weight: 650;
 }
 
 .solver-condition-tabs {
-  margin-block: 0.65rem 1rem;
-  padding-block-end: 0.45rem;
+  margin-block: 0.7rem 1rem;
+  padding-block-end: 0.5rem;
   border-block-end: 1px solid var(--line);
 }
 
@@ -58,12 +62,18 @@
   margin-block: 0.45rem 0;
 }
 
+@media (max-width: 720px) {
+  .solver-toolbar {
+    inset-block-start: 0;
+  }
+}
+
 @media (max-width: 480px) {
   .solver-toolbar-controls {
     gap: 0.25rem;
   }
 
   .solver-toolbar-controls button {
-    padding-inline: 0.45rem;
+    padding-inline: 0.48rem;
   }
 }

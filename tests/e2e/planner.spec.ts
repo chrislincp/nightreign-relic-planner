@@ -551,11 +551,11 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await navigate(page, '遗物仓库')
   await page.mouse.move(0, 0)
 
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 20, 31)')
-  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(20, 25, 35)')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(10, 14, 24)')
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(15, 21, 36)')
   const currentPage = page.getByRole('navigation').locator('[aria-current="page"]')
-  await expect(currentPage).toHaveCSS('background-color', 'rgb(41, 54, 77)')
-  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(113, 137, 178)')
+  await expect(currentPage).toHaveCSS('background-color', 'rgb(35, 51, 84)')
+  await expect(currentPage).toHaveCSS('border-top-color', 'rgb(108, 158, 232)')
 
   const list = page.getByRole('listbox', { name: '遗物列表' })
   const detail = page.getByRole('complementary', { name: '遗物详情' })
@@ -594,13 +594,13 @@ test('shows and searches tracked Chinese labels on the static build @production'
   await expect(results).toContainText(curseLabel)
   await results.click()
 
-  await expect(detail).toHaveCSS('background-color', 'rgb(26, 33, 48)')
+  await expect(detail).toHaveCSS('background-color', 'rgb(21, 28, 46)')
   const swatch = results.locator('.relic-swatch[data-color="red"]')
-  await expect(swatch).toHaveCSS('border-top-color', 'rgb(184, 77, 80)')
-  await expect(swatch).toHaveCSS('background-color', 'rgb(50, 31, 40)')
+  await expect(swatch).toHaveCSS('border-top-color', 'rgb(222, 91, 96)')
+  await expect(swatch).toHaveCSS('background-color', 'rgb(43, 24, 34)')
   const deepBadge = results.locator('.relic-row-kind[data-kind="deep"]')
-  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
-  await expect(deepBadge).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+  await expect(deepBadge).toHaveCSS('border-top-color', 'rgb(155, 128, 230)')
+  await expect(deepBadge).toHaveCSS('background-color', 'rgb(27, 23, 52)')
 
   for (const view of [results, detail]) {
     const rows = view.locator('.relic-effect-slot')
@@ -625,11 +625,11 @@ test('shows and searches tracked Chinese labels on the static build @production'
   const negative = detail.locator('.relic-effect[data-polarity="negative"]')
   await expect(positive.first().locator('.relic-effect-text')).toHaveCSS(
     'color',
-    'rgb(183, 201, 230)',
+    'rgb(203, 215, 235)',
   )
   await expect(negative.first().locator('.relic-effect-text')).toHaveCSS(
     'color',
-    'rgb(199, 118, 118)',
+    'rgb(235, 142, 151)',
   )
   await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
     'ID 6001400 · 等级待确认',
@@ -1080,7 +1080,7 @@ test('floats the manual effect menu without moving candidates, including near th
   expect(viewport.height - anchor.y - anchor.height).toBeLessThan(42)
   const list = await openDropdown(field)
   await expect(list.getByRole('option', { name: /#7001000$/ })).toBeVisible()
-  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect(list).toHaveCSS('background-color', 'rgb(28, 38, 61)')
   await expect
     .poll(async () => {
       const box = (await list.boundingBox())!
@@ -1130,7 +1130,7 @@ test('uses the same floating menu for inventory sorting with keyboard and outsid
   const before = (await inventory.boundingBox())!
   await sort.press('ArrowDown')
   const list = await dropdownList(sort)
-  await expect(list).toHaveCSS('background-color', 'rgb(34, 43, 60)')
+  await expect(list).toHaveCSS('background-color', 'rgb(28, 38, 61)')
   await expect(list.getByRole('option')).toHaveCount(3)
   expect((await inventory.boundingBox())!.y).toBeCloseTo(before.y, 0)
 
@@ -1182,11 +1182,11 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await targetTab.click()
   await expect(requiredSearch).toBeHidden()
   await expect(effect).toBeVisible()
-  await expect(start).toHaveCSS('background-color', 'rgb(130, 155, 196)')
+  await expect(start).toHaveCSS('background-color', 'rgb(108, 158, 232)')
   await start.hover()
-  await expect(start).toHaveCSS('background-color', 'rgb(155, 178, 214)')
+  await expect(start).toHaveCSS('background-color', 'rgb(143, 185, 247)')
   await page.mouse.down()
-  await expect(start).toHaveCSS('background-color', 'rgb(98, 125, 168)')
+  await expect(start).toHaveCSS('background-color', 'rgb(76, 123, 196)')
   await page.mouse.up()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(results).not.toHaveCount(0)
@@ -1260,12 +1260,12 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   const slots = page.getByRole('button', { name: /^(普通|深夜)槽 \d$/ })
   await expect(slots).toHaveCount(6)
   const slotColors = [
-    ['red', '红色', '184, 77, 80', '50, 31, 40'],
-    ['yellow', '黄色', '186, 152, 77', '48, 42, 29'],
-    ['any', '通配', '173, 183, 201', '38, 44, 55'],
-    ['red', '红色', '184, 77, 80', '50, 31, 40'],
-    ['blue', '蓝色', '82, 125, 185', '28, 41, 63'],
-    ['green', '绿色', '77, 152, 127', '28, 48, 45'],
+    ['red', '红色', '222, 91, 96', '43, 24, 34'],
+    ['yellow', '黄色', '217, 172, 75', '42, 36, 23'],
+    ['any', '通配', '194, 207, 227', '33, 42, 61'],
+    ['red', '红色', '222, 91, 96', '43, 24, 34'],
+    ['blue', '蓝色', '82, 144, 235', '21, 37, 64'],
+    ['green', '绿色', '75, 184, 145', '20, 44, 41'],
   ]
   for (const [index, [color, label, border, background]] of slotColors.entries()) {
     const slot = slots.nth(index)
@@ -1276,8 +1276,8 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
     await expect(slot).toHaveAccessibleDescription(new RegExp(`^${label} · `))
   }
   const deepHeading = page.getByRole('heading', { name: '深夜槽', exact: true })
-  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(138, 121, 188)')
-  await expect(deepHeading).toHaveCSS('background-color', 'rgb(41, 36, 61)')
+  await expect(deepHeading).toHaveCSS('border-top-color', 'rgb(155, 128, 230)')
+  await expect(deepHeading).toHaveCSS('background-color', 'rgb(27, 23, 52)')
   const wild = slots.nth(2)
   await expect(wild).toContainText('安定者的遗志 #2070')
   const summary = page.getByRole('region', { name: '词条汇总' })

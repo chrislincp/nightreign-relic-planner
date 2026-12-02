@@ -10,6 +10,7 @@ import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
 import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
+import { heroPortrait } from '@/features/heroes/portraits'
 import { EffectPicker } from '@/features/inventory/effect-picker'
 import { RelicList, RelicSwatch } from '@/features/inventory/relic-list'
 import { indexRelicNames } from '@/features/inventory/relic-names'
@@ -20,7 +21,7 @@ import {
 } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { Summary } from '@/features/manual-builder/summary'
-import { colors, relicLabel, vesselLabel } from '@/i18n/labels'
+import { colors, heroLabel, relicLabel, vesselLabel } from '@/i18n/labels'
 
 const slotGroups = [
   { kind: 'normal', label: '普通槽', start: 0 },
@@ -214,15 +215,30 @@ export function ManualBuilder({
     vessel.normalSlots.length === 3 &&
     vesselSlots(vessel, solveMode).every((item) => item.unlockState === 'unlocked')
 
+  const activePortrait = heroPortrait(build.heroId)
+  const vesselColorCode = (info: ReturnType<typeof indexedSlot>) =>
+    info?.colors === 'any' ? 'any' : info?.colors.length === 1 ? info.colors[0] : 'unknown'
+
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">当前存档槽</p>
-        <h1>手动配装</h1>
-        <p>选择容器和槽位，再使用当前持有的遗物组合配装。</p>
+        <div className="page-header-row">
+          <div className="page-header-hero">
+            {activePortrait && (
+              <span className="companion-badge" aria-hidden="true">
+                <img src={activePortrait} alt="" draggable={false} />
+              </span>
+            )}
+            <div>
+              <p className="eyebrow">当前存档槽 · {heroLabel(build.heroId)}</p>
+              <h1>手动配装</h1>
+              <p>选择容器和槽位，再使用当前持有的遗物组合配装（双击候选遗物可直接镶嵌）。</p>
+            </div>
+          </div>
+        </div>
       </header>
       <div className="builder-grid">
-        <section className="panel">
+        <section className="panel panel-altar">
           <h2>角色与容器</h2>
           <HeroPicker
             heroState={heroState}
@@ -236,6 +252,32 @@ export function ManualBuilder({
             options={vessels.map((id) => ({ value: id, label: vesselLabel(id) }))}
             onChange={(id) => setup(build.heroId, id)}
           />
+          {vessel && (
+            <div className="vessel-preview" aria-hidden="true">
+              <span>容器槽位色系（普通 3 + 深夜 3）</span>
+              <span className="slot-dots">
+                {[0, 1, 2].map((index) => (
+                  <span
+                    key={`n-${index}`}
+                    className="slot-dot"
+                    data-kind="normal"
+                    data-color={vesselColorCode(indexedSlot(vessel, index))}
+                    data-filled={Boolean(build.orderedSlotAssignments[index])}
+                  />
+                ))}
+                <span className="slot-dots-sep">|</span>
+                {[3, 4, 5].map((index) => (
+                  <span
+                    key={`d-${index}`}
+                    className="slot-dot"
+                    data-kind="deep"
+                    data-color={vesselColorCode(indexedSlot(vessel, index))}
+                    data-filled={Boolean(build.orderedSlotAssignments[index])}
+                  />
+                ))}
+              </span>
+            </div>
+          )}
           {!currentVesselAvailable && build.vesselId !== 0 && (
             <p className="notice">
               {pendingVessels.some((item) => item.vesselId === build.vesselId && item.historical)
@@ -422,6 +464,9 @@ export function ManualBuilder({
                 relics={candidates}
                 selectedId={chosen?.stableInstanceId}
                 onSelect={(relic) => setCandidateId(relic.stableInstanceId)}
+                onActivate={(relic) => {
+                  if (targetIndex !== undefined) setAssignment(targetIndex, relic)
+                }}
                 drag
               />
             </>

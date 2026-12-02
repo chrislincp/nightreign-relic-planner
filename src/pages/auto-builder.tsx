@@ -25,6 +25,7 @@ import { SolverTabs } from '@/features/auto-builder/solver-tabs'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
 import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
+import { heroPortrait } from '@/features/heroes/portraits'
 import { planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { heroLabel, vesselLabel } from '@/i18n/labels'
@@ -547,11 +548,24 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       </div>
     )
   })
+  const activePortrait = heroPortrait(heroId)
   return (
     <>
       <header className="page-header">
-        <h1>智能配装</h1>
-        <p>选择角色、目标词条或必带遗物，从已解锁的容器中搜索配装。</p>
+        <div className="page-header-row">
+          <div className="page-header-hero">
+            {activePortrait && (
+              <span className="companion-badge" aria-hidden="true">
+                <img src={activePortrait} alt="" draggable={false} />
+              </span>
+            )}
+            <div>
+              <p className="eyebrow">精确分支定界求解 · {heroLabel(heroId)}</p>
+              <h1>智能配装</h1>
+              <p>选择角色、目标词条或必带遗物，从已解锁的容器中搜索配装。</p>
+            </div>
+          </div>
+        </div>
       </header>
       <div className="solver-toolbar">
         <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">

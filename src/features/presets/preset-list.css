@@ -2,7 +2,32 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
+}
+
+.preset-record-title strong {
+  color: #edf4ff;
+  font-size: 0.92rem;
+}
+
+.preset-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.preset-record-meta p {
+  margin: 0;
+}
+
+.preset-record-pending {
+  padding-inline: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--accent-border);
+  background: linear-gradient(135deg, rgb(108 158 232 / 10%), #111828);
+  margin-block: 0.45rem;
 }
 
 .local-preset-record {

@@ -99,6 +99,7 @@ export function SolutionCard({
     return {
       id,
       relic,
+      kind: position?.kind,
       slotLabel,
       slotColors,
       slotId: solution.slotIds[index],
@@ -111,14 +112,19 @@ export function SolutionCard({
   )
 
   return (
-    <article className="result solution-card">
+    <article className="result solution-card" data-rank={rank}>
       <div className="section-heading">
-        <h3>
-          {rank}. {vesselLabel(build.vesselId)}
-        </h3>
+        <div className="solution-heading-title">
+          <span className="solution-rank" aria-hidden="true">
+            {String(rank).padStart(2, '0')}
+          </span>
+          <h3>
+            {rank}. {vesselLabel(build.vesselId)}
+          </h3>
+        </div>
         {desiredTargetCount > 0 && (
           <div className="solution-matches">
-            <span className="tag">
+            <span className="tag" data-tone="success">
               覆盖 {coveredTargetCount} / {desiredTargetCount} 组
             </span>
             <span className="tag">目标词条出现 {targetOccurrenceCount} 次</span>
@@ -127,8 +133,8 @@ export function SolutionCard({
         )}
       </div>
       <ol className="solution-relics" role="list" aria-label="配装遗物">
-        {rows.map(({ id, relic, slotLabel, slotColors, hits, slotId }) => (
-          <li key={slotId}>
+        {rows.map(({ id, relic, kind, slotLabel, slotColors, hits, slotId }) => (
+          <li key={slotId} data-kind={kind}>
             <div className="solution-slot-heading">
               <span>{slotLabel}</span>
               {slotColors && <small>{slotColors}</small>}

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Build } from '@/domain/build/types'
+import { gameRules } from '@/domain/effect/catalog'
 import type { SaveSlot, ActiveLoadout, NativePreset } from '@/domain/save'
 import {
   PRESET_LIMIT,
@@ -147,6 +148,47 @@ function PresetDialog({
   )
 }
 
+function PresetSlotDots({
+  vesselId,
+  assignments,
+}: {
+  vesselId: number
+  assignments: readonly (string | null)[]
+}) {
+  const definition = gameRules.vessels.get(vesselId)
+  if (!definition) return null
+  const colorOf = (slot?: { readonly colors: readonly string[] | 'any' }) =>
+    slot?.colors === 'any' ? 'any' : slot?.colors.length === 1 ? slot.colors[0] : 'unknown'
+  const showDeep = assignments.slice(3).some(Boolean)
+  return (
+    <span className="slot-dots" aria-hidden="true">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={`n-${index}`}
+          className="slot-dot"
+          data-kind="normal"
+          data-color={colorOf(definition.normalSlots[index])}
+          data-filled={Boolean(assignments[index])}
+        />
+      ))}
+      {showDeep && (
+        <>
+          <span className="slot-dots-sep">|</span>
+          {[0, 1, 2].map((offset) => (
+            <span
+              key={`d-${offset}`}
+              className="slot-dot"
+              data-kind="deep"
+              data-color={colorOf(definition.deepSlots[offset])}
+              data-filled={Boolean(assignments[offset + 3])}
+            />
+          ))}
+        </>
+      )}
+    </span>
+  )
+}
+
 function PresetRecord({
   preset,
   onLoadNative,
@@ -159,19 +201,33 @@ function PresetRecord({
   const details = useId()
   const name = preset.name || '未命名预设'
   const title = `${name}（记录 #${preset.recordIndex}）`
+  const pending = preset.recordIndex < 0
 
   return (
-    <article className="record" aria-labelledby={details}>
+    <article
+      className={pending ? 'record preset-record-pending' : 'record'}
+      aria-labelledby={details}
+    >
       <div id={details}>
         <div className="preset-record-title">
           <strong>{name}</strong>
-          <span className="tag">{preset.recordIndex < 0 ? '待导出' : '游戏原生'}</span>
+          <span className="tag" data-tone={pending ? 'brass' : 'muted'}>
+            {pending ? '待导出' : '游戏原生'}
+          </span>
+          {preset.selected && (
+            <span className="tag" data-tone="success" aria-hidden="true">
+              已装备
+            </span>
+          )}
         </div>
-        <p>
-          {vesselLabel(preset.vesselId)} · 已填{' '}
-          {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
-          {preset.selected && ' · 游戏当前选中'}
-        </p>
+        <div className="preset-record-meta">
+          <p>
+            {vesselLabel(preset.vesselId)} · 已填{' '}
+            {preset.orderedSlotAssignments.filter(Boolean).length} 槽 · 记录 #{preset.recordIndex}
+            {preset.selected && ' · 游戏当前选中'}
+          </p>
+          <PresetSlotDots vesselId={preset.vesselId} assignments={preset.orderedSlotAssignments} />
+        </div>
       </div>
       <div className="actions">
         <button type="button" onClick={() => onLoadNative(preset, preset.name)}>
@@ -268,10 +324,14 @@ function LocalPresetRecord({
           <strong id={title}>{draft.name}</strong>
           <span className="tag">本地</span>
         </div>
-        <p>
-          {vesselLabel(draft.vesselId)} · 已填 {draft.orderedSlotAssignments.filter(Boolean).length}{' '}
-          槽{compatible ? '' : ' · 需重新导入对应存档'}
-        </p>
+        <div className="preset-record-meta">
+          <p>
+            {vesselLabel(draft.vesselId)} · 已填{' '}
+            {draft.orderedSlotAssignments.filter(Boolean).length} 槽
+            {compatible ? '' : ' · 需重新导入对应存档'}
+          </p>
+          <PresetSlotDots vesselId={draft.vesselId} assignments={draft.orderedSlotAssignments} />
+        </div>
         {compatible && exportIssue && <p>{exportIssue}</p>}
       </div>
       <div className="actions">
@@ -460,7 +520,13 @@ function HeroPresets({
             onClick={() => setChosenHeroId(id)}
             onKeyDown={(event) => handleTabKey(event, index)}
           >
-            <HeroCard heroId={id} />
+            <HeroCard
+              heroId={id}
+              badge={
+                presets.filter((preset) => preset.heroId === id).length +
+                drafts.filter((draft) => draft.heroId === id).length
+              }
+            />
           </button>
         ))}
       </div>
@@ -475,7 +541,7 @@ function HeroPresets({
           tabIndex={0}
         >
           {id === heroId && (
-            <section className="panel">
+            <section className="panel panel-altar">
               <div className="section-heading">
                 <h2>配装预设</h2>
                 {Array.isArray(slot?.presets) && (

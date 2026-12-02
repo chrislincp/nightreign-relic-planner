@@ -461,7 +461,7 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   await expect(headingRow.locator('.relic-swatch')).toHaveAttribute('data-color', 'blue')
   await expect(headingRow.locator('.relic-swatch')).toHaveCSS(
     'border-top-color',
-    'rgb(82, 125, 185)',
+    'rgb(82, 144, 235)',
   )
   await expect(relicGroup.locator('[data-polarity="positive"]')).toHaveCount(3)
   await expect(relicGroup.locator('[data-polarity="negative"]')).toContainText('持续减少血量')
@@ -505,7 +505,7 @@ test('marks a required curse as a match and keeps an avoidance-only effect unmar
   await expect(negative).toHaveAttribute('data-polarity', 'negative')
   await expect(negative.locator('.relic-effect-text')).toHaveText('持续减少血量')
   await expect(negative.locator('.solution-effect-hit')).toHaveText('命中目标 1')
-  await expect(negative).toHaveCSS('background-color', 'rgb(41, 54, 77)')
+  await expect(negative).toHaveCSS('background-color', 'rgb(35, 51, 84)')
 
   const avoided = item.locator('.relic-effect').filter({ hasText: '提升物理攻击力＋４' })
   await expect(avoided).toBeVisible()

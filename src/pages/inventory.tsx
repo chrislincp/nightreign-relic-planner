@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
 import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
+import type { RelicColor } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { Select } from '@/features/controls/select'
 import { Filters } from '@/features/inventory/filters'
@@ -9,6 +10,17 @@ import { indexRelicNames } from '@/features/inventory/relic-names'
 import { RelicList } from '@/features/inventory/relic-list'
 import { RelicDetail } from '@/features/inventory/relic-detail'
 import type { FilterTemplate } from '@/storage/preferences'
+
+const quickColors: readonly {
+  value: Exclude<RelicColor, 'unknown'>
+  label: string
+  shape: string
+}[] = [
+  { value: 'red', label: '红', shape: '◆' },
+  { value: 'blue', label: '蓝', shape: '⬢' },
+  { value: 'yellow', label: '黄', shape: '⬣' },
+  { value: 'green', label: '绿', shape: '◈' },
+]
 
 interface InventoryProps {
   slot: SaveSlot
@@ -51,6 +63,57 @@ export function Inventory({ slot, templates, onSaveFilter }: InventoryProps) {
         <h1>遗物仓库</h1>
         <p>按类型、词条和引用状态筛选当前存档槽内的实例。</p>
       </header>
+      <div className="panel quick-filters" role="group" aria-label="快捷筛选">
+        <div className="quick-group" role="group" aria-label="快速切换遗物类型">
+          {(
+            [
+              { value: undefined, label: '全部类型' },
+              { value: 'normal', label: '普通' },
+              { value: 'deep', label: '深夜' },
+            ] as const
+          ).map(({ value, label }) => (
+            <button
+              key={label}
+              type="button"
+              data-kind={value}
+              aria-pressed={filter.kind === value}
+              onClick={() => setFilter({ ...filter, kind: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="color-pills" role="group" aria-label="快速按颜色筛选">
+          {quickColors.map(({ value, label, shape }) => {
+            const active = filter.color === value
+            return (
+              <button
+                key={value}
+                type="button"
+                className="color-pill"
+                data-color={value}
+                aria-pressed={active}
+                onClick={() => setFilter({ ...filter, color: active ? undefined : value })}
+              >
+                <span className="pill-shape" aria-hidden="true">
+                  {shape}
+                </span>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          className="fav-pill"
+          aria-pressed={filter.favorite === true}
+          onClick={() =>
+            setFilter({ ...filter, favorite: filter.favorite === true ? undefined : true })
+          }
+        >
+          ★ 仅看收藏
+        </button>
+      </div>
       <div className="inventory-grid">
         <Filters
           value={filter}

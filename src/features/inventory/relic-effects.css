@@ -1,41 +1,50 @@
 .relic-effects {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.28rem;
   padding: 0;
   margin: 0.3rem 0;
   list-style: none;
   font-size: 0.8rem;
 }
+
 .relic-effect-slot {
   min-width: 0;
 }
+
 .relic-effect {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: baseline;
   gap: 0.4rem;
-  color: var(--highlight);
+  color: #cbd7eb;
   line-height: 1.45;
 }
+
 .relic-effect[data-polarity='negative'] {
-  color: var(--error);
+  color: #eb8e97;
 }
+
 .relic-row:hover .relic-effect[data-polarity='negative'],
 .relic-row[aria-selected='true'] .relic-effect[data-polarity='negative'] {
-  color: color-mix(in srgb, var(--error), var(--text) 26%);
+  color: #f7b2b9;
 }
+
 .relic-effect[data-polarity='positive'] + .relic-effect[data-polarity='negative'] {
-  margin: 0.15rem 0 0 0.45rem;
-  padding-inline-start: 0.45rem;
-  border-inline-start: 1px solid currentColor;
+  margin: 0.16rem 0 0 0.45rem;
+  padding-inline-start: 0.48rem;
+  border-inline-start: 2px solid color-mix(in srgb, var(--error) 70%, transparent);
 }
+
 .relic-effect-polarity {
   font-size: 0.68rem;
+  opacity: 0.85;
 }
+
 .relic-effect-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .relic-effect-meta {
   display: block;
   color: var(--muted);
