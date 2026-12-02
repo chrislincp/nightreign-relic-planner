@@ -18,6 +18,10 @@ function editConditions(page: Page) {
   return page.getByRole('tab', { name: '编辑条件', exact: true })
 }
 
+function targetTab(page: Page) {
+  return page.getByRole('tab', { name: '目标词条', exact: true })
+}
+
 function matchedEffects(relics: Locator) {
   return relics
     .locator('.relic-effect')
@@ -67,10 +71,10 @@ test('joins matching effect versions and lists equipped relics by name', async (
 
   const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
   await expect(mode).toBeHidden()
-  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   await expect(mode).toHaveText('深夜模式')
   await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
-  await page.getByText('高级设置', { exact: true }).click()
+  await targetTab(page).click()
 
   const target = page.getByRole('group', { name: '目标 1', exact: true })
   const effect = target.getByRole('combobox', { name: '目标词条', exact: true })
@@ -232,7 +236,7 @@ test('changes the top build when switching from target coverage to occurrences',
   await minimum.fill('')
   await fifth.getByRole('spinbutton', { name: '优先权重' }).fill('1')
 
-  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   const strategy = page.getByRole('combobox', { name: '匹配策略', exact: true })
   const results = page.locator('article.result')
   const first = results.first()
@@ -258,6 +262,7 @@ test('changes the top build when switching from target coverage to occurrences',
   await expect(page.getByText('按目标词条出现次数排序', { exact: false })).toBeVisible()
 
   await editConditions(page).click()
+  await targetTab(page).click()
   await minimum.fill('1')
   await start.click()
   await expect(finished).toBeVisible()
@@ -266,6 +271,7 @@ test('changes the top build when switching from target coverage to occurrences',
   await expect(results.filter({ hasText: '深夜遗物 #30009' })).toHaveCount(0)
 
   await editConditions(page).click()
+  await targetTab(page).click()
   await minimum.fill('')
   await page.getByRole('group', { name: '目标 1', exact: true }).getByLabel('最多次数').fill('2')
   await start.click()
@@ -292,9 +298,10 @@ test('defaults to ordinary slots when deep slots are locked and retries after a 
   })
   await page.goto('http://127.0.0.1:4175/tests/ui-fixtures/deep-builder.html?scenario=locked-depth')
   await page.getByRole('button', { name: '自动补齐', exact: true }).click()
-  await page.getByText('高级设置', { exact: true }).click()
+  await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '配装模式', exact: true })).toHaveText('普通模式')
   await expect(page.getByRole('spinbutton', { name: '搜索时间上限（秒）' })).toHaveValue('60')
+  await targetTab(page).click()
   const target = page.getByRole('group', { name: '目标 1', exact: true })
   const search = target.getByRole('combobox', { name: '目标词条', exact: true })
   const generate = page.getByRole('button', { name: '生成方案', exact: true })
@@ -340,7 +347,7 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   await edit.click()
   await expect(conditionsHeading).toBeVisible()
 
-  const advanced = page.getByText('高级设置', { exact: true })
+  const advanced = page.getByRole('tab', { name: '高级设置', exact: true })
   const mode = page.getByRole('combobox', { name: '配装模式', exact: true })
   await advanced.click()
   await expect(mode).toHaveText('深夜模式')
@@ -348,7 +355,7 @@ test('ranks the most concentrated four-target build first and keeps each hard li
   const scenario = page.getByRole('combobox', { name: '已击败黑夜入侵者', exact: true })
   await expect(scenario).toHaveCount(0)
   await expect(page.getByText('night-invader-defeated', { exact: true })).toHaveCount(0)
-  await advanced.click()
+  await targetTab(page).click()
 
   for (const [index, ids] of [
     [7090000, 6090000],
@@ -378,7 +385,7 @@ test('ranks the most concentrated four-target build first and keeps each hard li
       await expect(target.getByRole('button', { name: /移除词条.*#6090000/ })).toBeVisible()
       await advanced.click()
       await expect(mode).toHaveText('深夜模式')
-      await advanced.click()
+      await targetTab(page).click()
     }
     if (index === 2) {
       await target.getByText('目标高级设置', { exact: true }).click()
@@ -386,16 +393,22 @@ test('ranks the most concentrated four-target build first and keeps each hard li
       await expect(basis).toHaveText('原始出现次数')
       await advanced.click()
       await expect(scenario).toHaveCount(0)
+      await targetTab(page).click()
       await selectDropdown(basis, '已验证有效次数')
+      await advanced.click()
       await expect(scenario).toBeVisible()
       await selectDropdown(scenario, '未触发')
+      await targetTab(page).click()
       const exclude = target.getByRole('checkbox', { name: '排除任何出现' })
       await exclude.check()
+      await advanced.click()
       await expect(scenario).toHaveCount(0)
+      await targetTab(page).click()
       await exclude.uncheck()
       await selectDropdown(basis, '原始出现次数')
-      await expect(scenario).toHaveCount(0)
       await advanced.click()
+      await expect(scenario).toHaveCount(0)
+      await targetTab(page).click()
       await target.getByRole('spinbutton', { name: '最多次数' }).fill('1')
     }
   }

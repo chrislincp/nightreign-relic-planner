@@ -1,5 +1,6 @@
 import SolverWorker from '../workers/solver.worker?worker&inline'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
 import { gameRules } from '@/domain/effect/catalog'
@@ -19,6 +20,7 @@ import { resolveVessel, vesselSlots } from '@/domain/vessel/eligibility'
 import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/relaxations'
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
+import { SolverTabs } from '@/features/auto-builder/solver-tabs'
 import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
 import { Select } from '@/features/controls/select'
 import { HeroPicker } from '@/features/heroes/hero-picker'
@@ -54,8 +56,13 @@ const resultTone: Record<SolveResult['status'], string> = {
 const conditionLabels: Readonly<Record<string, string>> = {
   'night-invader-defeated': '已击败黑夜入侵者',
 }
-const solverViews = ['conditions', 'results'] as const
-type SolverView = (typeof solverViews)[number]
+type SolverView = 'conditions' | 'results'
+const conditionTabs = [
+  { id: 'targets', label: '目标词条' },
+  { id: 'required', label: '必带遗物' },
+  { id: 'advanced', label: '高级设置' },
+] as const
+type ConditionTab = (typeof conditionTabs)[number]['id']
 
 const optionalInteger = (value: string) => (value === '' ? undefined : Number(value))
 
@@ -95,8 +102,10 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
   const [notice, setNotice] = useState('')
   const [newTargetId, setNewTargetId] = useState<string>()
   const formId = useId()
+  const conditionTabsId = useId()
   const strategyHelpId = useId()
   const [view, setView] = useState<SolverView>('conditions')
+  const [conditionTab, setConditionTab] = useState<ConditionTab>('targets')
   const panels = useRef<HTMLDivElement>(null)
   const results = (outcome ?? progress)?.results ?? []
   const active = useRef<
@@ -203,6 +212,26 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
     }
   }
 
+  function selectConditionTab(next: ConditionTab) {
+    setConditionTab(next)
+    document.getElementById(conditionTabsId + '-tab-' + next)?.focus()
+  }
+
+  function validateFields(form: HTMLFormElement) {
+    const invalid = form.querySelector<HTMLInputElement>('input:invalid')
+    if (!invalid) return true
+
+    // The browser can display its validation message after the owning panel is visible.
+    const invalidSection = invalid
+      .closest('[data-condition-tab]')
+      ?.getAttribute('data-condition-tab')
+    const tab = conditionTabs.find(({ id }) => id === invalidSection)
+    if (tab && tab.id !== conditionTab) flushSync(() => setConditionTab(tab.id))
+    invalid.reportValidity()
+    invalid.focus()
+    return false
+  }
+
   function clearResult() {
     setOutcome(undefined)
     setProgress(undefined)
@@ -231,18 +260,27 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
         ),
       )
     }
+    setConditionTab(
+      change.kind === 'target'
+        ? 'targets'
+        : change.kind === 'drop-required'
+          ? 'required'
+          : 'advanced',
+    )
     clearResult()
     setNotice('已调整条件，请重新生成方案。')
     selectView('conditions')
   }
 
-  function start(event: FormEvent) {
+  function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!searched.length || !slot.relics.length || heroState !== 'unlocked' || active.current)
       return
+    if (!validateFields(event.currentTarget)) return
     clearResult()
     const missingTarget = activeTargets.findIndex((target) => !target.effects.length)
     if (missingTarget !== -1) {
+      selectConditionTab('targets')
       setNotice(`请选择目标 ${missingTarget + 1} 的词条。`)
       return
     }
@@ -260,6 +298,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
         (target) => target.min !== undefined && target.max !== undefined && target.min > target.max,
       )
     ) {
+      selectConditionTab('targets')
       setNotice('最少次数必须小于或等于最多次数。')
       return
     }
@@ -448,34 +487,19 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
       </header>
       <div className="solver-toolbar">
         <div className="solver-toolbar-controls" role="group" aria-label="智能配装操作">
-          <div role="tablist" aria-label="智能配装视图" className="solver-tabs">
-            {solverViews.map((item) => (
-              <button
-                type="button"
-                key={item}
-                role="tab"
-                id={formId + '-tab-' + item}
-                aria-controls={formId + '-panel-' + item}
-                aria-selected={view === item}
-                tabIndex={view === item ? 0 : -1}
-                onClick={() => selectView(item)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Home') selectView('conditions')
-                  else if (event.key === 'End') selectView('results')
-                  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-                    selectView(item === 'conditions' ? 'results' : 'conditions')
-                  else return
-                  event.preventDefault()
-                }}
-              >
-                {item === 'conditions'
-                  ? '编辑条件'
-                  : results.length
-                    ? `查看方案（${results.length}）`
-                    : '查看方案'}
-              </button>
-            ))}
-          </div>
+          <SolverTabs<SolverView>
+            id={formId}
+            label="智能配装视图"
+            tabs={[
+              { id: 'conditions', label: '编辑条件' },
+              {
+                id: 'results',
+                label: results.length ? `查看方案（${results.length}）` : '查看方案',
+              },
+            ]}
+            selected={view}
+            onSelect={selectView}
+          />
           {running ? (
             <button type="button" disabled={cancelling} onClick={cancel}>
               {cancelling ? '正在取消' : '取消求解'}
@@ -511,7 +535,7 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
             <h2>配装条件</h2>
             <button onClick={onManual}>前往手动配装</button>
           </div>
-          <form id={formId} onSubmit={start}>
+          <form id={formId} onSubmit={start} noValidate>
             <fieldset className="solver-form" disabled={running}>
               <HeroPicker
                 heroState={access.heroState}
@@ -531,80 +555,112 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
               ) : searched.length > 0 ? (
                 <p className="muted">搜索范围 · {searched.length} 个已解锁容器</p>
               ) : null}
-              {targets.map((target, index) => (
-                <TargetEditor
-                  key={target.id}
-                  value={target}
-                  index={index}
-                  options={effectOptions[target.polarity]}
-                  focusOnMount={target.id === newTargetId}
-                  onChange={(value) => {
-                    setTargets((items) =>
-                      items.map((item) => (item.id === target.id ? value : item)),
-                    )
+            </fieldset>
+            <div className="solver-condition-tabs">
+              <SolverTabs
+                id={conditionTabsId}
+                label="配装设置"
+                tabs={conditionTabs}
+                selected={conditionTab}
+                onSelect={selectConditionTab}
+              />
+            </div>
+            <div
+              role="tabpanel"
+              id={conditionTabsId + '-panel-targets'}
+              aria-labelledby={conditionTabsId + '-tab-targets'}
+              hidden={conditionTab !== 'targets'}
+              data-condition-tab="targets"
+            >
+              <fieldset className="solver-form" disabled={running}>
+                {targets.map((target, index) => (
+                  <TargetEditor
+                    key={target.id}
+                    value={target}
+                    index={index}
+                    options={effectOptions[target.polarity]}
+                    focusOnMount={target.id === newTargetId}
+                    onChange={(value) => {
+                      setTargets((items) =>
+                        items.map((item) => (item.id === target.id ? value : item)),
+                      )
+                      clearResult()
+                    }}
+                    onDelete={
+                      onlyBlankTarget
+                        ? undefined
+                        : () => {
+                            setTargets((items) =>
+                              items.length === 1
+                                ? [emptyTarget()]
+                                : items.filter((item) => item.id !== target.id),
+                            )
+                            clearResult()
+                          }
+                    }
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = emptyTarget()
+                    setTargets((items) => [...items, target])
+                    setNewTargetId(target.id)
                     clearResult()
                   }}
-                  onDelete={
-                    onlyBlankTarget
-                      ? undefined
-                      : () => {
-                          setTargets((items) =>
-                            items.length === 1
-                              ? [emptyTarget()]
-                              : items.filter((item) => item.id !== target.id),
-                          )
+                >
+                  添加目标词条
+                </button>
+                <p className="muted">同一目标内任选一个，每组的次数要求都须满足。</p>
+                {deepOnlyTarget >= 0 && (
+                  <div className="notice">
+                    目标 {deepOnlyTarget + 1} 的备选词条只见于当前持有的深夜遗物。
+                    {access.deepState === 'unlocked' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('deep')
                           clearResult()
-                        }
-                  }
+                        }}
+                      >
+                        切换到深夜六槽
+                      </button>
+                    ) : access.deepState === 'locked' ? (
+                      '当前深夜槽尚未解锁。'
+                    ) : (
+                      '当前存档的深夜槽解锁状态待确认。'
+                    )}
+                  </div>
+                )}
+              </fieldset>
+            </div>
+            <div
+              role="tabpanel"
+              id={conditionTabsId + '-panel-required'}
+              aria-labelledby={conditionTabsId + '-tab-required'}
+              hidden={conditionTab !== 'required'}
+              data-condition-tab="required"
+            >
+              <fieldset className="solver-form" disabled={running}>
+                <RequiredRelics
+                  instanceById={instanceById}
+                  ids={requiredIds}
+                  slots={candidateSlots}
+                  slotId={slot.slotId}
+                  active={view === 'conditions' && conditionTab === 'required'}
+                  disabled={running}
+                  onChange={updateRequired}
                 />
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  const target = emptyTarget()
-                  setTargets((items) => [...items, target])
-                  setNewTargetId(target.id)
-                  clearResult()
-                }}
-              >
-                添加目标词条
-              </button>
-              <p className="muted">同一目标内任选一个，每组的次数要求都须满足。</p>
-              {deepOnlyTarget >= 0 && (
-                <div className="notice">
-                  目标 {deepOnlyTarget + 1} 的备选词条只见于当前持有的深夜遗物。
-                  {access.deepState === 'unlocked' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('deep')
-                        clearResult()
-                      }}
-                    >
-                      切换到深夜六槽
-                    </button>
-                  ) : access.deepState === 'locked' ? (
-                    '当前深夜槽尚未解锁。'
-                  ) : (
-                    '当前存档的深夜槽解锁状态待确认。'
-                  )}
-                </div>
-              )}
-              <RequiredRelics
-                instanceById={instanceById}
-                ids={requiredIds}
-                slots={candidateSlots}
-                slotId={slot.slotId}
-                disabled={running}
-                onChange={updateRequired}
-              />
-              <details
-                onChange={clearResult}
-                onInvalid={(event) => {
-                  event.currentTarget.open = true
-                }}
-              >
-                <summary>高级设置</summary>
+              </fieldset>
+            </div>
+            <div
+              role="tabpanel"
+              id={conditionTabsId + '-panel-advanced'}
+              aria-labelledby={conditionTabsId + '-tab-advanced'}
+              hidden={conditionTab !== 'advanced'}
+              data-condition-tab="advanced"
+            >
+              <fieldset className="solver-form" disabled={running} onChange={clearResult}>
                 <Select
                   label="匹配策略"
                   value={matchStrategy}
@@ -732,8 +788,8 @@ export function AutoBuilder({ slot, planner, conditions, onApply, onManual }: Au
                     ]}
                   />
                 ))}
-              </details>
-            </fieldset>
+              </fieldset>
+            </div>
           </form>
           {(!searched.length || heroState !== 'unlocked') && (
             <p className="notice">

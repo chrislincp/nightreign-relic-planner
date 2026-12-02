@@ -232,3 +232,12 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |---|---|---|
 |frontend · /root/inline_relic_hits|gpt-6.2-sol / high|按槽内联配对词条及命中组标记，复核宽窄布局、负面目标、纯规避和同名版本。|
 |qa · /root/planner_tabs_qa|gpt-6.2-sol / high|使用合成存档验收全宽标签、延迟 Worker 完成时的焦点、评分与应用。验收用例见 tests/e2e。|
+
+## 智能配装条件标签 · 2026-12-02
+
+基线 `275a945`。两项具名 spawn_agent 任务已结束，客户端 session_meta 与当前 turn_context 已核对。Provider 后端未独立验证，本轮无独立回收工具。
+
+|角色及任务路径|请求与客户端记录|交付与验证|
+|---|---|---|
+|frontend · /root/condition_sections|gpt-6.2-sol / high|实现第二层标签导航、全条件表单验证、错误定位与无解建议跳转。|
+|qa · /root/condition_sections_qa|gpt-6.2-sol / high|在合成存档上复现旧版无条件标签。新版 Chromium 和 WebKit 各通过 46 项端到端测试，涵盖桌面与窄屏、键盘、跨标签求解和隐藏字段校验。|
