@@ -655,4 +655,104 @@ describe('solve', () => {
       'invalid',
     )
   })
+
+  it('prunes conflicting required relics competing for one wildcard slot before search', async () => {
+    const conflictingVessel: Vessel = {
+      ...vessel(1002),
+      normalSlots: [
+        { id: 'n0', kind: 'normal', unlockState: 'unlocked', colors: ['red'] },
+        { id: 'n1', kind: 'normal', unlockState: 'unlocked', colors: ['yellow'] },
+        { id: 'n2', kind: 'normal', unlockState: 'unlocked', colors: 'any' },
+      ],
+      deepSlots: [
+        { id: 'd0', kind: 'deep', unlockState: 'unlocked', colors: ['red'] },
+        { id: 'd1', kind: 'deep', unlockState: 'unlocked', colors: ['blue'] },
+        { id: 'd2', kind: 'deep', unlockState: 'unlocked', colors: ['green'] },
+      ],
+    }
+    const relics: Relic[] = [
+      { ...relic('req-blue', []), color: 'blue' },
+      { ...relic('req-green', []), color: 'green' },
+      { ...relic('target-red', [1]), color: 'red' },
+      ...Array.from({ length: 18 }, (_, i) => ({
+        ...relic(`pad-n-${i}`, [10 + i]),
+        color: (['red', 'yellow', 'blue', 'green'] as const)[i % 4],
+      })),
+      ...Array.from({ length: 24 }, (_, i) => ({
+        ...relic(`pad-d-${i}`, [100 + i], [], 'deep'),
+        color: (['red', 'blue', 'green'] as const)[i % 3],
+      })),
+    ]
+    const result = await solve(
+      input({
+        mode: 'deep',
+        vessels: [conflictingVessel],
+        relics,
+        requiredInstanceIds: ['req-blue', 'req-green'],
+        targets: [{ selector: { polarity: 'positive', effectId: 1 }, basis: 'effective', min: 1 }],
+      }),
+    )
+    expect(result.status).toBe('no-solution')
+    expect(result.statistics.nodes).toBe(0)
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'required-instance', vesselId: 1002 }),
+    )
+  })
+
+  it('rejects symmetric Hall conflicts for required relics and propagates forced slots', async () => {
+    const hallVessel: Vessel = {
+      ...vessel(2001),
+      normalSlots: [
+        { id: 'n0', kind: 'normal', unlockState: 'unlocked', colors: ['red'] },
+        { id: 'n1', kind: 'normal', unlockState: 'unlocked', colors: 'any' },
+        { id: 'n2', kind: 'normal', unlockState: 'unlocked', colors: 'any' },
+      ],
+    }
+    const hallResult = await solve(
+      input({
+        vessels: [hallVessel],
+        relics: [
+          { ...relic('r-b1', [1]), color: 'blue' },
+          { ...relic('r-b2', []), color: 'blue' },
+          { ...relic('r-g1', []), color: 'green' },
+          { ...relic('r-r1', []), color: 'red' },
+        ],
+        requiredInstanceIds: ['r-b1', 'r-b2', 'r-g1'],
+        targets: [{ selector: { polarity: 'positive', effectId: 1 }, basis: 'effective', min: 1 }],
+      }),
+    )
+    expect(hallResult.status).toBe('no-solution')
+    expect(hallResult.statistics.nodes).toBe(0)
+    expect(hallResult.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'required-instance', vesselId: 2001 }),
+    )
+
+    // Forced-slot propagation: req-blue must take the only blue slot, so target-blue is unreachable.
+    const forcedVessel: Vessel = {
+      ...vessel(2002),
+      normalSlots: [
+        { id: 'n0', kind: 'normal', unlockState: 'unlocked', colors: ['blue'] },
+        { id: 'n1', kind: 'normal', unlockState: 'unlocked', colors: ['green'] },
+        { id: 'n2', kind: 'normal', unlockState: 'unlocked', colors: ['yellow'] },
+      ],
+    }
+    const forcedResult = await solve(
+      input({
+        vessels: [forcedVessel],
+        relics: [
+          { ...relic('req-blue', []), color: 'blue' },
+          { ...relic('target-blue', [1]), color: 'blue' },
+          { ...relic('req-green', []), color: 'green' },
+          { ...relic('filler-yellow', []), color: 'yellow' },
+        ],
+        requiredInstanceIds: ['req-blue', 'req-green'],
+        targets: [{ selector: { polarity: 'positive', effectId: 1 }, basis: 'effective', min: 1 }],
+      }),
+    )
+    expect(forcedResult.status).toBe('no-solution')
+    expect(forcedResult.statistics.nodes).toBe(0)
+    expect(forcedResult.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'insufficient-target', vesselId: 2002 }),
+    )
+  })
 })

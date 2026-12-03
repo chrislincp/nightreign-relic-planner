@@ -84,6 +84,7 @@ interface FiltersProps {
   onChange: (value: InventoryFilter) => void
   onReset: () => void
   onSave: (name: string, filter: InventoryFilter) => boolean
+  onDeleteTemplate?: (id: string) => void
 }
 export function Filters({
   version,
@@ -95,6 +96,7 @@ export function Filters({
   onCloseMobile,
   onChange,
   onSave,
+  onDeleteTemplate,
 }: FiltersProps) {
   const [localVersion, setLocalVersion] = useState(0)
   const [name, setName] = useState('')
@@ -183,6 +185,31 @@ export function Filters({
           }}
           options={templates.map(({ id, name: label }) => ({ value: id, label }))}
         />
+        {templates.length > 0 && (
+          <div className="template-chips" role="group" aria-label="快捷筛选模板">
+            {templates.map((template) => (
+              <span key={template.id} className="template-chip">
+                <button
+                  type="button"
+                  className="template-chip-apply"
+                  onClick={() => apply(template.filter)}
+                >
+                  {template.name}
+                </button>
+                {onDeleteTemplate && (
+                  <button
+                    type="button"
+                    className="template-chip-remove"
+                    aria-label={`移除快捷模板 ${template.name}`}
+                    onClick={() => onDeleteTemplate(template.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
         <form
           className="inline-form"
           onSubmit={(event) => {

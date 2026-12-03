@@ -15,13 +15,14 @@ export interface InventoryFilter {
   query: string
   kind?: Relic['kind']
   color?: Relic['color']
+  colors?: readonly Relic['color'][]
   quality?: Relic['quality']
   favorite?: boolean
   referenced?: boolean
   heroId?: number
   positive: EffectFilter
   negative: EffectFilter
-  order: 'matches' | 'effects' | 'acquired'
+  order: 'matches' | 'effects' | 'favorite' | 'curses' | 'acquired'
 }
 
 export function emptyFilter(): InventoryFilter {
@@ -75,9 +76,10 @@ export function filterInventory(
     effectMatches.set(id, matches)
     return matches
   }
+  const activeColors = filter.colors?.length ? filter.colors : filter.color ? [filter.color] : []
   const selected = relics.flatMap((relic, index) => {
     if (
-      (filter.color && relic.color !== filter.color) ||
+      (activeColors.length > 0 && !activeColors.includes(relic.color)) ||
       (filter.kind && relic.kind !== filter.kind) ||
       (filter.quality && relic.quality !== filter.quality) ||
       (filter.favorite !== undefined && relic.favorite !== filter.favorite) ||
@@ -106,10 +108,14 @@ export function filterInventory(
     const rank =
       filter.order === 'effects'
         ? effects.length
-        : filter.order === 'acquired'
-          ? (relic.acquisitionId ?? -Infinity)
-          : filter.positive.include.filter((id) => relic.positiveEffects.includes(id)).length +
-            filter.negative.include.filter((id) => relic.negativeEffects.includes(id)).length
+        : filter.order === 'favorite'
+          ? (relic.favorite ? 1000 : 0) + relic.positiveEffects.length
+          : filter.order === 'curses'
+            ? -relic.negativeEffects.length * 100 + relic.positiveEffects.length
+            : filter.order === 'acquired'
+              ? (relic.acquisitionId ?? -Infinity)
+              : filter.positive.include.filter((id) => relic.positiveEffects.includes(id)).length +
+                filter.negative.include.filter((id) => relic.negativeEffects.includes(id)).length
     return [{ relic, rank, index }]
   })
   return selected.sort((a, b) => b.rank - a.rank || a.index - b.index).map((row) => row.relic)

@@ -1,14 +1,22 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { validateBuild } from '@/domain/build/validate'
-import { gameRules } from '@/domain/effect/catalog'
+import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
 import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory } from '@/domain/inventory/filter'
+import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
+import {
+  fitsPresetNameInput,
+  PRESET_NAME_HINT,
+  PRESET_NAME_LIMIT,
+  presetNameError,
+} from '@/domain/save/preset-limits'
 import { checkSlotEligibility, vesselSlots } from '@/domain/vessel/eligibility'
 import type { Vessel } from '@/domain/vessel/types'
 import { ConfirmDialog } from '@/features/controls/confirm-dialog'
+import { evaluateBuildUiSummary } from '@/features/effects/stack-meta'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { heroPortrait } from '@/features/heroes/portraits'
 import { EffectPicker } from '@/features/inventory/effect-picker'
@@ -50,24 +58,131 @@ function vesselColorDots(vesselId: number) {
 }
 
 interface ManualBuilderProps {
+  active?: boolean
   slot: SaveSlot
   planner: Planner
   initialTargetIndex?: number
   initialQuery?: string
+  nativeAddError?: string | null
   onPlanner: (planner: Planner) => void
   onSaveDraft: (name: string, build: Build) => boolean
+  onAddNativePreset?: (name: string) => string | null
   onNotice?: (text: string, error?: boolean) => void
   onSolve: () => void
   onPresets: () => void
 }
 
+function AddNativePresetDialog({
+  heroName,
+  vesselName,
+  filledCount,
+  initialName,
+  onSubmit,
+  onClose,
+}: {
+  heroName: string
+  vesselName: string
+  filledCount: number
+  initialName: string
+  onSubmit: (name: string) => string | null
+  onClose: () => void
+}) {
+  const titleId = useId()
+  const hintId = useId()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [nativeName, setNativeName] = useState(presetNameError(initialName) ? '' : initialName)
+  const [error, setError] = useState<string | null>(null)
+  const nameIssue = presetNameError(nativeName)
+
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (!element.open) element.showModal()
+    inputRef.current?.focus()
+    const closeOnNavigation = () => element.close()
+    window.addEventListener('popstate', closeOnNavigation)
+    return () => window.removeEventListener('popstate', closeOnNavigation)
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      className="panel native-add-dialog"
+      aria-labelledby={titleId}
+      onClose={onClose}
+    >
+      <h3 id={titleId}>直接加入游戏原生预设</h3>
+      <p className="muted">
+        来源：{heroName} · {vesselName}（已填 {filledCount}{' '}
+        槽）。确认后会直接加入待导出队列，可前往「备份与导出」核对并下载。
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          const validation = presetNameError(nativeName)
+          if (validation) {
+            setError(validation)
+            return
+          }
+          const issue = onSubmit(nativeName)
+          if (issue) {
+            setError(issue)
+            return
+          }
+          dialog.current?.close()
+        }}
+      >
+        <label>
+          游戏原生预设名称
+          <input
+            ref={inputRef}
+            value={nativeName}
+            maxLength={PRESET_NAME_LIMIT}
+            aria-describedby={hintId}
+            placeholder="例如：Wylder_Bow_01"
+            onChange={(event) => {
+              const next = event.target.value
+              if (fitsPresetNameInput(next)) {
+                setNativeName(next)
+                setError(null)
+              } else {
+                setError(PRESET_NAME_HINT)
+              }
+            }}
+          />
+        </label>
+        <p id={hintId} className="muted">
+          {PRESET_NAME_HINT}（{nativeName.length} / {PRESET_NAME_LIMIT}）
+        </p>
+        {error && (
+          <p role="alert" className="notice">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button type="button" onClick={() => dialog.current?.close()}>
+            取消
+          </button>
+          <button type="submit" className="primary" disabled={Boolean(nameIssue)}>
+            确认加入游戏预设
+          </button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 export function ManualBuilder({
+  active = true,
   slot,
   planner,
   initialTargetIndex,
   initialQuery = '',
+  nativeAddError,
   onPlanner,
   onSaveDraft,
+  onAddNativePreset,
   onNotice,
   onSolve,
   onPresets,
@@ -81,7 +196,10 @@ export function ManualBuilder({
   const [query, setQuery] = useState(initialQuery)
   const [positiveEffect, setPositiveEffect] = useState('')
   const [negativeEffect, setNegativeEffect] = useState('')
+  const [pulsedSlot, setPulsedSlot] = useState<number>()
+  const [addingNative, setAddingNative] = useState(false)
   const heroBar = useRef<HTMLElement>(null)
+  const altarRef = useRef<HTMLElement>(null)
   const [pendingSwitch, setPendingSwitch] = useState<{
     heroId: number
     vesselId: number
@@ -112,6 +230,15 @@ export function ManualBuilder({
     vessel?.deepSlots.length === 3 &&
     vessel.deepSlots.every((item) => item.unlockState === 'unlocked')
   const depthLocked = vessel?.deepSlots.some((item) => item.unlockState === 'locked')
+
+  function locateSlot(index: number) {
+    setPulsedSlot(index)
+    const card = altarRef.current?.querySelector<HTMLElement>(`[data-slot-index="${index}"]`)
+    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    window.setTimeout(() => {
+      setPulsedSlot((current) => (current === index ? undefined : current))
+    }, 1100)
+  }
 
   function pickTarget(index?: number) {
     if (index !== targetIndex) {
@@ -242,6 +369,34 @@ export function ManualBuilder({
     }),
   )
   const equippedCount = build.orderedSlotAssignments.filter(Boolean).length
+  const uiSummary = useMemo(
+    () =>
+      evaluateBuildUiSummary(
+        equippedSlots.map((item, slotIndex) => ({
+          slotIndex,
+          label: item.label,
+          shortLabel: slotIndex < 3 ? `普${slotIndex + 1}` : `深${slotIndex - 2}`,
+          occupied: item.occupied,
+          relic: item.relic,
+        })),
+        build.heroId,
+      ),
+    [equippedSlots, build.heroId],
+  )
+  const overflowSlots = useMemo(() => {
+    const set = new Set<number>()
+    for (const [key, flag] of uiSummary.occurrenceFlags.entries()) {
+      if (
+        flag === 'verified-overflow' ||
+        flag === 'provisional-overflow' ||
+        flag === 'first-overridden'
+      ) {
+        set.add(Number(key.split(':')[0]))
+      }
+    }
+    return set
+  }, [uiSummary.occurrenceFlags])
+  const overflowTotal = uiSummary.verifiedOverflowTotal + uiSummary.provisionalOverflowTotal
   const unlockedEquippedCount = build.orderedSlotAssignments.filter(
     (id, index) => Boolean(id) && !locks.includes(index),
   ).length
@@ -317,7 +472,7 @@ export function ManualBuilder({
 
       {/* v2 Dual-Focus Workspace: Left Vessel Altar (7) + Right Contextual Candidates/Summary (5) */}
       <div className="manual-workspace">
-        <section className="panel panel-altar altar-column">
+        <section className="panel panel-altar altar-column" ref={altarRef}>
           <div className="section-heading">
             <div>
               <h2>配装容器与星坛槽位</h2>
@@ -459,7 +614,9 @@ export function ManualBuilder({
                     <div
                       key={title}
                       className="slot"
+                      data-slot-index={index}
                       data-selected={targetIndex === index}
+                      data-pulsed={pulsedSlot === index ? 'true' : undefined}
                       data-locked={locked ? 'true' : undefined}
                       data-slot-color={slotColor}
                       onDragOver={(event) => {
@@ -494,10 +651,33 @@ export function ManualBuilder({
                           )}
                         </span>
                         {relic ? (
-                          <span className="slot-relic">
-                            <RelicSwatch relic={relic} />
-                            <strong>{assignmentLabel}</strong>
-                          </span>
+                          <>
+                            <span className="slot-relic">
+                              <RelicSwatch relic={relic} />
+                              <strong>{assignmentLabel}</strong>
+                            </span>
+                            {relic.positiveEffects[0] !== undefined && (
+                              <span className="slot-preview-effect" aria-hidden="true">
+                                {getEffectLabel(relic.positiveEffects[0]).replace(/\s*\n\s*/g, ' ')}
+                              </span>
+                            )}
+                            <span className="slot-preview-counts" aria-hidden="true">
+                              <span className="slot-count-pos">
+                                +{relic.positiveEffects.length} 正
+                              </span>
+                              {relic.negativeEffects.length > 0 && (
+                                <span className="slot-count-neg">
+                                  ⚠ {relic.negativeEffects.length} 负面
+                                </span>
+                              )}
+                              {overflowSlots.has(index) && (
+                                <span className="slot-count-overflow">溢出</span>
+                              )}
+                              {!checkRelicLegality(relic).legal && (
+                                <span className="relic-illegal-badge">非法</span>
+                              )}
+                            </span>
+                          </>
                         ) : (
                           <span className="muted">{assignmentLabel}</span>
                         )}
@@ -552,7 +732,9 @@ export function ManualBuilder({
                 aria-selected={rightTab === 'summary'}
                 onClick={() => setRightTab('summary')}
               >
-                {activeSlotLabel ? `词条汇总 · ${activeSlotLabel}` : `词条汇总（${equippedCount}）`}
+                {activeSlotLabel
+                  ? `词条汇总 · ${activeSlotLabel}`
+                  : `词条汇总（${equippedCount}${overflowTotal > 0 ? ` · 溢出 ${overflowTotal}` : ''}${uiSummary.curses.length > 0 ? ` · 负面 ${uiSummary.curses.length}` : ''}）`}
               </button>
             </div>
 
@@ -659,7 +841,13 @@ export function ManualBuilder({
                     </button>
                   </div>
                 )}
-                <Summary slots={equippedSlots} selectedSlot={targetIndex} embedded />
+                <Summary
+                  slots={equippedSlots}
+                  heroId={build.heroId}
+                  selectedSlot={targetIndex}
+                  embedded
+                  onLocateSlot={locateSlot}
+                />
               </div>
             )}
           </section>
@@ -685,10 +873,24 @@ export function ManualBuilder({
                 <button className="primary" disabled={!name.trim()}>
                   保存预设
                 </button>
+                {onAddNativePreset && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    disabled={Boolean(nativeAddError)}
+                    title={nativeAddError ?? '直接将当前配装加入游戏原生预设待导出队列'}
+                    onClick={() => setAddingNative(true)}
+                  >
+                    加入游戏原生预设
+                  </button>
+                )}
                 <button type="button" onClick={onPresets}>
                   前往预设管理
                 </button>
               </div>
+              {active && onAddNativePreset && nativeAddError && (
+                <p className="muted native-add-hint">{nativeAddError}</p>
+              )}
             </form>
             {!!issues.length && (
               <details>
@@ -703,6 +905,16 @@ export function ManualBuilder({
           </section>
         </div>
       </div>
+      {addingNative && onAddNativePreset && !nativeAddError && (
+        <AddNativePresetDialog
+          heroName={heroLabel(build.heroId)}
+          vesselName={currentVesselLabel}
+          filledCount={equippedCount}
+          initialName={name.trim()}
+          onSubmit={onAddNativePreset}
+          onClose={() => setAddingNative(false)}
+        />
+      )}
       {pendingSwitch && (
         <ConfirmDialog
           title={

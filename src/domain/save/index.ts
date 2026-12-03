@@ -82,7 +82,14 @@ export async function parseSave(
     const bytes = await decrypt(i)
     if (i < 10 && flags[i] === 1) {
       const slotId = 'USERDATA_' + String(i).padStart(2, '0')
-      const { name, relics, tableEnd, ownedVesselIds } = readInventory(bytes, slotId)
+      const { name, relics, tableEnd, ownedVesselIds, countMismatch } = readInventory(bytes, slotId)
+      if (countMismatch) {
+        const delta = countMismatch.scanned - countMismatch.header
+        const deltaText = delta > 0 ? `多出 ${delta} 条` : `少了 ${-delta} 条`
+        parseDiagnostics.push(
+          `存档槽 ${i + 1}：持有物品数与表头不一致（实际扫描 ${countMismatch.scanned} 条，表头记录 ${countMismatch.header} 条，实际比表头${deltaText}），已自动降级为只读模式（可正常浏览与配装，不可导出原生预设）。`,
+        )
+      }
       let layouts = null
       try {
         layouts = readLoadouts(
@@ -98,7 +105,7 @@ export async function parseSave(
       let nativePresetLayout: SaveSlot['nativePresetLayout']
       if (layouts && !layouts.activeLoadouts) {
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：当前装备的容器同时出现在角色表与附加表。')
-      } else if (layouts) {
+      } else if (layouts && !countMismatch) {
         try {
           const { base, selectedRows, rows } = inspectAddLayout(
             bytes,

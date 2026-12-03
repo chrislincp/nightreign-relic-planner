@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic } from '@/domain/relic/types'
 import { colors, kinds, qualities, relicLabel } from '@/i18n/labels'
 import { RelicEffects } from './relic-effects'
@@ -185,70 +186,84 @@ function VirtualRelicList({
       }}
     >
       <div style={{ height: offsets[first] }} aria-hidden="true" />
-      {relics.slice(first, last).map((relic, index) => (
-        <div
-          id={`${id}-row-${first + index}`}
-          role="option"
-          aria-selected={selectedId === relic.stableInstanceId}
-          aria-setsize={relics.length}
-          aria-posinset={first + index + 1}
-          key={relic.stableInstanceId}
-          className="relic-row"
-          data-relic-id={relic.stableInstanceId}
-          draggable={drag}
-          onDragStart={(event) =>
-            event.dataTransfer.setData('application/x-nightreign-relic', relic.stableInstanceId)
-          }
-          onClick={() => {
-            keyboardSelection.current = null
-            list.current?.focus({ preventScroll: true })
-            onSelect(relic)
-          }}
-          onDoubleClick={
-            onActivate
-              ? () => {
-                  onSelect(relic)
-                  onActivate(relic)
-                }
-              : undefined
-          }
-        >
-          <RelicSwatch relic={relic} />
-          <div className="relic-row-name">
-            <strong>{relicLabel(relic)}</strong>
-            <RelicEffects relic={relic} />
-            <small>
-              {colors[relic.color]} · {qualities[relic.quality]} · {relic.positiveEffects.length} 正
-              / {relic.negativeEffects.length} 负
-            </small>
+      {relics.slice(first, last).map((relic, index) => {
+        const legality = checkRelicLegality(relic)
+        return (
+          <div
+            id={`${id}-row-${first + index}`}
+            role="option"
+            aria-selected={selectedId === relic.stableInstanceId}
+            aria-setsize={relics.length}
+            aria-posinset={first + index + 1}
+            key={relic.stableInstanceId}
+            className="relic-row"
+            data-relic-id={relic.stableInstanceId}
+            data-illegal={!legality.legal || undefined}
+            draggable={drag}
+            onDragStart={(event) =>
+              event.dataTransfer.setData('application/x-nightreign-relic', relic.stableInstanceId)
+            }
+            onClick={() => {
+              keyboardSelection.current = null
+              list.current?.focus({ preventScroll: true })
+              onSelect(relic)
+            }}
+            onDoubleClick={
+              onActivate
+                ? () => {
+                    onSelect(relic)
+                    onActivate(relic)
+                  }
+                : undefined
+            }
+          >
+            <RelicSwatch relic={relic} />
+            <div className="relic-row-name">
+              <div className="relic-row-title">
+                <strong>{relicLabel(relic)}</strong>
+                {!legality.legal && (
+                  <span
+                    className="relic-illegal-badge"
+                    title={legality.issues.map((issue) => issue.message).join(' ')}
+                  >
+                    非法
+                  </span>
+                )}
+              </div>
+              <RelicEffects relic={relic} />
+              <small>
+                {colors[relic.color]} · {qualities[relic.quality]} · {relic.positiveEffects.length}{' '}
+                正 / {relic.negativeEffects.length} 负
+              </small>
+            </div>
+            <div className="relic-row-trail">
+              <span className="relic-row-kind" data-kind={relic.kind}>
+                {kinds[relic.kind]}
+                {relic.favorite ? ' ★' : ''}
+              </span>
+              {actionLabel && onActivate && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={
+                    equippedId === relic.stableInstanceId
+                      ? 'relic-equip-btn'
+                      : 'primary relic-equip-btn'
+                  }
+                  disabled={equippedId === relic.stableInstanceId}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onSelect(relic)
+                    onActivate(relic)
+                  }}
+                >
+                  {equippedId === relic.stableInstanceId ? '已装备' : actionLabel}
+                </button>
+              )}
+            </div>
           </div>
-          <div className="relic-row-trail">
-            <span className="relic-row-kind" data-kind={relic.kind}>
-              {kinds[relic.kind]}
-              {relic.favorite ? ' ★' : ''}
-            </span>
-            {actionLabel && onActivate && (
-              <button
-                type="button"
-                tabIndex={-1}
-                className={
-                  equippedId === relic.stableInstanceId
-                    ? 'relic-equip-btn'
-                    : 'primary relic-equip-btn'
-                }
-                disabled={equippedId === relic.stableInstanceId}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onSelect(relic)
-                  onActivate(relic)
-                }}
-              >
-                {equippedId === relic.stableInstanceId ? '已装备' : actionLabel}
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
+        )
+      })}
       <div style={{ height: offsets[relics.length] - offsets[last] }} aria-hidden="true" />
     </div>
   )

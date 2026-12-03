@@ -99,37 +99,7 @@ export function ExportSave({
           </div>
         </div>
       </div>
-      <div className="builder-grid">
-        <section className="panel">
-          <h2>原始备份</h2>
-          <p>下载内容与选定文件的原始字节一致。</p>
-          <button
-            className="primary"
-            onClick={() => downloadFile(session.file, 'NR0000-原始备份.sl2')}
-          >
-            下载原始备份
-          </button>
-          <dl className="metadata">
-            <div>
-              <dt>容器</dt>
-              <dd>PC Steam BND4</dd>
-            </div>
-            <div>
-              <dt>来源校验</dt>
-              <dd>
-                <code>{session.document.sourceHash}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>预设导出能力</dt>
-              <dd>
-                {session.document.writeCapability === 'preset-edit'
-                  ? '已识别可修改预设的存档槽'
-                  : '仅原样导出'}
-              </dd>
-            </div>
-          </dl>
-        </section>
+      <div className="export-grid">
         <section className="panel panel-altar">
           <div className="section-heading">
             <h2>待导出的变更</h2>
@@ -154,6 +124,12 @@ export function ExportSave({
           {!!patches.length && (
             <ul className="patch-list">
               {patches.map((patch, index) => {
+                const actionLabel =
+                  patch.action === 'add'
+                    ? '新增预设'
+                    : patch.action === 'rename'
+                      ? '重命名'
+                      : '删除预设'
                 const summary =
                   patch.action === 'add'
                     ? `${patch.build.slotId} · 新增 ${patch.name}`
@@ -162,7 +138,16 @@ export function ExportSave({
                       : `${patch.slotId} · 记录 #${patch.recordIndex} · 删除 ${patch.expected.name}`
                 return (
                   <li key={index} className="patch-item" data-action={patch.action}>
-                    <span>{summary}</span>
+                    <div className="patch-item-body">
+                      <span
+                        className="patch-action-badge"
+                        data-action={patch.action}
+                        aria-hidden="true"
+                      >
+                        {actionLabel}
+                      </span>
+                      <span>{summary}</span>
+                    </div>
                     {onUndoPatch && (
                       <button
                         type="button"
@@ -210,16 +195,50 @@ export function ExportSave({
               {message.text}
             </p>
           )}
-          <h3>恢复副本</h3>
-          <ol className="recovery-list">
-            <li>先退出游戏，再在独立目录保留原始存档的备份。</li>
-            <li>查看 Steam 云同步状态，避免较旧副本覆盖较新的游戏进度。</li>
-            <li>在离线环境使用副本验证，遇到问题时退出游戏并恢复原始备份。</li>
-          </ol>
-          <p className="muted">
-            浏览器无法检测游戏后来保存的进度。使用磁盘文件前，请重新导入最新备份并核对。
-          </p>
         </section>
+        <div className="stack">
+          <section className="panel">
+            <h2>原始备份</h2>
+            <p>下载内容与选定文件的原始字节一致。</p>
+            <button
+              className="primary"
+              onClick={() => downloadFile(session.file, 'NR0000-原始备份.sl2')}
+            >
+              下载原始备份
+            </button>
+            <dl className="metadata">
+              <div>
+                <dt>容器</dt>
+                <dd>PC Steam BND4</dd>
+              </div>
+              <div>
+                <dt>来源校验</dt>
+                <dd>
+                  <code>{session.document.sourceHash}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>预设导出能力</dt>
+                <dd>
+                  {session.document.writeCapability === 'preset-edit'
+                    ? '已识别可修改预设的存档槽'
+                    : '仅原样导出'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section className="panel">
+            <h2>恢复副本</h2>
+            <ol className="recovery-list">
+              <li>先退出游戏，再在独立目录保留原始存档的备份。</li>
+              <li>查看 Steam 云同步状态，避免较旧副本覆盖较新的游戏进度。</li>
+              <li>在离线环境使用副本验证，遇到问题时退出游戏并恢复原始备份。</li>
+            </ol>
+            <p className="muted">
+              浏览器无法检测游戏后来保存的进度。使用磁盘文件前，请重新导入最新备份并核对。
+            </p>
+          </section>
+        </div>
       </div>
     </>
   )

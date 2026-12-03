@@ -109,6 +109,13 @@ export function readInventory(bytes: Uint8Array, slotId: string) {
       rawReference: { slotId, handle, stateIndex: state.index, entryIndex: index },
     })
   }
-  requireSave(count === u32(countOffset), 'inventory', '持有物品数与表头不一致。')
-  return { name, relics, tableEnd, ownedVesselIds: [...ownedVessels].sort((a, b) => a - b) }
+  const headerCount = u32(countOffset)
+  const countMismatch = count === headerCount ? undefined : { scanned: count, header: headerCount }
+  return {
+    name,
+    relics,
+    tableEnd,
+    ownedVesselIds: [...ownedVessels].sort((a, b) => a - b),
+    countMismatch,
+  }
 }

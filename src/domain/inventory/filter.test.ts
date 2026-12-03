@@ -99,3 +99,45 @@ it('finds tracked Chinese labels across lines alongside English and raw IDs', ()
     filterInventory(candidates, { ...emptyFilter(), query: '辉剑 +3' }, filterContext),
   ).toEqual([])
 })
+it('supports multi-color filtering and favorite/curses sort orders', () => {
+  const redFav = {
+    ...relic,
+    stableInstanceId: 'rf',
+    color: 'red' as const,
+    favorite: true,
+    negativeEffects: [99],
+  }
+  const yellowClean = {
+    ...relic,
+    stableInstanceId: 'yc',
+    color: 'yellow' as const,
+    favorite: false,
+    negativeEffects: [],
+  }
+  const bluePlain = {
+    ...relic,
+    stableInstanceId: 'bp',
+    color: 'blue' as const,
+    favorite: false,
+    negativeEffects: [99, 98],
+  }
+  const items = [bluePlain, yellowClean, redFav]
+
+  expect(
+    filterInventory(items, { ...emptyFilter(), colors: ['red', 'yellow'] }, context).map(
+      (r) => r.stableInstanceId,
+    ),
+  ).toEqual(['yc', 'rf'])
+
+  expect(
+    filterInventory(items, { ...emptyFilter(), order: 'favorite' }, context).map(
+      (r) => r.stableInstanceId,
+    ),
+  ).toEqual(['rf', 'bp', 'yc'])
+
+  expect(
+    filterInventory(items, { ...emptyFilter(), order: 'curses' }, context).map(
+      (r) => r.stableInstanceId,
+    ),
+  ).toEqual(['yc', 'rf', 'bp'])
+})

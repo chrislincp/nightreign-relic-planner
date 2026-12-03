@@ -39,7 +39,7 @@ export function suggestedRelaxations({
     general.push({ kind: 'review-locks', label: '返回手动配装检查锁定槽位' })
   }
   if (banCurses) {
-    general.push({ kind: 'allow-curses', label: '取消禁止全部诅咒，保留已设惩罚' })
+    general.push({ kind: 'allow-curses', label: '取消禁止全部负面词条，保留已设惩罚' })
   }
   const required = requiredIds.map<RequiredRelaxation>((instanceId) => ({
     kind: 'drop-required',
