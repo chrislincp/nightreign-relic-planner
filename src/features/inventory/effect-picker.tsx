@@ -5,6 +5,7 @@ import { matchesSearchWords, normalizeSearchText, searchWords } from '@/domain/e
 
 interface EffectPickerProps {
   label: string
+  hideLabel?: boolean
   options: readonly number[]
   value: string
   onChange: (id: string) => void
@@ -28,6 +29,7 @@ export function effectChoiceLabel(id: number) {
 
 export function EffectPicker({
   label,
+  hideLabel = false,
   options,
   value,
   onChange,
@@ -77,7 +79,9 @@ export function EffectPicker({
 
   return (
     <div className="effect-picker">
-      <label htmlFor={listId + '-input'}>{label}</label>
+      <label htmlFor={listId + '-input'} className={hideLabel ? 'sr-only' : undefined}>
+        {label}
+      </label>
       <input
         ref={input}
         id={listId + '-input'}

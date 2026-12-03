@@ -81,9 +81,102 @@
 }
 
 .solver-condition-tabs {
-  margin-block: 0.55rem 0.9rem;
+  margin-block: 0.55rem 0.75rem;
   padding-block-end: 0.45rem;
   border-block-end: 1px solid var(--line);
+}
+
+.solver-scope-caption {
+  margin: 0 0 0.45rem;
+  font-size: 0.76rem;
+}
+
+.solver-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.42rem 0.5rem;
+  margin-block: 0.45rem 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #101626;
+}
+
+.solver-seg {
+  display: inline-flex;
+  padding: 0.14rem;
+  border: 1px solid #293654;
+  border-radius: 7px;
+  background: #161f33;
+  gap: 0.12rem;
+}
+
+.solver-seg button {
+  min-height: 1.6rem;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.solver-seg button[aria-pressed='true'] {
+  background: #233354;
+  border-color: var(--accent-border);
+  color: #edf4ff;
+  font-weight: 650;
+}
+
+.solver-seg button[data-tone='deep'][aria-pressed='true'] {
+  background: rgb(155 128 230 / 26%);
+  border-color: var(--deep-border);
+  color: #e2d6ff;
+}
+
+.target-quick-add {
+  margin-bottom: 0.55rem;
+}
+
+.target-quick-add .effect-picker > input {
+  min-height: 2.15rem;
+  padding: 0.3rem 0.65rem;
+  border-color: #3a4f7a;
+  background: #0e1422;
+  font-size: 0.8rem;
+}
+
+.target-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  margin-top: 0.55rem;
+}
+
+.target-list-footer p {
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+.target-add-blank {
+  min-height: 1.85rem;
+  padding: 0.16rem 0.6rem;
+  border-style: dashed;
+  font-size: 0.74rem;
+}
+
+.solution-vessel-filter {
+  min-height: 1.85rem;
+  padding: 0.12rem 0.48rem;
+  border: 1px solid #2d3c5c;
+  border-radius: 7px;
+  background: #0e1422;
+  color: var(--text);
+  font-size: 0.74rem;
 }
 
 .solver-panels.solver-split {
@@ -99,6 +192,27 @@
 
 .solver-notice {
   margin-block: 0 0.85rem;
+}
+
+.solution-results-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.solution-filter-pill,
+.solution-expand-all {
+  min-height: 1.85rem;
+  padding: 0.16rem 0.56rem;
+  font-size: 0.74rem;
+}
+
+.solution-filter-pill[aria-pressed='true'] {
+  background: rgb(91 196 155 / 16%);
+  border-color: rgb(91 196 155 / 50%);
+  color: #7de0b7;
+  font-weight: 600;
 }
 
 @media (max-width: 1099px) {

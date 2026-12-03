@@ -1,12 +1,57 @@
-.solution-card {
+.result.solution-card {
   container-type: inline-size;
-  margin-top: 0.85rem;
-  padding: 1.05rem;
+  margin-top: 0.75rem;
+  padding: 0.9rem 1rem;
   border: 1px solid var(--line);
   border-top: 1px solid var(--accent-border);
   border-radius: 12px;
   background:
     linear-gradient(180deg, rgb(108 158 232 / 7%), rgb(15 21 36 / 75%) 56px), var(--sidebar);
+}
+
+.result.solution-card[data-expanded='false'] {
+  padding: 0.78rem 1rem;
+  background: var(--sidebar);
+}
+
+.result.solution-card[data-expanded='false'][data-collapsible='true']:hover {
+  border-color: var(--accent-border);
+}
+
+.result.solution-card[data-collapsible='true'] .solution-card-header {
+  cursor: pointer;
+}
+
+.solution-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.solution-heading-main {
+  display: grid;
+  gap: 0.42rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.solution-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.solution-header-actions button {
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.76rem;
+}
+
+.solution-toggle-btn {
+  color: var(--accent-hover);
 }
 
 .solution-card[data-rank='1'] {
@@ -48,6 +93,70 @@
   flex-wrap: wrap;
   gap: 0.32rem;
   min-width: 0;
+}
+
+.solution-compact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.65rem 0 0;
+}
+
+.solution-compact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #101626;
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+.solution-compact-chip[data-kind='deep'] {
+  border-color: var(--deep-border);
+  background: linear-gradient(180deg, rgb(27 23 52 / 75%), #111629);
+}
+
+.solution-compact-chip[data-empty='true'] {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.solution-compact-slot {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.solution-compact-chip[data-kind='deep'] .solution-compact-slot {
+  color: #cbbaf7;
+}
+
+.solution-compact-chip .relic-swatch {
+  width: 0.95rem;
+  border-radius: 4px;
+}
+
+.solution-compact-name {
+  font-weight: 600;
+  color: #edf4ff;
+  overflow-wrap: anywhere;
+}
+
+.solution-compact-chip[data-empty='true'] .solution-compact-name {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.solution-compact-required {
+  font-size: 0.72rem;
+  color: var(--gold-bright);
+  white-space: nowrap;
 }
 
 .solution-relics {
@@ -143,8 +252,87 @@
   font-weight: 650;
 }
 
-.solution-details {
+.solution-conflict-tag {
+  background: rgb(224 178 86 / 16%);
+  border-color: rgb(224 178 86 / 48%);
+  color: #ecc674;
+  font-weight: 600;
+}
+
+.solution-effect-warn {
+  padding: 0.02rem 0.32rem;
+  border-radius: 4px;
+  background: rgb(224 178 86 / 18%);
+  color: #ecc674;
+  font-weight: 600;
+}
+
+.solution-effect-warn[data-flag='first-overridden'] {
+  background: rgb(155 128 230 / 20%);
+  color: #d6c5ff;
+}
+
+.solution-effect-muted {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.solution-relics .relic-effect:has(.solution-effect-warn):not(:has(.solution-effect-hit)) {
+  background: rgb(224 178 86 / 9%);
+  box-shadow: inset 2px 0 0 #e0b256;
+}
+
+.solution-relics .relic-effect:has(.solution-effect-muted):not(:has(.solution-effect-hit)) {
+  opacity: 0.72;
+}
+
+.solution-conflict-banner {
   margin-bottom: 0.65rem;
+  padding: 0.55rem 0.72rem;
+  border: 1px solid rgb(224 178 86 / 42%);
+  border-radius: 9px;
+  background: rgb(224 178 86 / 9%);
+  display: grid;
+  gap: 0.32rem;
+}
+
+.solution-conflict-title {
+  font-size: 0.78rem;
+  color: #ecc674;
+}
+
+.solution-conflict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.solution-conflict-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.6rem;
+  font-size: 0.76rem;
+  color: var(--text);
+}
+
+.solution-conflict-list small {
+  font-size: 0.72rem;
+  color: #ecc674;
+}
+
+.solution-details {
+  margin-bottom: 0.35rem;
+}
+
+.solution-score-note,
+.solution-wrong-hero-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.76rem;
+  color: var(--muted);
 }
 
 .solution-details,

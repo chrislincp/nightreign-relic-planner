@@ -466,6 +466,7 @@ test('shows the exact relics and target alternatives in no-solution adjustments'
     await menu.getByRole('option', { name: new RegExp('#' + id + '$') }).click()
   }
   await selectEffect(firstTarget, 6_001_400)
+  await firstTarget.getByRole('button', { name: '+ 备选', exact: true }).click()
   await selectEffect(firstTarget, 7_000_002)
   await firstTarget.getByText('目标高级设置', { exact: true }).click()
   const firstMinimum = firstTarget.getByRole('spinbutton', { name: '最少次数', exact: true })
@@ -477,7 +478,7 @@ test('shows the exact relics and target alternatives in no-solution adjustments'
   const secondMaximum = secondTarget.getByRole('spinbutton', { name: '最多次数', exact: true })
   await secondMaximum.fill('1')
   await advancedTab.click()
-  const banCurses = page.getByRole('checkbox', { name: '禁止全部诅咒', exact: true })
+  const banCurses = page.getByRole('checkbox', { name: '禁止全部负面词条', exact: true })
   await banCurses.check()
 
   const generate = page.getByRole('button', { name: '生成方案', exact: true })
@@ -516,7 +517,7 @@ test('shows the exact relics and target alternatives in no-solution adjustments'
   const removeMaximum = firstAdvice.getByRole('button', { name: /移除最多次数限制/ })
   await expect(removeMaximum).toBeVisible()
   await expect(
-    results.getByRole('button', { name: '取消禁止全部诅咒，保留已设惩罚' }),
+    results.getByRole('button', { name: '取消禁止全部负面词条，保留已设惩罚' }),
   ).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
@@ -629,7 +630,7 @@ test('shows and searches tracked Chinese labels on the static build @production'
     'rgb(235, 142, 151)',
   )
   await expect(positive.filter({ hasText: physicalAttackLabel })).toContainText(
-    'ID 6001400 · 等级待确认',
+    'ID 6001400 · 等级 3 · 适用所有角色',
   )
   await expect(positive.filter({ hasText: vigorLabel })).toContainText(
     'ID 7000002 · 等级 3 · 适用所有角色',
@@ -830,7 +831,7 @@ test('offers to keep or clear optimizer conditions when switching hero', async (
   const requiredRelic = page.getByRole('button', { name: /^移除必带遗物 .*100/ })
   await expect(requiredRelic).toHaveCount(1)
   await advanced.click()
-  const cursePenalty = page.getByRole('spinbutton', { name: '诅咒惩罚', exact: true })
+  const cursePenalty = page.getByRole('spinbutton', { name: '负面词条惩罚', exact: true })
   await cursePenalty.fill('4')
 
   await heroChoice(page, '追踪者').click()
@@ -1160,7 +1161,7 @@ test('uses the same floating menu for inventory sorting with keyboard and outsid
   await sort.press('ArrowDown')
   const list = await dropdownList(sort)
   await expect(list).toHaveCSS('background-color', 'rgb(28, 38, 61)')
-  await expect(list.getByRole('option')).toHaveCount(3)
+  await expect(list.getByRole('option')).toHaveCount(5)
   expect((await inventory.boundingBox())!.y).toBeCloseTo(before.y, 0)
 
   await sort.press('End')
@@ -1274,6 +1275,7 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   ])
   await expect(failureDetails).toHaveCount(0)
   await expect(rejectedVessel).toHaveCount(0)
+  await page.getByRole('button', { name: '全部展开', exact: true }).click()
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
   const result = results.first()
@@ -1465,7 +1467,7 @@ test('reports exhausted search without silently dropping the curse restriction',
   await navigate(page, '智能配装')
   await page.getByRole('tab', { name: '高级设置', exact: true }).click()
   await selectDropdown(page.getByRole('combobox', { name: '配装模式', exact: true }), '普通模式')
-  const ban = page.getByLabel('禁止全部诅咒', { exact: true })
+  const ban = page.getByLabel('禁止全部负面词条', { exact: true })
   await ban.check()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('当前规则和范围内没有符合条件的方案', { exact: true })).toBeVisible()

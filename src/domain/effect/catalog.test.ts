@@ -122,14 +122,66 @@ describe('game rules catalog', () => {
     }
   })
 
-  it('keeps English fallback and treats display-only curses as unknown rules', () => {
+  it('keeps English fallback and keeps provisional/uncataloged curses conservative in strict evaluation', () => {
     const poiseEnglish = labelCatalog.labels.find(([ids]) => ids.includes(7_001_000))?.[2]
     expect(getEffectSearchTerms(7_001_000)).toEqual([chineseLabels[7_001_000], poiseEnglish])
     expect(getEffectLabel(7_001_000, 'constructor')).toBe(poiseEnglish)
     const curse = { effectId: 6_820_000, polarity: 'negative' } as const
-    expect(gameRules.effects.has(curse.effectId)).toBe(false)
+    expect(gameRules.effects.get(curse.effectId)).toMatchObject({
+      polarity: 'negative',
+      stackRule: 'additive',
+      confidence: 'provisional',
+    })
     const evaluation = evaluateEffects([curse], gameRules.effects, { heroId: 1 })
     expect(evaluation.count(curse)).toEqual({ raw: 1, effective: 0, possibleEffective: 1 })
+
+    const unknownCurse = { effectId: 90_124, polarity: 'negative' } as const
+    expect(gameRules.effects.has(unknownCurse.effectId)).toBe(false)
+    expect(
+      evaluateEffects([unknownCurse], gameRules.effects, { heroId: 1 }).count(unknownCurse),
+    ).toEqual({
+      raw: 1,
+      effective: 0,
+      possibleEffective: 1,
+    })
+  })
+
+  it('covers all 544 zh-CN effect IDs and separates Deep vs fixed Max HP/FP/Stamina rules', () => {
+    expect(gameRules.effects.size).toBe(Object.keys(chineseLabels).length)
+    for (const id of [6_610_400, 6_610_500, 6_610_600]) {
+      expect(gameRules.effects.get(id)).toMatchObject({
+        stackRule: 'additive',
+        confidence: 'provisional',
+      })
+    }
+    for (const id of [7_000_090, 7_000_190, 7_000_290]) {
+      expect(gameRules.effects.get(id)).toMatchObject({
+        stackRule: 'capped',
+        cap: 1,
+        confidence: 'provisional',
+      })
+    }
+    expect(gameRules.effects.get(7_100_100)).toMatchObject({
+      stackRule: 'capped-per-tier',
+      cap: 1,
+      tier: 1,
+    })
+    expect(gameRules.effects.get(7_100_110)).toMatchObject({
+      stackRule: 'capped-per-tier',
+      cap: 1,
+      tier: 2,
+    })
+    expect(gameRules.effects.get(7_001_100)).toMatchObject({ stackRule: 'additive' })
+    expect(gameRules.effects.get(6_030_200)).toMatchObject({
+      stackRule: 'capped-per-tier',
+      cap: 1,
+      tier: 2,
+    })
+    expect(gameRules.effects.get(7_030_200)).toMatchObject({
+      stackRule: 'capped-per-tier',
+      cap: 1,
+      tier: 1,
+    })
   })
 
   it('validates the display catalog game version and rejects repeated IDs across label rows', () => {
