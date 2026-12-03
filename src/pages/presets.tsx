@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -8,7 +9,8 @@ import {
   type ReactNode,
 } from 'react'
 import type { Build } from '@/domain/build/types'
-import { gameRules } from '@/domain/effect/catalog'
+import { gameRules, getEffectLabel } from '@/domain/effect/catalog'
+import type { Relic } from '@/domain/relic/types'
 import type { SaveSlot, ActiveLoadout, NativePreset } from '@/domain/save'
 import {
   PRESET_LIMIT,
@@ -29,6 +31,8 @@ interface HeroPresetsProps {
   build?: Build
   drafts: Draft[]
   filters: FilterTemplate[]
+  renamedIndexes?: ReadonlySet<number>
+  focusHero?: { heroId: number; nonce: number }
   revealPreset?: { id: string; heroId: number }
   onLoadDraft: (draft: Draft) => void
   onLoadNative: (loadout: ActiveLoadout, name?: string) => void
@@ -191,13 +195,39 @@ function PresetSlotDots({
   )
 }
 
+function summarizePresetEffects(
+  assignments: readonly (string | null)[],
+  relicById: ReadonlyMap<string, Relic>,
+) {
+  const counts = new Map<number, number>()
+  for (const id of assignments) {
+    if (!id) continue
+    const relic = relicById.get(id)
+    if (!relic) continue
+    for (const effectId of relic.positiveEffects) {
+      counts.set(effectId, (counts.get(effectId) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([effectId, count]) => {
+      const label = getEffectLabel(effectId).replace(/\s*\n\s*/g, ' ')
+      return count > 1 ? `${label} ×${count}` : label
+    })
+}
+
 function PresetRecord({
   preset,
+  renamed = false,
+  effectTags = [],
   onLoadNative,
   onRenamePreset,
   onDeletePreset,
 }: Pick<HeroPresetsProps, 'onLoadNative' | 'onRenamePreset' | 'onDeletePreset'> & {
   preset: NativePreset
+  renamed?: boolean
+  effectTags?: readonly string[]
 }) {
   const [action, setAction] = useState<'rename' | 'delete'>()
   const details = useId()
@@ -207,7 +237,7 @@ function PresetRecord({
 
   return (
     <article
-      className={pending ? 'record preset-record-pending' : 'record'}
+      className={pending || renamed ? 'record preset-record-pending' : 'record'}
       aria-labelledby={details}
     >
       <div id={details}>
@@ -216,6 +246,11 @@ function PresetRecord({
           <span className="tag" data-tone={pending ? 'brass' : 'muted'}>
             {pending ? '待导出' : '游戏原生'}
           </span>
+          {renamed && (
+            <span className="tag" data-tone="brass">
+              已改名 · 待导出
+            </span>
+          )}
           {preset.selected && (
             <span className="tag" data-tone="success" aria-hidden="true">
               已装备
@@ -230,6 +265,15 @@ function PresetRecord({
           </p>
           <PresetSlotDots vesselId={preset.vesselId} assignments={preset.orderedSlotAssignments} />
         </div>
+        {effectTags.length > 0 && (
+          <div className="preset-effect-tags" aria-hidden="true">
+            {effectTags.map((tag) => (
+              <span key={tag} className="preset-effect-tag">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div className="actions">
         <button type="button" onClick={() => onLoadNative(preset, preset.name)}>
@@ -395,6 +439,8 @@ function HeroPresets({
   build,
   drafts: allDrafts,
   filters,
+  renamedIndexes,
+  focusHero,
   revealPreset,
   onLoadDraft,
   onLoadNative,
@@ -408,6 +454,10 @@ function HeroPresets({
 }: HeroPresetsProps) {
   const id = useId()
   const [addingCurrent, setAddingCurrent] = useState(false)
+  const relicById = useMemo(
+    () => new Map((slot?.relics ?? []).map((relic) => [relic.stableInstanceId, relic])),
+    [slot?.relics],
+  )
   const presets = slot?.presets ?? []
   const drafts =
     slot && fingerprint
@@ -432,6 +482,7 @@ function HeroPresets({
     heroIds[0]
   const [chosenHeroId, setChosenHeroId] = useState(defaultHeroId)
   const [lastReveal, setLastReveal] = useState<typeof revealPreset>()
+  const [lastFocusHero, setLastFocusHero] = useState<typeof focusHero>()
   if (lastReveal !== revealPreset) {
     setLastReveal(revealPreset)
     if (
@@ -439,6 +490,12 @@ function HeroPresets({
       drafts.some((draft) => draft.id === revealPreset.id && draft.heroId === revealPreset.heroId)
     ) {
       setChosenHeroId(revealPreset.heroId)
+    }
+  }
+  if (lastFocusHero !== focusHero) {
+    setLastFocusHero(focusHero)
+    if (focusHero && heroIds.includes(focusHero.heroId)) {
+      setChosenHeroId(focusHero.heroId)
     }
   }
   const heroId = heroIds.includes(chosenHeroId) ? chosenHeroId : defaultHeroId
@@ -609,6 +666,11 @@ function HeroPresets({
                       <PresetRecord
                         key={preset.recordIndex}
                         preset={preset}
+                        renamed={renamedIndexes?.has(preset.recordIndex)}
+                        effectTags={summarizePresetEffects(
+                          preset.orderedSlotAssignments,
+                          relicById,
+                        )}
                         onLoadNative={onLoadNative}
                         onRenamePreset={onRenamePreset}
                         onDeletePreset={(recordIndex) => {

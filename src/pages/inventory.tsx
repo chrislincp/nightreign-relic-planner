@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
 import { relicEffectOptions } from '@/domain/effect/search'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
+import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic, RelicColor } from '@/domain/relic/types'
 import type { SaveSlot } from '@/domain/save'
 import { Select } from '@/features/controls/select'
@@ -26,6 +27,8 @@ interface InventoryProps {
   slot: SaveSlot
   templates: FilterTemplate[]
   onSaveFilter: (name: string, filter: InventoryFilter) => boolean
+  onDeleteFilter?: (id: string) => void
+  onOpenPresetHero?: (heroId: number) => void
   onTryRelic?: (relic: Relic) => void
   onPinRequiredRelic?: (relic: Relic) => void
 }
@@ -33,13 +36,25 @@ export function Inventory({
   slot,
   templates,
   onSaveFilter,
+  onDeleteFilter,
+  onOpenPresetHero,
   onTryRelic,
   onPinRequiredRelic,
 }: InventoryProps) {
   const [filter, setFilter] = useState(emptyFilter)
   const [filterVersion, setFilterVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
+  const [onlyIllegal, setOnlyIllegal] = useState(false)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const illegalIds = useMemo(
+    () =>
+      new Set(
+        slot.relics
+          .filter((item) => !checkRelicLegality(item).legal)
+          .map((r) => r.stableInstanceId),
+      ),
+    [slot.relics],
+  )
   const referenced = useMemo(
     () =>
       new Set(
@@ -49,6 +64,35 @@ export function Inventory({
       ),
     [slot],
   )
+  const presetRefsByRelic = useMemo(() => {
+    const map = new Map<string, { heroId: number; name: string; recordIndex: number }[]>()
+    if (!slot.presets) return map
+    for (const preset of slot.presets) {
+      const seen = new Set<string>()
+      for (const id of preset.orderedSlotAssignments) {
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        const list = map.get(id) ?? []
+        list.push({
+          heroId: preset.heroId,
+          name: preset.name || `记录 #${preset.recordIndex}`,
+          recordIndex: preset.recordIndex,
+        })
+        map.set(id, list)
+      }
+    }
+    return map
+  }, [slot.presets])
+  const selectedColors = useMemo(
+    () => (filter.colors?.length ? filter.colors : filter.color ? [filter.color] : []),
+    [filter.color, filter.colors],
+  )
+  const toggleColor = (value: Exclude<RelicColor, 'unknown'>) => {
+    const next = selectedColors.includes(value)
+      ? selectedColors.filter((item) => item !== value)
+      : [...selectedColors, value]
+    setFilter({ ...filter, color: undefined, colors: next.length ? next : undefined })
+  }
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
@@ -68,24 +112,27 @@ export function Inventory({
     advancedFilterCount +
     (filter.query.trim() ? 1 : 0) +
     (filter.kind ? 1 : 0) +
-    (filter.color ? 1 : 0) +
-    (filter.favorite ? 1 : 0)
-  const relics = useMemo(
-    () =>
-      filterInventory(
-        slot.relics,
-        referencesKnown ? filter : { ...filter, referenced: undefined },
-        {
-          definitions: gameRules.effects,
-          names,
-          referenced,
-        },
-      ),
-    [slot.relics, filter, names, referencesKnown, referenced],
-  )
+    selectedColors.length +
+    (filter.favorite ? 1 : 0) +
+    (onlyIllegal && illegalIds.size > 0 ? 1 : 0)
+  const relics = useMemo(() => {
+    const matched = filterInventory(
+      slot.relics,
+      referencesKnown ? filter : { ...filter, referenced: undefined },
+      {
+        definitions: gameRules.effects,
+        names,
+        referenced,
+      },
+    )
+    return onlyIllegal && illegalIds.size > 0
+      ? matched.filter((item) => illegalIds.has(item.stableInstanceId))
+      : matched
+  }, [slot.relics, filter, names, referencesKnown, referenced, onlyIllegal, illegalIds])
   const selected = relics.find((item) => item.stableInstanceId === selectedId)
   const resetFilter = () => {
     setFilter(emptyFilter())
+    setOnlyIllegal(false)
     setFilterVersion((v) => v + 1)
   }
   return (
@@ -98,6 +145,16 @@ export function Inventory({
             <p>顶栏高频快筛 + 左侧词条组合过滤，右侧详情支持一键带入手动或智能配装。</p>
           </div>
           <div className="actions">
+            {illegalIds.size > 0 && (
+              <button
+                type="button"
+                className="illegal-pill"
+                aria-pressed={onlyIllegal}
+                onClick={() => setOnlyIllegal((v) => !v)}
+              >
+                ⚠ 仅看非法（{illegalIds.size}）
+              </button>
+            )}
             <span className="tag" role="status">
               {relics.length} / {slot.relics.length} 件
             </span>
@@ -145,9 +202,9 @@ export function Inventory({
             </button>
           ))}
         </div>
-        <div className="color-pills" role="group" aria-label="遗物颜色">
+        <div className="color-pills" role="group" aria-label="遗物颜色（支持多选）">
           {quickColors.map(({ value, label, shape }) => {
-            const active = filter.color === value
+            const active = selectedColors.includes(value)
             return (
               <button
                 key={value}
@@ -155,7 +212,7 @@ export function Inventory({
                 className="color-pill"
                 data-color={value}
                 aria-pressed={active}
-                onClick={() => setFilter({ ...filter, color: active ? undefined : value })}
+                onClick={() => toggleColor(value)}
               >
                 <span className="pill-shape" aria-hidden="true">
                   {shape}
@@ -185,6 +242,7 @@ export function Inventory({
           onReset={resetFilter}
           templates={templates}
           onSave={onSaveFilter}
+          onDeleteTemplate={onDeleteFilter}
           referencesKnown={referencesKnown}
           mobileOpen={mobileFiltersOpen}
           onCloseMobile={() => setMobileFiltersOpen(false)}
@@ -214,6 +272,8 @@ export function Inventory({
                 options={[
                   { value: 'matches', label: '词条命中数' },
                   { value: 'effects', label: '词条数' },
+                  { value: 'favorite', label: '收藏优先' },
+                  { value: 'curses', label: '负面最少' },
                   { value: 'acquired', label: '获得记录顺序（可识别时）' },
                 ]}
               />
@@ -235,6 +295,8 @@ export function Inventory({
           referenced={
             selected && referencesKnown ? referenced.has(selected.stableInstanceId) : undefined
           }
+          presetRefs={selected ? presetRefsByRelic.get(selected.stableInstanceId) : undefined}
+          onOpenPresetHero={onOpenPresetHero}
           onTryRelic={onTryRelic}
           onPinRequiredRelic={onPinRequiredRelic}
         />

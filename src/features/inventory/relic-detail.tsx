@@ -1,18 +1,30 @@
 import { useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
+import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic } from '@/domain/relic/types'
-import { colors, kinds, qualities, relicLabel } from '@/i18n/labels'
+import { effectStackBadge } from '@/features/effects/stack-meta'
+import { colors, heroLabel, kinds, qualities, relicLabel } from '@/i18n/labels'
 import { RelicEffects } from './relic-effects'
 import { RelicSwatch } from './relic-list'
+
+export interface RelicPresetReference {
+  heroId: number
+  name: string
+  recordIndex: number
+}
 
 export function RelicDetail({
   relic,
   referenced,
+  presetRefs,
+  onOpenPresetHero,
   onTryRelic,
   onPinRequiredRelic,
 }: {
   relic?: Relic
   referenced?: boolean
+  presetRefs?: readonly RelicPresetReference[]
+  onOpenPresetHero?: (heroId: number) => void
   onTryRelic?: (relic: Relic) => void
   onPinRequiredRelic?: (relic: Relic) => void
 }) {
@@ -24,18 +36,32 @@ export function RelicDetail({
         <p className="muted">从中间列表选择一件遗物，查看完整词条释义与实例引用。</p>
       </aside>
     )
+  const legality = checkRelicLegality(relic)
   return (
     <aside className="panel panel-altar detail-panel" aria-label="遗物详情">
       <div className="detail-title">
         <RelicSwatch relic={relic} />
         <div>
-          <h2>{relicLabel(relic)}</h2>
+          <div className="detail-heading-row">
+            <h2>{relicLabel(relic)}</h2>
+            {!legality.legal && <span className="relic-illegal-badge">非法</span>}
+          </div>
           <p>
             {colors[relic.color]} · {qualities[relic.quality]} · {kinds[relic.kind]}
             {relic.favorite ? ' · ★ 收藏' : ''}
           </p>
         </div>
       </div>
+      {!legality.legal && (
+        <div className="detail-legality-alert" role="note">
+          <strong>⚠ 检测到异常 / 非法遗物（不符合 1.03.5 官方规则）</strong>
+          <ul>
+            {legality.issues.map((issue, index) => (
+              <li key={`${issue.code}-${index}`}>{issue.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section className="effect-section">
         <h3>词条</h3>
         {relic.positiveEffects.length || relic.negativeEffects.length ? (
@@ -43,7 +69,14 @@ export function RelicDetail({
             relic={relic}
             renderMeta={({ effectId }) => {
               const effect = gameRules.effects.get(effectId)
-              return `ID ${effectId} · ${effect?.tier === undefined ? '等级待确认' : `等级 ${effect.tier}`} · ${effect?.applicableHeroes === undefined ? '角色适用性待确认' : effect.applicableHeroes === 'any' ? '适用所有角色' : '限定角色'}`
+              const stack = effectStackBadge(effect)
+              const heroScope =
+                effect?.applicableHeroes === undefined
+                  ? '角色适用性待确认'
+                  : effect.applicableHeroes === 'any'
+                    ? '适用所有角色'
+                    : effect.applicableHeroes.map(heroLabel).join(' / ')
+              return `ID ${effectId} · ${effect?.tier === undefined ? '等级待确认' : `等级 ${effect.tier}`} · ${heroScope} · ${stack.label}`
             }}
           />
         ) : (
@@ -75,7 +108,32 @@ export function RelicDetail({
         <div>
           <dt>原生配装引用</dt>
           <dd>
-            {referenced === undefined ? '待确认' : referenced ? '已引用' : '当前已读取记录中未引用'}
+            {referenced === undefined ? (
+              '待确认'
+            ) : presetRefs && presetRefs.length > 0 ? (
+              <div className="detail-preset-refs">
+                {presetRefs.map((ref) =>
+                  onOpenPresetHero ? (
+                    <button
+                      key={`${ref.heroId}-${ref.recordIndex}`}
+                      type="button"
+                      className="preset-ref-chip"
+                      onClick={() => onOpenPresetHero(ref.heroId)}
+                    >
+                      {heroLabel(ref.heroId)} · {ref.name}
+                    </button>
+                  ) : (
+                    <span key={`${ref.heroId}-${ref.recordIndex}`} className="preset-ref-chip">
+                      {heroLabel(ref.heroId)} · {ref.name}
+                    </span>
+                  ),
+                )}
+              </div>
+            ) : referenced ? (
+              '已引用'
+            ) : (
+              '当前已读取记录中未引用'
+            )}
           </dd>
         </div>
         <div>

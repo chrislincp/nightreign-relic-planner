@@ -1,6 +1,6 @@
 # 游戏规则与数据版本
 
-P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r4` 涵盖 74 个容器布局、31 个词条 ID 的叠加资料、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。[简中显示词典](../data/effect-labels-1.03.5.zh-CN.json) 覆盖这 840 个模板的 541 个可达词条 ID 和另外 3 个已有规则的 ID。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
+P0 目标为 Steam 原版 App 1.03.3、Regulation 1.03.5。规则修订 `nightreign-pc-steam-1.03.5-r5` 涵盖 74 个容器布局、544 个词条 ID 的叠加资料（其中 4 个已验证 `verified`、540 个社区实测与人工核对 `provisional`）、1 个成员完整的词条族、840 个遗物模板 ID 的颜色和类别推导，以及其中 45 个独特遗物的中英文描述。[简中显示词典](../data/effect-labels-1.03.5.zh-CN.json) 覆盖这 840 个模板的 541 个可达词条 ID 和另外 3 个已有规则的 ID。 [Steam 版更新公告](https://nightreign.eldenring.jp/article/260702_1.html)
 
 ## 资料与分发范围
 
@@ -50,5 +50,7 @@ Rolling Pool Editor 标为 Regulation 1.03.5 的 `EquipParamAntique`、`AttachEf
 多数词条的叠加证据仍待补齐。公开测量支持已标注的有效项，项目离线实机验收另记。目标版本还需验证同族不同等级、叠加上限、持有普通与深夜相同词条时的行为，以及触发型词条的可测量条件。游戏外评分表示用户目标满足程度。
 
 ## 更新与验证
+
+遗物只读合法性与顺序校验数据位于 [data/relic-legality-1.03.5.json](../data/relic-legality-1.03.5.json)，源自同版本固定的 `EquipParamAntique`、`AttachEffectTableParam` 与 `AttachEffectParam`，覆盖 840 种模板的 6 槽词条池、负面配对、单件遗物 `compatibilityId` 互斥与正面 3 槽 `overrideEffectId` 升序排序规则。
 
 运行 `node scripts/update-data.mjs --check` 校验规则和显示目录的字段、来源、ID 唯一性、游戏版本以及简中词典的覆盖范围，并核对色序、规则参数和已验证词条族。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的规则目录。修改词条中文时按原始 ID 更新 `data/effect-labels-1.03.5.zh-CN.json`。原有双语短标签存于 `data/relic-effect-labels-1.03.5.json`，每行记录对应的原始 ID 列表与中英文短标签。更新前核对数字事实、来源与分发范围。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。

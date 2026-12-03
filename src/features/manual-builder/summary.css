@@ -1,3 +1,214 @@
+.summary-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.summary-view-switch {
+  display: inline-flex;
+  padding: 0.16rem;
+  border-radius: 8px;
+  background: #0e1422;
+  border: 1px solid var(--line);
+  gap: 0.16rem;
+}
+
+.summary-view-switch button {
+  min-height: 1.75rem;
+  padding: 0.18rem 0.62rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.summary-view-switch button[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--accent-border);
+  color: #edf4ff;
+  font-weight: 600;
+}
+
+.summary-alert-dot {
+  padding: 0.02rem 0.34rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-family: ui-monospace, monospace;
+  background: rgb(224 178 86 / 20%);
+  color: #f2cf83;
+}
+
+.summary-curse-pill {
+  font-size: 0.72rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: rgb(229 109 120 / 14%);
+  border: 1px solid rgb(229 109 120 / 40%);
+  color: #f7b2b9;
+}
+
+.summary-aggregate-list {
+  display: grid;
+  gap: 0.45rem;
+  max-height: 27rem;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.aggregate-row {
+  padding: 0.55rem 0.65rem;
+  border-radius: 9px;
+  background: #101626;
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 0.38rem;
+}
+
+.aggregate-row[data-tone='warning'] {
+  border-color: rgb(224 178 86 / 60%);
+  background: rgb(38 30 19 / 70%);
+}
+
+.aggregate-row[data-tone='provisional-warn'] {
+  border-color: rgb(224 178 86 / 45%);
+  border-style: dashed;
+}
+
+.aggregate-row[data-tone='error'] {
+  border-color: rgb(229 109 120 / 60%);
+  background: rgb(45 23 32 / 65%);
+}
+
+.aggregate-row[data-tone='deep'] {
+  border-color: rgb(155 128 230 / 55%);
+}
+
+.aggregate-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.aggregate-label {
+  font-size: 0.8rem;
+  color: var(--text);
+  line-height: 1.38;
+  white-space: pre-wrap;
+}
+
+.aggregate-status {
+  flex-shrink: 0;
+  font-size: 0.69rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  font-family: ui-monospace, monospace;
+  background: #182238;
+  color: var(--muted);
+}
+
+.aggregate-status[data-tone='ok'],
+.aggregate-status[data-tone='provisional-ok'] {
+  background: rgb(91 196 155 / 15%);
+  color: #7de0b7;
+}
+
+.aggregate-status[data-tone='warning'],
+.aggregate-status[data-tone='provisional-warn'] {
+  background: rgb(224 178 86 / 18%);
+  color: #f2cf83;
+}
+
+.aggregate-status[data-tone='error'] {
+  background: rgb(229 109 120 / 20%);
+  color: #f9b4bb;
+}
+
+.aggregate-status[data-tone='deep'] {
+  background: rgb(155 128 230 / 20%);
+  color: #dcd0fc;
+}
+
+.aggregate-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.source-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 1.45rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  border: 1px solid #304369;
+  background: #18233a;
+  color: #b9d2fb;
+  font-size: 0.7rem;
+}
+
+.source-slot-chip:hover {
+  border-color: var(--accent);
+  color: #edf4ff;
+}
+
+.source-slot-chip[data-flag='verified-overflow'],
+.source-slot-chip[data-flag='provisional-overflow'] {
+  border-color: rgb(224 178 86 / 55%);
+  background: rgb(224 178 86 / 14%);
+  color: #f2cf83;
+}
+
+.source-slot-chip[data-flag='wrong-hero'] {
+  border-color: rgb(229 109 120 / 55%);
+  background: rgb(229 109 120 / 16%);
+  color: #f9b4bb;
+}
+
+.source-slot-code {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+}
+
+.aggregate-curses {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.38rem;
+}
+
+.aggregate-curses-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--error);
+}
+
+.aggregate-curse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  background: rgb(45 23 32 / 75%);
+  border: 1px solid #7c323b;
+  color: #f7b2b9;
+  font-size: 0.76rem;
+}
+
+.curse-source-chip {
+  background: #421f29;
+  border-color: #8f3d48;
+  color: #f9b4bb;
+  flex-shrink: 0;
+}
+
 .relic-summary-group {
   padding: 0.65rem 0;
   border-top: 1px solid var(--line);

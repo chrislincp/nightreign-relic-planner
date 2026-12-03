@@ -112,6 +112,28 @@ describe('read-only reference layout', () => {
     expect(result.writeCapability).toBe('read-only')
     expect(result.parseDiagnostics).toContain('存档槽 3：无法唯一定位原生配装区。')
   })
+
+  it('downgrades to read-only and reports exact delta when inventory header count mismatches', async () => {
+    const slot = makeSyntheticSlot()
+    const originalHeader = slot.readUInt32LE(TABLE_COUNT)
+    slot.writeUInt32LE(originalHeader + 5, TABLE_COUNT)
+    const result = await parseSave(makeSyntheticContainer(slot))
+    expect(result.slots).toHaveLength(1)
+    expect(result.slots[0].relics).toHaveLength(3)
+    expect(result.slots[0].nativePresetExport).toBeUndefined()
+    expect(result.slots[0].nativePresetLayout).toBeUndefined()
+    expect(result.writeCapability).toBe('read-only')
+    expect(
+      result.parseDiagnostics.some(
+        (line) =>
+          line.includes('持有物品数与表头不一致') &&
+          line.includes(`实际扫描 ${originalHeader} 条`) &&
+          line.includes(`表头记录 ${originalHeader + 5} 条`) &&
+          line.includes('少了 5 条') &&
+          line.includes('降级为只读'),
+      ),
+    ).toBe(true)
+  })
 })
 
 /** Encode global vessel rows immediately before their four-byte terminator. */

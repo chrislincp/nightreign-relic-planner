@@ -22,11 +22,18 @@ import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/r
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
 import { SolutionCard } from '@/features/auto-builder/solution-card'
 import { SolverTabs } from '@/features/auto-builder/solver-tabs'
-import { emptyTarget, TargetEditor, type SearchTarget } from '@/features/auto-builder/targets'
+import {
+  emptyTarget,
+  hasUnknownEffectRule,
+  TargetEditor,
+  type SearchTarget,
+} from '@/features/auto-builder/targets'
 import { ConfirmDialog } from '@/features/controls/confirm-dialog'
 import { Select } from '@/features/controls/select'
+import { evaluateBuildUiSummary } from '@/features/effects/stack-meta'
 import { HeroPicker } from '@/features/heroes/hero-picker'
 import { heroPortrait } from '@/features/heroes/portraits'
+import { EffectPicker } from '@/features/inventory/effect-picker'
 import { planningAccess } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { heroLabel, vesselLabel } from '@/i18n/labels'
@@ -156,6 +163,10 @@ export function AutoBuilder({
   const [requestedHero, setRequestedHero] = useState<number>()
   const [pendingApply, setPendingApply] = useState<{ solved: Build; changes: string[] }>()
   const [savedSolutionKeys, setSavedSolutionKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [expandedSolutions, setExpandedSolutions] = useState<Readonly<Record<string, boolean>>>({})
+  const [onlyZeroCurse, setOnlyZeroCurse] = useState(false)
+  const [onlyNoConflict, setOnlyNoConflict] = useState(false)
+  const [resultVesselFilter, setResultVesselFilter] = useState('all')
   const heroFields = useRef<HTMLFieldSetElement>(null)
   const access = useMemo(() => planningAccess(slot), [slot])
   const [mode, setMode] = useState<Build['mode']>(() =>
@@ -364,6 +375,11 @@ export function AutoBuilder({
       ?.getAttribute('data-condition-tab')
     const tab = conditionTabs.find(({ id }) => id === invalidSection)
     if (tab && tab.id !== conditionTab) flushSync(() => setConditionTab(tab.id))
+    const closedDrawer = invalid.closest<HTMLElement>(
+      ".target-row-card[data-advanced-open='false']",
+    )
+    const drawerToggle = closedDrawer?.querySelector<HTMLButtonElement>('.target-adv-toggle')
+    if (drawerToggle) flushSync(() => drawerToggle.click())
     invalid.reportValidity()
     invalid.focus()
     return false
@@ -374,6 +390,10 @@ export function AutoBuilder({
     setProgress(undefined)
     setNotice('')
     setSavedSolutionKeys(new Set())
+    setExpandedSolutions({})
+    setOnlyZeroCurse(false)
+    setOnlyNoConflict(false)
+    setResultVesselFilter('all')
   }
 
   function changeHero(id: number) {
@@ -638,6 +658,23 @@ export function AutoBuilder({
     (wasteWeight !== '0' ? 1 : 0) +
     (budgetSeconds !== '60' ? 1 : 0) +
     (k !== 20 ? 1 : 0)
+  const solutionConflicts = useMemo(
+    () =>
+      results.map((solution) => {
+        const summary = evaluateBuildUiSummary(
+          solution.build.orderedSlotAssignments.map((id, slotIndex) => ({
+            slotIndex,
+            label: slotIndex < 3 ? `普通槽 ${slotIndex + 1}` : `深夜槽 ${slotIndex - 2}`,
+            shortLabel: slotIndex < 3 ? `普${slotIndex + 1}` : `深${slotIndex - 2}`,
+            occupied: id !== null,
+            relic: id ? instanceById.get(id) : undefined,
+          })),
+          solution.build.heroId,
+        )
+        return summary.verifiedOverflowTotal + summary.provisionalOverflowTotal
+      }),
+    [instanceById, results],
+  )
   const conditionTabItems = [
     {
       id: 'targets' as const,
@@ -796,8 +833,59 @@ export function AutoBuilder({
                   </button>
                 </div>
               ) : searched.length > 0 ? (
-                <p className="muted">搜索范围 · {searched.length} 个已解锁容器</p>
+                <p className="muted solver-scope-caption">
+                  搜索范围 · {searched.length} 个已解锁容器
+                </p>
               ) : null}
+              <div className="solver-quick-bar" aria-label="快捷全局设置">
+                <div className="solver-seg" role="group" aria-label="快捷切换配装模式">
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'normal'}
+                    onClick={() => {
+                      setMode('normal')
+                      setVesselScope('all')
+                      clearResult()
+                    }}
+                  >
+                    普通 3 槽
+                  </button>
+                  <button
+                    type="button"
+                    data-tone="deep"
+                    aria-pressed={mode === 'deep'}
+                    onClick={() => {
+                      setMode('deep')
+                      setVesselScope('all')
+                      clearResult()
+                    }}
+                  >
+                    深夜 6 槽
+                  </button>
+                </div>
+                <div className="solver-seg" role="group" aria-label="快捷切换匹配策略">
+                  <button
+                    type="button"
+                    aria-pressed={matchStrategy === 'coverage'}
+                    onClick={() => {
+                      setMatchStrategy('coverage')
+                      clearResult()
+                    }}
+                  >
+                    覆盖优先
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={matchStrategy === 'quantity'}
+                    onClick={() => {
+                      setMatchStrategy('quantity')
+                      clearResult()
+                    }}
+                  >
+                    数量优先
+                  </button>
+                </div>
+              </div>
             </fieldset>
             <div className="solver-condition-tabs">
               <SolverTabs
@@ -816,6 +904,31 @@ export function AutoBuilder({
               data-condition-tab="targets"
             >
               <fieldset className="solver-form" disabled={running}>
+                {targets.every((target) => target.effects.length > 0) && (
+                  <div className="target-quick-add">
+                    <EffectPicker
+                      label="快速添加目标词条"
+                      hideLabel
+                      placeholder="+ 新增独立目标组（各组同时满足，同组备选点行内「+ 备选」）…"
+                      options={effectOptions.positive}
+                      value=""
+                      openOnFocus={false}
+                      onChange={(id) => {
+                        const effectId = Number(id)
+                        const unknown = hasUnknownEffectRule(effectId, 'positive')
+                        setTargets((items) => [
+                          ...items,
+                          {
+                            ...emptyTarget(),
+                            effects: [effectId],
+                            basis: unknown ? 'raw' : 'effective',
+                          },
+                        ])
+                        clearResult()
+                      }}
+                    />
+                  </div>
+                )}
                 {targets.map((target, index) => (
                   <TargetEditor
                     key={target.id}
@@ -843,18 +956,25 @@ export function AutoBuilder({
                     }
                   />
                 ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = emptyTarget()
-                    setTargets((items) => [...items, target])
-                    setNewTargetId(target.id)
-                    clearResult()
-                  }}
-                >
-                  添加目标词条
-                </button>
-                <p className="muted">同一目标内任选一个，每组的次数要求都须满足。</p>
+                <div className="target-list-footer">
+                  <button
+                    type="button"
+                    className="target-add-blank quiet"
+                    onClick={() => {
+                      const target = emptyTarget()
+                      setTargets((items) => [...items, target])
+                      setNewTargetId(target.id)
+                      clearResult()
+                    }}
+                  >
+                    添加目标词条
+                  </button>
+                  <p className="muted">
+                    同组内任一备选命中即算覆盖（点行内「+
+                    备选」可同组多选或速加同系列）；不同组之间需同时满足，不叠加词条可直接点「限
+                    1」。
+                  </p>
+                </div>
                 {deepOnlyTarget >= 0 && (
                   <div className="notice">
                     目标 {deepOnlyTarget + 1} 的备选词条只见于当前持有的深夜遗物。
@@ -968,7 +1088,7 @@ export function AutoBuilder({
                     }))}
                   />
                   <label>
-                    诅咒惩罚
+                    负面词条惩罚
                     <input
                       type="number"
                       min={0}
@@ -1007,7 +1127,7 @@ export function AutoBuilder({
                     checked={banCurses}
                     onChange={(event) => setBanCurses(event.target.checked)}
                   />
-                  禁止全部诅咒
+                  禁止全部负面词条
                 </label>
                 {scenarioOptions.length > 0 && (
                   <p className="muted">按生效次数计算时，可指定战斗中是否触发了以下条件。</p>
@@ -1051,9 +1171,88 @@ export function AutoBuilder({
           aria-label="求解结果"
           tabIndex={0}
         >
-          <div className="section-heading">
+          <div className="section-heading solution-results-heading">
             <h2>求解结果</h2>
-            {results.length > 0 && <span className="tag">共 {results.length} 套方案</span>}
+            {(() => {
+              const resultVesselIds = [...new Set(results.map((s) => s.build.vesselId))]
+              const visibleResults = results.filter(
+                (s, idx) =>
+                  (!onlyZeroCurse || s.curseCount === 0) &&
+                  (!onlyNoConflict || solutionConflicts[idx] === 0) &&
+                  (resultVesselFilter === 'all' || String(s.build.vesselId) === resultVesselFilter),
+              )
+              const allVisibleOpen =
+                visibleResults.length > 0 &&
+                visibleResults.every((s) => {
+                  const origIdx = results.indexOf(s)
+                  const k = `${s.build.vesselId}/${s.build.orderedSlotAssignments.join(',')}`
+                  return expandedSolutions[k] ?? origIdx === 0
+                })
+              const hasMixedConflicts =
+                solutionConflicts.some((count) => count > 0) &&
+                solutionConflicts.some((count) => count === 0)
+              return (
+                <div className="solution-results-controls">
+                  {results.length > 0 && (
+                    <span className="tag">共 {visibleResults.length} 套方案</span>
+                  )}
+                  {results.some((s) => s.curseCount > 0) &&
+                    results.some((s) => s.curseCount === 0) && (
+                      <button
+                        type="button"
+                        className="solution-filter-pill"
+                        aria-pressed={onlyZeroCurse}
+                        onClick={() => setOnlyZeroCurse((v) => !v)}
+                      >
+                        仅看 0 负面
+                      </button>
+                    )}
+                  {hasMixedConflicts && (
+                    <button
+                      type="button"
+                      className="solution-filter-pill"
+                      aria-pressed={onlyNoConflict}
+                      onClick={() => setOnlyNoConflict((v) => !v)}
+                    >
+                      仅看无冲突
+                    </button>
+                  )}
+                  {resultVesselIds.length > 1 && (
+                    <select
+                      className="solution-vessel-filter"
+                      aria-label="按容器筛选方案"
+                      value={resultVesselFilter}
+                      onChange={(event) => setResultVesselFilter(event.target.value)}
+                    >
+                      <option value="all">全部容器 ({resultVesselIds.length})</option>
+                      {resultVesselIds.map((vid) => (
+                        <option key={vid} value={String(vid)}>
+                          {vesselLabel(vid)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {results.length > 1 && (
+                    <button
+                      type="button"
+                      className="quiet solution-expand-all"
+                      onClick={() => {
+                        const keys = results.map(
+                          (s) => `${s.build.vesselId}/${s.build.orderedSlotAssignments.join(',')}`,
+                        )
+                        setExpandedSolutions(
+                          Object.fromEntries(
+                            keys.map((k, idx) => [k, allVisibleOpen ? idx === 0 : true]),
+                          ),
+                        )
+                      }}
+                    >
+                      {allVisibleOpen ? '仅展首套' : '全部展开'}
+                    </button>
+                  )}
+                </div>
+              )
+            })()}
           </div>
           <p
             role="status"
@@ -1108,8 +1307,16 @@ export function AutoBuilder({
             </p>
           )}
           {results.map((solution, index) => {
+            if (onlyZeroCurse && solution.curseCount > 0) return null
+            if (onlyNoConflict && solutionConflicts[index] > 0) return null
+            if (
+              resultVesselFilter !== 'all' &&
+              String(solution.build.vesselId) !== resultVesselFilter
+            )
+              return null
             const { vesselId, orderedSlotAssignments } = solution.build
             const solutionKey = `${vesselId}/${orderedSlotAssignments.join(',')}`
+            const isExpanded = expandedSolutions[solutionKey] ?? index === 0
             const plannedBuild = () =>
               preflight?.builds[index] ?? resultBuild(solution.build, retainedDeepSlots)
             const nativeAddError =
@@ -1127,6 +1334,16 @@ export function AutoBuilder({
                 checkingNativeAdd={!!preflight && nativeAddError === undefined}
                 nativeAddError={nativeAddError ?? undefined}
                 savedLocal={savedSolutionKeys.has(solutionKey)}
+                expanded={isExpanded}
+                onToggleExpand={
+                  results.length > 1
+                    ? () =>
+                        setExpandedSolutions((prev) => ({
+                          ...prev,
+                          [solutionKey]: !isExpanded,
+                        }))
+                    : undefined
+                }
                 onApply={() => apply(solution, plannedBuild())}
                 onSaveLocal={
                   onSaveDraft

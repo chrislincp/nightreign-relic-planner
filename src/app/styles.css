@@ -774,7 +774,8 @@ main {
 
 .builder-grid > .panel + .panel,
 .workbench-grid > .panel + .panel,
-.inventory-grid > .panel + .panel {
+.inventory-grid > .panel + .panel,
+.solver-panels > .panel + .panel {
   margin-top: 0;
 }
 
@@ -1538,8 +1539,7 @@ main {
 }
 
 .effect-section,
-.record,
-.result {
+.record {
   border-top: 1px solid var(--line);
   padding: 0.9rem 0;
 }
@@ -2757,6 +2757,188 @@ button.hero-tab:active:enabled {
 }
 
 /* =========================================================
+   V3 UX UPGRADES: EXPORT GRID, SLOT PREVIEWS, CHIPS & TAGS
+   ========================================================= */
+.export-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.patch-item-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.patch-action-badge {
+  flex-shrink: 0;
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 650;
+  border: 1px solid var(--line-strong);
+  background: var(--control);
+  color: var(--text);
+}
+
+.patch-action-badge[data-action='add'] {
+  background: rgb(91 196 155 / 16%);
+  border-color: rgb(91 196 155 / 45%);
+  color: #7de0b7;
+}
+
+.patch-action-badge[data-action='rename'] {
+  background: rgb(108 158 232 / 18%);
+  border-color: rgb(108 158 232 / 48%);
+  color: #a6cbff;
+}
+
+.patch-action-badge[data-action='delete'] {
+  background: rgb(229 109 120 / 16%);
+  border-color: rgb(229 109 120 / 46%);
+  color: #f9b4bb;
+}
+
+.tag[data-tone='error'] {
+  background: rgb(229 109 120 / 16%);
+  border-color: rgb(229 109 120 / 45%);
+  color: #f9b4bb;
+}
+
+.template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.template-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: #141d31;
+  overflow: hidden;
+}
+
+.template-chip-apply {
+  min-height: 1.7rem;
+  padding: 0.14rem 0.48rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.74rem;
+}
+
+.template-chip-remove {
+  min-height: 1.7rem;
+  padding: 0.14rem 0.38rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.template-chip-remove:hover:enabled {
+  background: rgb(229 109 120 / 18%);
+  color: #f9b4bb;
+}
+
+.detail-preset-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.preset-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: 6px;
+  border: 1px solid #354b76;
+  background: #17233b;
+  color: #a6cbff;
+  font-size: 0.73rem;
+}
+
+.slot-preview-effect {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slot-preview-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.28rem;
+  font-size: 0.67rem;
+}
+
+.slot-count-pos {
+  padding: 0.04rem 0.36rem;
+  border-radius: 5px;
+  background: rgb(91 196 155 / 14%);
+  color: #7de0b7;
+}
+
+.slot-count-neg {
+  padding: 0.04rem 0.36rem;
+  border-radius: 5px;
+  background: rgb(229 109 120 / 16%);
+  color: #f9b4bb;
+}
+
+@keyframes slotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(227 207 163 / 80%);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(227 207 163 / 32%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(227 207 163 / 0%);
+  }
+}
+
+.slot[data-pulsed='true'] {
+  animation: slotPulse 1.05s ease;
+  border-color: var(--gold-bright);
+}
+
+.preset-effect-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.42rem;
+}
+
+.preset-effect-tag {
+  max-width: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.1rem 0.44rem;
+  border-radius: 6px;
+  background: #172238;
+  border: 1px solid #2b3c5e;
+  color: #c7d4ea;
+  font-size: 0.71rem;
+}
+
+/* =========================================================
    RESPONSIVE & ACCESSIBILITY
    ========================================================= */
 @media (min-width: 1101px) {
@@ -2767,7 +2949,7 @@ button.hero-tab:active:enabled {
   }
 }
 
-@media (max-width: 1340px) {
+@media (max-width: 1120px) {
   .hero-bar-panel .hero-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -2788,6 +2970,7 @@ button.hero-tab:active:enabled {
     grid-template-columns: 12.25rem minmax(0, 1fr);
   }
   .builder-grid,
+  .export-grid,
   .manual-workspace,
   .workbench-dashboard {
     grid-template-columns: minmax(0, 1fr);
@@ -2927,6 +3110,81 @@ button.hero-tab:active:enabled {
   button:active:enabled {
     transform: none;
   }
+}
+
+.slot-count-overflow {
+  padding: 0.04rem 0.36rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgb(224 178 86 / 18%);
+  border: 1px solid rgb(224 178 86 / 45%);
+  color: #ecc674;
+}
+
+.detail-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.detail-legality-alert {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgb(229 109 120 / 48%);
+  border-radius: 9px;
+  background: rgb(229 109 120 / 11%);
+  display: grid;
+  gap: 0.35rem;
+}
+
+.detail-legality-alert strong {
+  font-size: 0.78rem;
+  color: #f9b4bb;
+}
+
+.detail-legality-alert ul {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+  color: #f7cfd4;
+}
+
+.illegal-pill {
+  min-height: 2rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgb(229 109 120 / 42%);
+  background: rgb(229 109 120 / 10%);
+  color: #f2a0a8;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.illegal-pill[aria-pressed='true'] {
+  background: rgb(229 109 120 / 24%);
+  border-color: var(--error);
+  color: #ffe3e6;
+}
+
+.native-add-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.75rem;
+}
+
+.native-add-dialog {
+  max-width: 28rem;
+  width: calc(100% - 2rem);
+}
+
+.workbench-readonly-notice {
+  margin-top: 0.65rem;
+  border-color: rgb(224 178 86 / 50%);
+  background: rgb(224 178 86 / 12%);
+  color: #f0d18c;
 }
 
 @media (forced-colors: active) {

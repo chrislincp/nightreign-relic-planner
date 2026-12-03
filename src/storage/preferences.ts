@@ -62,15 +62,28 @@ function isFilterTemplate(value: unknown): value is FilterTemplate {
     !isRecord(value.filter)
   )
     return false
-  const { query, order, positive, negative, color, kind, quality, favorite, referenced, heroId } =
-    value.filter
+  const {
+    query,
+    order,
+    positive,
+    negative,
+    color,
+    colors,
+    kind,
+    quality,
+    favorite,
+    referenced,
+    heroId,
+  } = value.filter
+  const validColor = (c: unknown) =>
+    ['red', 'green', 'yellow', 'blue', 'unknown'].includes(String(c))
   return (
     typeof query === 'string' &&
-    ['matches', 'effects', 'acquired'].includes(String(order)) &&
+    ['matches', 'effects', 'favorite', 'curses', 'acquired'].includes(String(order)) &&
     isEffectFilter(positive) &&
     isEffectFilter(negative) &&
-    (color === undefined ||
-      ['red', 'green', 'yellow', 'blue', 'unknown'].includes(String(color))) &&
+    (color === undefined || validColor(color)) &&
+    (colors === undefined || (Array.isArray(colors) && colors.every(validColor))) &&
     (kind === undefined || ['normal', 'deep', 'unknown'].includes(String(kind))) &&
     (quality === undefined ||
       ['delicate', 'polished', 'grand', 'unknown'].includes(String(quality))) &&

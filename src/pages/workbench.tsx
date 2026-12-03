@@ -256,6 +256,13 @@ export function Workbench({
             {message.text}
           </p>
         )}
+        {session.document.parseDiagnostics
+          .filter((item) => item.includes('降级为只读'))
+          .map((item, index) => (
+            <p key={index} className="notice workbench-readonly-notice" role="status">
+              {item}
+            </p>
+          ))}
       </header>
 
       <section className="panel panel-altar" aria-label="导入结果">
@@ -395,7 +402,10 @@ export function Workbench({
 
           <details
             className="panel workbench-diagnostics"
-            open={session.document.parseDiagnostics.length > 0 && slot === undefined}
+            open={
+              (session.document.parseDiagnostics.length > 0 && slot === undefined) ||
+              session.document.parseDiagnostics.some((item) => item.includes('降级为只读'))
+            }
           >
             <summary>
               格式与完整性诊断（{session.document.parseDiagnostics.length || '无异常'}）

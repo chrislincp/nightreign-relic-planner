@@ -93,6 +93,7 @@ export function App() {
     requiredIds: string[]
     tab: 'targets' | 'required' | 'advanced'
   }>({ nonce: 0, requiredIds: [], tab: 'targets' })
+  const [focusPresetHero, setFocusPresetHero] = useState<{ heroId: number; nonce: number }>()
   useEffect(() => {
     if (!notice || notice.preset) return
     const duration = notice.error ? 8000 : notice.undo ? 6500 : 4000
@@ -105,6 +106,39 @@ export function App() {
   const editedSlot =
     slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
   const patches = useMemo(() => pendingEdits.map((entry) => entry.patch), [pendingEdits])
+  const renamedPresetIndexes = useMemo(
+    () =>
+      new Set(
+        patches.flatMap((patch) =>
+          patch.action === 'rename' && patch.slotId === slotId ? [patch.recordIndex] : [],
+        ),
+      ),
+    [patches, slotId],
+  )
+  function deleteFilter(id: string) {
+    const removedIndex = preferences.filters.findIndex((filter) => filter.id === id)
+    const removed = removedIndex >= 0 ? preferences.filters[removedIndex] : undefined
+    if (!removed) return
+    const success = commitPreferences({
+      ...preferences,
+      filters: preferences.filters.filter((filter) => filter.id !== id),
+    })
+    if (success) {
+      setNotice({
+        text: `已删除筛选模板「${removed.name}」。`,
+        undo: () => {
+          const currentPrefs = readPreferences()
+          if (currentPrefs.filters.some((item) => item.id === removed.id)) {
+            setPreferences(currentPrefs)
+            return true
+          }
+          const restored = [...currentPrefs.filters]
+          restored.splice(Math.min(removedIndex, restored.length), 0, removed)
+          return commitPreferences({ ...currentPrefs, filters: restored })
+        },
+      })
+    }
+  }
   const getNativeAddError = useCallback(
     (build: Build, name = 'Build') => {
       if (
@@ -629,9 +663,14 @@ export function App() {
             <div key={'planner/' + contextKey}>
               <div hidden={path !== '/inventory'}>
                 <Inventory
-                  slot={slot}
+                  slot={editedSlot ?? slot}
                   templates={preferences.filters}
                   onSaveFilter={saveFilter}
+                  onDeleteFilter={deleteFilter}
+                  onOpenPresetHero={(heroId) => {
+                    setFocusPresetHero((prev) => ({ heroId, nonce: (prev?.nonce ?? 0) + 1 }))
+                    go('/presets')
+                  }}
                   onTryRelic={tryRelicInManual}
                   onPinRequiredRelic={pinRequiredRelic}
                 />
@@ -639,15 +678,30 @@ export function App() {
               <div hidden={path !== '/manual'}>
                 <ManualBuilder
                   key={editorKey}
+                  active={path === '/manual'}
                   slot={slot}
                   planner={planner}
                   initialTargetIndex={manualSeed?.targetIndex}
                   initialQuery={manualSeed?.query}
+                  nativeAddError={getNativeAddError(planner.build)}
                   onPlanner={(value) => {
                     setPlanner(value)
                     setDirty(true)
                   }}
                   onSaveDraft={saveDraft}
+                  onAddNativePreset={(name) => {
+                    if (!session) return '请先导入存档副本。'
+                    const issue = getNativeAddError(planner.build, name)
+                    if (issue) return issue
+                    const result = editPreset({
+                      action: 'add',
+                      name,
+                      build: planner.build,
+                      sourceSaveFingerprint: session.document.sourceHash,
+                    })
+                    if (!result) setDirty(false)
+                    return result
+                  }}
                   onNotice={(text, error) => setNotice({ text, error })}
                   onPresets={() => go('/presets')}
                   onSolve={() => go('/optimizer')}
@@ -679,6 +733,8 @@ export function App() {
           <div hidden={path !== '/presets'}>
             <Presets
               revealPreset={revealPreset}
+              focusHero={focusPresetHero}
+              renamedIndexes={renamedPresetIndexes}
               pendingCount={patches.length}
               onExport={session ? () => go('/export') : undefined}
               onAddLocalPreset={addLocalPreset}
@@ -724,30 +780,7 @@ export function App() {
                   })
                 }
               }}
-              onDeleteFilter={(id) => {
-                const removedIndex = preferences.filters.findIndex((filter) => filter.id === id)
-                const removed = removedIndex >= 0 ? preferences.filters[removedIndex] : undefined
-                if (!removed) return
-                const success = commitPreferences({
-                  ...preferences,
-                  filters: preferences.filters.filter((filter) => filter.id !== id),
-                })
-                if (success) {
-                  setNotice({
-                    text: `已删除筛选模板「${removed.name}」。`,
-                    undo: () => {
-                      const currentPrefs = readPreferences()
-                      if (currentPrefs.filters.some((item) => item.id === removed.id)) {
-                        setPreferences(currentPrefs)
-                        return true
-                      }
-                      const restored = [...currentPrefs.filters]
-                      restored.splice(Math.min(removedIndex, restored.length), 0, removed)
-                      return commitPreferences({ ...currentPrefs, filters: restored })
-                    },
-                  })
-                }
-              }}
+              onDeleteFilter={deleteFilter}
               onClear={() => {
                 void askConfirm({
                   title: '清除全部本地数据？',

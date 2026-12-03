@@ -109,6 +109,132 @@ function candidateSignature(
     : JSON.stringify([kind, color, raw, countCurses ? negativeEffects.length : 0])
 }
 
+function summarizeSlot(
+  id: string,
+  candidates: readonly Candidate[],
+  targetCount: number,
+): CandidatesBySlot {
+  const candidateIds = new Set<string>()
+  const maxRaw = Array<number>(targetCount).fill(0)
+  let minId = ''
+  let maxHits = 0
+  let maxOptionalHits = 0
+  let maxUtility = -Infinity
+  for (const item of candidates) {
+    const relicId = item.relic.stableInstanceId
+    candidateIds.add(relicId)
+    maxHits = Math.max(maxHits, item.targetHits)
+    maxOptionalHits = Math.max(maxOptionalHits, item.optionalHits)
+    maxUtility = Math.max(maxUtility, item.utility)
+    if (!minId || compareId(relicId, minId) < 0) minId = relicId
+    item.raw.forEach((count, i) => {
+      if (count > maxRaw[i]) maxRaw[i] = count
+    })
+  }
+  return {
+    id,
+    candidates,
+    candidateIds,
+    minId,
+    maxRaw,
+    maxHits,
+    maxOptionalHits,
+    maxUtility,
+  }
+}
+
+/** Exact bipartite matching on at most 6 x 6 vertices: can all remaining required relics occupy distinct remaining slots? */
+function canAssignRequired(
+  requiredIds: readonly string[],
+  slots: readonly CandidatesBySlot[],
+  order: readonly number[],
+  startDepth: number,
+  used: ReadonlySet<string>,
+): boolean {
+  const pending: string[] = []
+  for (const id of requiredIds) {
+    if (!used.has(id)) pending.push(id)
+  }
+  if (pending.length === 0) return true
+  if (pending.length > order.length - startDepth) return false
+
+  const matchSlot = new Int8Array(order.length).fill(-1)
+  const augment = (reqIdx: number, visited: Uint8Array): boolean => {
+    const id = pending[reqIdx]
+    for (let depth = startDepth; depth < order.length; depth++) {
+      if (visited[depth]) continue
+      if (!slots[order[depth]].candidateIds.has(id)) continue
+      visited[depth] = 1
+      if (matchSlot[depth] === -1 || augment(matchSlot[depth], visited)) {
+        matchSlot[depth] = reqIdx
+        return true
+      }
+    }
+    return false
+  }
+
+  for (let i = 0; i < pending.length; i++) {
+    if (!augment(i, new Uint8Array(order.length))) return false
+  }
+  return true
+}
+
+/**
+ * Fixpoint forced-slot propagation + Hall bipartite matching for required instances.
+ * Any required relic that fits in only one unforced slot must occupy that slot in every valid build.
+ */
+function propagateRequiredSlots(
+  bySlot: readonly CandidatesBySlot[],
+  requiredIds: readonly string[],
+  targetCount: number,
+): CandidatesBySlot[] | null {
+  if (!requiredIds.length) return [...bySlot]
+  const forcedSlotByReq = new Map<string, number>()
+  const forcedReqBySlot = new Map<number, string>()
+
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const id of requiredIds) {
+      if (forcedSlotByReq.has(id)) continue
+      let matchIndex = -1
+      let matchCount = 0
+      for (let slotIndex = 0; slotIndex < bySlot.length; slotIndex++) {
+        if (forcedReqBySlot.has(slotIndex)) continue
+        if (bySlot[slotIndex].candidateIds.has(id)) {
+          matchIndex = slotIndex
+          matchCount++
+          if (matchCount > 1) break
+        }
+      }
+      if (matchCount === 0) return null
+      if (matchCount === 1) {
+        forcedSlotByReq.set(id, matchIndex)
+        forcedReqBySlot.set(matchIndex, id)
+        changed = true
+      }
+    }
+  }
+
+  const nextSlots: CandidatesBySlot[] = []
+  for (let slotIndex = 0; slotIndex < bySlot.length; slotIndex++) {
+    const entry = bySlot[slotIndex]
+    const forcedId = forcedReqBySlot.get(slotIndex)
+    const filtered = forcedId
+      ? entry.candidates.filter((item) => item.relic.stableInstanceId === forcedId)
+      : entry.candidates.filter((item) => !forcedSlotByReq.has(item.relic.stableInstanceId))
+    if (!filtered.length) return null
+    nextSlots.push(
+      filtered.length === entry.candidates.length
+        ? entry
+        : summarizeSlot(entry.id, filtered, targetCount),
+    )
+  }
+
+  const identityOrder = nextSlots.map((_, index) => index)
+  return canAssignRequired(requiredIds, nextSlots, identityOrder, 0, noUsedIds) ? nextSlots : null
+}
+
 /** Per suffix, which subsets of required targets can appear together across its slots? */
 function coverageBounds(
   slots: readonly CandidatesBySlot[],
@@ -553,9 +679,23 @@ export async function solve(
         }
         if (bySlot.length !== slotCount) continue
 
-        const order = bySlot
+        const propagated = propagateRequiredSlots(bySlot, requiredInstanceIds, targets.length)
+        if (!propagated) {
+          diagnose({
+            code: 'required-instance',
+            vesselId,
+            message: '存在无法同时放入此容器的必带遗物。',
+          })
+          continue
+        }
+        const activeSlots = propagated
+
+        const order = activeSlots
           .map((_, index) => index)
-          .sort((left, right) => bySlot[left].candidates.length - bySlot[right].candidates.length)
+          .sort(
+            (left, right) =>
+              activeSlots[left].candidates.length - activeSlots[right].candidates.length,
+          )
         const remainingRankUtility = Array<number>(slotCount + 1).fill(0)
         const remainingUtility = Array<number>(slotCount + 1).fill(0)
         const remainingOccurrences = Array<number>(slotCount + 1).fill(0)
@@ -564,7 +704,7 @@ export async function solve(
           targets.map(() => 0),
         )
         for (let depth = slotCount - 1; depth >= 0; depth--) {
-          const entry = bySlot[order[depth]]
+          const entry = activeSlots[order[depth]]
           const best = entry.candidates[0]
           remainingRankUtility[depth] = remainingRankUtility[depth + 1] + best.utility
           remainingUtility[depth] = remainingUtility[depth + 1] + entry.maxUtility
@@ -585,7 +725,7 @@ export async function solve(
           })
           continue
         }
-        const coverage = coverageBounds(bySlot, order, requiredTargets.length)
+        const coverage = coverageBounds(activeSlots, order, requiredTargets.length)
         if (!coverage[0][2 ** requiredTargets.length - 1]) {
           diagnose({
             code: 'insufficient-target',
@@ -594,22 +734,14 @@ export async function solve(
           })
           continue
         }
-        if ([...required].some((id) => !bySlot.some((slot) => slot.candidateIds.has(id)))) {
-          diagnose({
-            code: 'required-instance',
-            vesselId,
-            message: '存在无法放入此容器的必带遗物。',
-          })
-          continue
-        }
 
         const current: Candidate[] = []
-        const bestPossibleIds = bySlot.map((slot) => slot.minId)
-        const bestPossibleHits = bySlot.map((slot) => slot.candidates[0].targetHits)
+        const bestPossibleIds = activeSlots.map((slot) => slot.minId)
+        const bestPossibleHits = activeSlots.map((slot) => slot.candidates[0].targetHits)
         const runningRaw = targets.map(() => 0)
         const used = new Set<string>()
         const optionalBounds = trackedOptional.length
-          ? yield* optionalRankBounds(bySlot, order, quantityFirst)
+          ? yield* optionalRankBounds(activeSlots, order, quantityFirst)
           : undefined
         const optionalBoundCache = new Map<number, OptionalRankBound>()
         yield* visit(0, 0, required.size, rankHits(bestPossibleHits), 0)
@@ -707,7 +839,7 @@ export async function solve(
           let independentOccurrences = occurrences
           for (let remaining = depth; remaining < slotCount; remaining++) {
             const index = order[remaining]
-            const best = bySlot[index].candidates.find(
+            const best = activeSlots[index].candidates.find(
               (candidate) =>
                 !used.has(candidate.relic.stableInstanceId) && withinRawLimits(candidate),
             )
@@ -746,7 +878,7 @@ export async function solve(
             // A tighter occurrence bound may be reached by candidates from a lower quantity
             // tier with higher hit counts or utility. Bounds after quantity must cover all tiers.
             for (let remaining = depth; remaining < slotCount; remaining++) {
-              remainingHits[remaining - depth] = bySlot[order[remaining]].maxHits
+              remainingHits[remaining - depth] = activeSlots[order[remaining]].maxHits
             }
           }
           const occurrenceRank = quantityFirst
@@ -795,11 +927,7 @@ export async function solve(
             !coverage[depth][missingCoverage] ||
             unmetRequired > slotCount - depth ||
             (unmetRequired > 0 &&
-              [...required].some(
-                (id) =>
-                  !used.has(id) &&
-                  !order.slice(depth).some((index) => bySlot[index].candidateIds.has(id)),
-              )) ||
+              !canAssignRequired(requiredInstanceIds, activeSlots, order, depth, used)) ||
             targets.some(({ min }, i) => runningRaw[i] + remainingRaw[depth][i] < (min ?? 0))
           if (insufficient) {
             statistics.pruned++
@@ -833,7 +961,7 @@ export async function solve(
           }
           const index = order[depth]
           let branchRank = hitRank
-          for (const candidate of bySlot[index].candidates) {
+          for (const candidate of activeSlots[index].candidates) {
             const id = candidate.relic.stableInstanceId
             if (used.has(id) || (rawLimits.length > 0 && !withinRawLimits(candidate))) continue
             const branchOccurrences = occurrences + candidate.targetOccurrences
@@ -875,8 +1003,8 @@ export async function solve(
             })
             used.delete(id)
           }
-          bestPossibleIds[index] = bySlot[index].minId
-          bestPossibleHits[index] = bySlot[index].candidates[0].targetHits
+          bestPossibleIds[index] = activeSlots[index].minId
+          bestPossibleHits[index] = activeSlots[index].candidates[0].targetHits
         }
 
         function addLeaf(

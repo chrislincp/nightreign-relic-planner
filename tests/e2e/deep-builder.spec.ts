@@ -89,7 +89,7 @@ test('joins matching effect versions and lists equipped relics by name', async (
   await skill.click()
   const addVersions = target.getByRole('button', { name: '加入同效果的其他版本', exact: true })
   await addVersions.press('Enter')
-  await expect(effect).toBeFocused()
+  await expect(target.getByRole('button', { name: '目标高级设置', exact: true })).toBeFocused()
   await expect(target.getByRole('button', { name: /移除词条.*#11000/ })).toBeVisible()
   const removeDeep = target.getByRole('button', { name: /移除词条.*#7033200/ })
   await expect(removeDeep).toBeVisible()
@@ -147,6 +147,7 @@ test('matches either selected effect within one target and requires both target 
   const effect = target.getByRole('combobox', { name: '目标词条', exact: true })
   await effect.fill('物理 3')
   await (await dropdownList(effect)).getByRole('option', { name: /#6001400$/ }).click()
+  await target.getByRole('button', { name: '+ 备选', exact: true }).click()
   await effect.fill('物理 4')
   await expect(
     (await dropdownList(effect)).getByRole('option', { name: /#6001401$/ }),
@@ -164,6 +165,7 @@ test('matches either selected effect within one target and requires both target 
   const plus4 = results.filter({ hasText: '深夜遗物 #30010' })
   await expect(plus3).toHaveCount(4)
   await expect(plus4).toHaveCount(4)
+  await page.getByRole('button', { name: '全部展开', exact: true }).click()
   const plus3Matches = matchedEffects(plus3.first())
   const plus4Matches = matchedEffects(plus4.first())
   await expect(plus3Matches).toHaveCount(1)
@@ -199,6 +201,7 @@ test('matches either selected effect within one target and requires both target 
   await expect(results).toHaveCount(0)
 
   // Edit the same request again after a completed no-solution search.
+  await target.getByRole('button', { name: '+ 备选', exact: true }).click()
   await effect.fill('#6001401')
   await (await dropdownList(effect)).getByRole('option', { name: /#6001401$/ }).click()
   await start.click()
@@ -365,7 +368,10 @@ test('ranks the most concentrated four-target build first and keeps each hard li
       await page.getByRole('button', { name: '添加目标词条', exact: true }).click()
       await expect(input).toBeFocused()
     }
-    for (const id of ids) {
+    for (const [idIndex, id] of ids.entries()) {
+      if (idIndex === 1) {
+        await target.getByRole('button', { name: '+ 备选', exact: true }).click()
+      }
       await input.fill('#' + id)
       await (
         await dropdownList(input)
