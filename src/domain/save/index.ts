@@ -17,6 +17,9 @@ export type { NativePreset, ActiveLoadout, ParsedRelic }
 export interface SaveSlot {
   slotId: string
   name: string
+  /** Null when the scanned inventory count equals the header, absent on old snapshots. */
+  countMismatch?: { scanned: number; header: number } | null
+  presetLayoutIssue?: string
   relics: ParsedRelic[]
   unlockedHeroes: number[] | null
   unlockedVessels: number[] | null
@@ -37,6 +40,7 @@ export interface SaveSlot {
 export interface SaveDocument {
   format: 'pc-steam-bnd4'
   supportedVersion: null
+  verifiedContainerEntries?: number
   sourceHash: string
   slots: SaveSlot[]
   parseDiagnostics: string[]
@@ -102,6 +106,7 @@ export async function parseSave(
         if (!(error instanceof SaveError) || error.code !== 'presets') throw error
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
       }
+      let presetLayoutIssue: string | undefined
       let nativePresetLayout: SaveSlot['nativePresetLayout']
       if (layouts && !layouts.activeLoadouts) {
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：当前装备的容器同时出现在角色表与附加表。')
@@ -122,12 +127,15 @@ export async function parseSave(
           nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable, rows }
         } catch (error) {
           if (!(error instanceof TransactionError)) throw error
+          presetLayoutIssue = error.message
           parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
         }
       }
       slots.push({
         slotId,
         name,
+        countMismatch: countMismatch ?? null,
+        ...(presetLayoutIssue && { presetLayoutIssue }),
         relics,
         unlockedHeroes: null,
         unlockedVessels: null,
@@ -139,11 +147,13 @@ export async function parseSave(
         ...(nativePresetLayout && { nativePresetLayout, nativePresetExport: 'edit' as const }),
       })
     }
-    onProgress?.(++completed, ENTRY_COUNT)
+    completed++
+    onProgress?.(completed, ENTRY_COUNT)
   }
   return {
     format: 'pc-steam-bnd4',
     supportedVersion: null,
+    verifiedContainerEntries: completed,
     sourceHash,
     slots,
     parseDiagnostics,

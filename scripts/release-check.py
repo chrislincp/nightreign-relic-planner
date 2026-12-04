@@ -109,7 +109,9 @@ def check(dist, revision):
             except HTTPError as error:
                 if error.code != 404:
                     raise
-            with urlopen(url, timeout=5) as response:
+            with urlopen(url + "reference?tab=boss", timeout=5) as response:
+                if response.read() != (dist / "index.html").read_bytes():
+                    raise ValueError("public reference deep link did not serve the application")
                 policy = response.headers.get("Content-Security-Policy", "")
                 if "worker-src 'self' blob:" not in policy or "frame-ancestors 'none'" not in policy:
                     raise ValueError("missing local Worker and frame CSP")

@@ -58,6 +58,10 @@ interface RelicListProps {
   actionLabel?: string
   equippedId?: string
   drag?: boolean
+  cleanupMemo?: {
+    checkedIds: ReadonlySet<string>
+    onChange: (relic: Relic, checked: boolean) => void
+  }
 }
 
 export function RelicList(props: RelicListProps) {
@@ -83,6 +87,7 @@ function VirtualRelicList({
   actionLabel,
   equippedId,
   drag,
+  cleanupMemo,
 }: RelicListProps) {
   const id = useId()
   const [scroll, setScroll] = useState(0)
@@ -149,14 +154,17 @@ function VirtualRelicList({
     <div
       ref={list}
       className="relic-list"
-      role="listbox"
+      role={cleanupMemo ? 'list' : 'listbox'}
       aria-label="遗物列表"
       aria-activedescendant={
-        activeIndex >= first && activeIndex < last ? `${id}-row-${activeIndex}` : undefined
+        !cleanupMemo && activeIndex >= first && activeIndex < last
+          ? `${id}-row-${activeIndex}`
+          : undefined
       }
       tabIndex={0}
       onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
       onKeyDown={(event) => {
+        if (cleanupMemo) return
         if (event.key === 'Enter' && onActivate && activeIndex >= 0) {
           event.preventDefault()
           onActivate(relics[activeIndex])
@@ -191,12 +199,16 @@ function VirtualRelicList({
         return (
           <div
             id={`${id}-row-${first + index}`}
-            role="option"
-            aria-selected={selectedId === relic.stableInstanceId}
+            role={cleanupMemo ? 'listitem' : 'option'}
+            aria-selected={cleanupMemo ? undefined : selectedId === relic.stableInstanceId}
             aria-setsize={relics.length}
             aria-posinset={first + index + 1}
             key={relic.stableInstanceId}
             className="relic-row"
+            data-cleanup={cleanupMemo ? true : undefined}
+            data-cleanup-selected={
+              cleanupMemo && selectedId === relic.stableInstanceId ? true : undefined
+            }
             data-relic-id={relic.stableInstanceId}
             data-illegal={!legality.legal || undefined}
             draggable={drag}
@@ -217,10 +229,34 @@ function VirtualRelicList({
                 : undefined
             }
           >
+            {cleanupMemo && (
+              <input
+                type="checkbox"
+                className="cleanup-row-checkbox"
+                aria-label={`已回游戏卖掉 ${relic.stableInstanceId}`}
+                checked={cleanupMemo.checkedIds.has(relic.stableInstanceId)}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) => cleanupMemo.onChange(relic, event.currentTarget.checked)}
+              />
+            )}
             <RelicSwatch relic={relic} />
             <div className="relic-row-name">
               <div className="relic-row-title">
-                <strong>{relicLabel(relic)}</strong>
+                {cleanupMemo ? (
+                  <button
+                    type="button"
+                    className="cleanup-row-title"
+                    aria-pressed={selectedId === relic.stableInstanceId}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onSelect(relic)
+                    }}
+                  >
+                    {relicLabel(relic)}
+                  </button>
+                ) : (
+                  <strong>{relicLabel(relic)}</strong>
+                )}
                 {!legality.legal && (
                   <span
                     className="relic-illegal-badge"
@@ -232,6 +268,9 @@ function VirtualRelicList({
               </div>
               <RelicEffects relic={relic} />
               <small>
+                {cleanupMemo && relic.acquisitionId !== undefined
+                  ? `获取记录 #${relic.acquisitionId} · `
+                  : ''}
                 {colors[relic.color]} · {qualities[relic.quality]} · {relic.positiveEffects.length}{' '}
                 正 / {relic.negativeEffects.length} 负
               </small>

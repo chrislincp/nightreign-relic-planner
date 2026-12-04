@@ -5,6 +5,7 @@ export function compareId(left: string, right: string): number {
 }
 
 interface RankedBuild {
+  readonly key: string
   readonly result: SolvedBuild
   readonly rank: readonly number[]
 }
@@ -36,6 +37,7 @@ function compare({ rank, result }: RankedBuild, right: RankedBuild): number {
 
 export class TopK {
   private readonly heap: RankedBuild[] = []
+  private readonly retained = new Map<string, RankedBuild>()
   constructor(private readonly limit: number) {}
 
   get size() {
@@ -50,10 +52,19 @@ export class TopK {
     return [...this.heap].sort(compare).map(({ result }) => result)
   }
 
-  add(result: SolvedBuild, rank: readonly number[]) {
+  add(key: string, result: SolvedBuild, rank: readonly number[]) {
     const { heap } = this
-    const ranked = { result, rank }
+    const ranked = { key, result, rank }
+    const previous = this.retained.get(key)
+    if (previous) {
+      if (compare(ranked, previous) < 0) {
+        this.retained.set(key, ranked)
+        this.siftDown(heap.indexOf(previous), ranked)
+      }
+      return
+    }
     if (heap.length < this.limit) {
+      this.retained.set(key, ranked)
       let pos = heap.length
       heap.push(ranked)
       while (pos > 0) {
@@ -67,7 +78,13 @@ export class TopK {
     }
 
     if (compare(ranked, heap[0]) >= 0) return
-    let pos = 0
+    this.retained.delete(heap[0].key)
+    this.retained.set(key, ranked)
+    this.siftDown(0, ranked)
+  }
+
+  private siftDown(pos: number, ranked: RankedBuild) {
+    const { heap } = this
     while (2 * pos + 1 < heap.length) {
       const left = 2 * pos + 1
       const right = left + 1

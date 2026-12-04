@@ -311,3 +311,58 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | devops | 01a23737-21ee | gpt-6.2-sol / high | 核对功能分支、保护规则及已测产物，发现校验期间仍可撤销及两处界面状态问题。已回收。 |
 | qa | 01a2373a-229b | gpt-6.2-sol / high | 新增真实 Worker 成功返回延迟至取消后的合成浏览器回归。目标工具首次依赖探测中止，使用本地 CLI 完成静态检查，主线程运行浏览器。已回收。 |
 | security_reviewer | 01a2373a-c47c | gpt-6.2-astra / xhigh | 初审指出切槽的中止时机及跨页恢复的状态同步。通过 send_input 复审 e0d4412，两项均关闭。已回收。 |
+
+## 智能配装槽位互换 · 2026-12-04
+
+基线 `33c946c`。通过具名 spawn_agent 调用，比对各子线程自身 session_meta 角色和 turn_context 模型、推理档位及对应 TOML。下列记录为客户端路由证据，Provider 后端未独立验证。本会话没有单独的回收工具。
+
+|任务及角色|请求与客户端记录|交付|
+|---|---|---|
+|/root/permutation_design · solver|gpt-6.2-astra / high|审查结果等价关系、候选压缩、剪枝与有界堆。|
+|/root/permutation_engine · solver_worker|gpt-6.2-sol / high|实现求解期去重、合法代表更新与对称分支剪枝。|
+|/root/permutation_oracle · qa|gpt-6.2-sol / high|独立穷举对照与浏览器回归，覆盖同色互换、实际持有实例及左槽优先词条。|
+
+## v5 精简版 · 第一批
+
+基线为 2026-12-04 拉取的 `origin/develop`（`ab880d5`），包含 `33c946c` 及其后合入的同色槽去重修复。分支为 `feature/v5-reference-and-poster`。本轮沿用四个已通过具名 `spawn_agent` 启动的角色，使用 `followup_task` 将派单切到 v5 范围。下表已核对子线程自身的 `session_meta`、`turn_context` 及项目 TOML；Provider 后端未独立验证。
+
+|任务 ID|角色|请求及客户端记录|独占范围与进度|
+|---|---|---|---|
+|/root/v4_dataset|game_data|gpt-6.2-sol / high|两份版本数据、校验器及来源说明已交付。520 套模式与 1.03.5 参数交叉核对，最终搜索别名见 `0915c17`|
+|/root/codex_ui|frontend|gpt-6.2-sol / high|三页公开速查及推理逻辑已交付，子任务已结束|
+|/root/poster|frontend|gpt-6.2-sol / high|分享图渲染、弹窗及两个入口已交付；离线 PNG 与双引擎组件检查通过，子任务已结束|
+|/root/v4_qa|qa|gpt-6.2-sol / high|实际数据 8 项领域测试通过。Nginx 1.28.0、部署 CSP、Chromium / WebKit 各 5 项通过，子任务已结束|
+|/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|独立扫描并重建 8ac5114，通过生产 CSP、Nginx 及 PNG 检查；0915c17 的 11 个新增别名均唯一命中，通过增量安全复核|
+|/root/v5_roster_check|explorer|gpt-6-luna / high|具名启动并核对客户端记录；已核对 1.03.2 二手图表的覆盖边界、DLC 守夜与额外遭遇，结果交由数据负责人对照 1.03.5；子任务已结束|
+
+## v5 精简版 · 第二批
+
+PR #34 的 Quality 与 Windows 检查均通过并合入 develop。第二批从 `710c17b` 分支，输入仅使用合成存档；下表记录具名角色的客户端运行记录与 TOML，Provider 后端未独立验证。
+
+|任务 ID|角色|请求及客户端记录|职责与状态|
+|---|---|---|---|
+|/root/v5_solver_proof|solver|gpt-6.2-astra / high|已结束。只读审查上界、分桶及压缩，对照 3,600 次请求、135,360 种合法槽位赋值|
+|/root/v5_solver_impl|solver_worker|gpt-6.2-sol / high|已结束。三态求解、Worker 契约及 5,000 件合成遗物基准|
+|/root/codex_ui|frontend|gpt-6.2-sol / high|已结束。只读清理、独立核销与详情对照，另验证 390px 和跨标签页勾选|
+|/root/v4_qa|qa|gpt-6.2-sol / high|已结束。独立 Oracle、仓库与 Nginx 下 Chromium 和 WebKit 各 3 项浏览器验收|
+|/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|继续具名只读审查。发现并复核两项修复：仅有备忘时允许全局清除，按槽显示原生预设布局异常。最终签核 `f838f9d`：267 个跟踪文件、WASM 与 Nginx 产物核验、三项 Chromium 专项均通过；已结束。|
+
+再次委派 `/root/v4_qa` 修正合成测试的健康布局。初次全套 63/64，旧测试输入为未知定长布局，应用正确报告只读。替换为可独立解析的合成定长布局，保留六件持有记录和原引用，在 Chromium / WebKit 各复验 2/2。主线程重跑全套 64/64。
+
+## 实战速查 · 两夜主战与额外遭遇
+
+基线 `b7f2aec`。三项任务以 `spawn_agent(agent_type=…)` 具名并行。项目 TOML、子线程角色及客户端模型档位相符，Provider 后端未独立验证。
+
+| 任务 | 具名角色 | 客户端模型 / 档位 | 交付范围 |
+| --- | --- | --- | --- |
+| /root/night_pair_audit | game_data | gpt-6.2-sol / high | 逐模式核对本体、DLC 与额外遭遇，记录来源 |
+| /root/linked_boss_ui | frontend | gpt-6.2-sol / high | 两夜选择、主战提示、额外遭遇及窄屏布局 |
+| /root/linked_boss_checks | qa | gpt-6.2-sol / high | 独立领域回归与浏览器交互验证 |
+
+三项具名任务均已结束。领域回归对照全部 18 × 17 种主战组合，Chromium 与 WebKit 各通过 6 项速查 E2E。初检修正了额外第一夜对应第二夜主战的测试期望；同步运行的浏览器曾争用默认输出目录，全套改用独立临时目录后 67/67 通过。
+
+## 2026-12-04 Boss portrait selection
+
+| Task / role | Requested model | Tool / agent | Runtime evidence | Result | Scope |
+| --- | --- | --- | --- | --- | --- |
+| Visual comparison / ui_designer | GPT-6.2 Astra / high | spawn_agent / 01a241a3-2dbe-78a1-ac26-295e2daa336c | Named route confirmed, server model and effort unverified | Completed and closed | Read-only review of 50 before/after pairs, 32 redraws selected |

@@ -18,6 +18,7 @@ import {
 } from '@/features/presets/session-edits'
 import { initialPlanner, vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { downloadFile } from '@/features/presets/download-file'
+import { ReferencePage } from '@/pages/reference'
 import { AutoBuilder } from '@/pages/auto-builder'
 import { ExportSave } from '@/pages/export-save'
 import { Inventory } from '@/pages/inventory'
@@ -25,6 +26,7 @@ import { ManualBuilder } from '@/pages/manual-builder'
 import { Presets } from '@/pages/presets'
 import { Workbench } from '@/pages/workbench'
 import {
+  clearCleanupMemos,
   readPreferences,
   savePreferences,
   type Draft,
@@ -49,8 +51,10 @@ const navigation = [
   { path: '/presets', label: '预设管理', iconPath: 'M5 5h14v14H5V5zm4 4h6m-6 4h6' },
   { path: '/export', label: '备份与导出', iconPath: 'M12 3v12m0 0l-4-4m4 4l4-4M4 19h16' },
 ] as const
-type Path = (typeof navigation)[number]['path']
-const currentPage = () => navigation.find((item) => item.path === location.pathname)?.path ?? '/'
+const referenceRoute = { path: '/reference', label: '实战速查' } as const
+const routes = [...navigation, referenceRoute]
+type Path = (typeof routes)[number]['path']
+const currentPage = () => routes.find((item) => item.path === location.pathname)?.path ?? '/'
 
 export function App() {
   const [path, updatePath] = useState(currentPage)
@@ -87,9 +91,11 @@ export function App() {
     resolve?.(confirmed)
   }, [])
   const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
+  const [illegalFilterRequest, setIllegalFilterRequest] = useState<number>()
   const [manualSeed, setManualSeed] = useState<{ targetIndex?: number; query?: string }>()
   const [solverSeed, setSolverSeed] = useState<{
     nonce: number
+    boss?: { id: string; name: string; effectIds: readonly number[] }
     requiredIds: string[]
     tab: 'targets' | 'required' | 'advanced'
   }>({ nonce: 0, requiredIds: [], tab: 'targets' })
@@ -106,6 +112,15 @@ export function App() {
   const editedSlot =
     slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
   const patches = useMemo(() => pendingEdits.map((entry) => entry.patch), [pendingEdits])
+  const pendingNativeReferenceIds = useMemo(
+    () =>
+      patches.flatMap((patch) =>
+        patch.action === 'add' && patch.build.slotId === slotId
+          ? patch.build.orderedSlotAssignments.filter((id): id is string => id !== null)
+          : [],
+      ),
+    [patches, slotId],
+  )
   const renamedPresetIndexes = useMemo(
     () =>
       new Set(
@@ -197,6 +212,7 @@ export function App() {
     setDirty(false)
     setNotice(undefined)
     setRevealPreset(undefined)
+    setIllegalFilterRequest(undefined)
     setManualSeed(undefined)
     setSolverSeed({ nonce: 0, requiredIds: [], tab: 'targets' })
   }
@@ -465,7 +481,7 @@ export function App() {
   const contextKey = (session?.document.sourceHash ?? '') + '/' + slotId
   const needsSlot = !slot && (path === '/inventory' || path === '/manual' || path === '/optimizer')
   const needsSave = !session && path === '/export'
-  const current = navigation.find((page) => page.path === path)
+  const current = routes.find((page) => page.path === path)
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -546,6 +562,18 @@ export function App() {
             遗物工作台 <span aria-hidden="true">/</span> {current?.label}
           </span>
           <div className="session-controls">
+            <a
+              className="reference-link"
+              href="/reference"
+              aria-current={path === '/reference' ? 'page' : undefined}
+              onClick={(event) => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                go('/reference')
+              }}
+            >
+              <span aria-hidden="true">✦ </span>实战速查
+            </a>
             <span
               className="tag"
               data-tone={
@@ -643,6 +671,10 @@ export function App() {
                 session ? () => downloadFile(session.file, 'NR0000-原始备份.sl2') : undefined
               }
               onInventory={() => go('/inventory')}
+              onIllegalRelics={() => {
+                setIllegalFilterRequest((request) => (request ?? 0) + 1)
+                go('/inventory')
+              }}
               onManual={() => go('/manual')}
               onOptimizer={() => go('/optimizer')}
               onPresets={() => go('/presets')}
@@ -650,6 +682,24 @@ export function App() {
               onSelectHero={openHeroInManual}
             />
           </div>
+          {path === '/reference' && (
+            <ReferencePage
+              hasSave={Boolean(slot && planner)}
+              onBossTargets={(id, name, effectIds) => {
+                if (!slot || !planner) {
+                  setNotice({ text: '先导入 .sl2 存档副本，即可使用推荐词条生成配装。' })
+                  return
+                }
+                setSolverSeed((seed) => ({
+                  nonce: seed.nonce + 1,
+                  requiredIds: [],
+                  tab: 'targets',
+                  boss: { id, name, effectIds },
+                }))
+                go('/optimizer')
+              }}
+            />
+          )}
           {(needsSlot || needsSave) && (
             <section className="panel empty-page">
               <h1>{current?.label}</h1>
@@ -664,6 +714,11 @@ export function App() {
               <div hidden={path !== '/inventory'}>
                 <Inventory
                   slot={editedSlot ?? slot}
+                  sourceHash={planner.build.sourceSaveFingerprint}
+                  originalNativePresets={slot.presets}
+                  pendingNativeReferenceIds={pendingNativeReferenceIds}
+                  active={path === '/inventory'}
+                  illegalFilterRequest={illegalFilterRequest}
                   templates={preferences.filters}
                   onSaveFilter={saveFilter}
                   onDeleteFilter={deleteFilter}
@@ -716,6 +771,7 @@ export function App() {
                   conditions={conditions}
                   initialRequiredIds={solverSeed.requiredIds}
                   initialConditionTab={solverSeed.tab}
+                  initialBoss={solverSeed.boss}
                   onApply={(build) => {
                     const sameVessel =
                       build.heroId === planner.build.heroId &&
@@ -784,11 +840,18 @@ export function App() {
               onClear={() => {
                 void askConfirm({
                   title: '清除全部本地数据？',
-                  message: '将清除此浏览器中保存的全部本地预设和筛选模板，且无法恢复。',
+                  message:
+                    '将清除此浏览器中保存的全部本地预设、筛选模板和清理核销备忘，且无法恢复。',
                   confirmLabel: '确认清除',
                   danger: true,
                 }).then((confirmed) => {
-                  if (confirmed) commitPreferences({ drafts: [], filters: [] })
+                  if (confirmed && commitPreferences({ drafts: [], filters: [] })) {
+                    try {
+                      clearCleanupMemos()
+                    } catch {
+                      setNotice({ text: '核销备忘未能清除，请检查浏览器存储。', error: true })
+                    }
+                  }
                 })
               }}
             />

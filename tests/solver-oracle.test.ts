@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { EffectDefinition } from '../src/domain/effect/types'
 import type { Relic } from '../src/domain/relic/types'
 import { solve } from '../src/domain/solver'
-import type { MatchStrategy, SolveInput, SolveTarget } from '../src/domain/solver/types'
+import type {
+  MatchStrategy,
+  SolveInput,
+  SolveTarget,
+  StackingOverflowPolicy,
+} from '../src/domain/solver/types'
 import type { Vessel, VesselSlot } from '../src/domain/vessel/types'
 
 const VERSION = 'qa-synthetic-rules'
@@ -10,6 +15,9 @@ const POSITIVE_IDS = [101, 102, 103, 104, 105] as const
 const CURSE_IDS = [201, 202] as const
 const ORDERED_GROUP = 'first-occurrence'
 const PER_TIER_GROUP = 'per-tier'
+const CAPPED_GROUP = 'both-polarities'
+const MIXED_GROUP = 'provisional-capped'
+const overflowPolicies = ['warn', 'penalize', 'forbid'] as const satisfies StackingOverflowPolicy[]
 
 function definition(effectId: number, overrides: Partial<EffectDefinition> = {}): EffectDefinition {
   return {
@@ -37,8 +45,17 @@ const effects = [
   definition(103, { applicableHeroes: [2] }),
   definition(104, { stackRule: 'capped-per-tier', stackGroup: PER_TIER_GROUP, cap: 1, tier: 1 }),
   definition(105, { stackRule: 'capped-per-tier', stackGroup: PER_TIER_GROUP, cap: 1, tier: 2 }),
+  definition(106, { stackRule: 'capped', stackGroup: CAPPED_GROUP, cap: 1 }),
+  definition(107, {
+    stackRule: 'capped',
+    stackGroup: MIXED_GROUP,
+    cap: 1,
+    confidence: 'provisional',
+  }),
+  definition(108, { stackRule: 'unknown', stackGroup: MIXED_GROUP, conditions: ['night'] }),
   definition(201, { polarity: 'negative', stackRule: 'additive' }),
   definition(202, { polarity: 'negative', stackRule: 'additive' }),
+  definition(203, { polarity: 'negative', stackRule: 'capped', stackGroup: CAPPED_GROUP, cap: 2 }),
 ]
 const verifiedStackGroups = [
   { polarity: 'positive', stackGroup: ORDERED_GROUP },
@@ -64,11 +81,16 @@ function concreteWorld(relics: readonly Relic[], { night, heroId }: World) {
     return earlier ? [position] : []
   })
   const effective = eligible.filter((id, index) => (id !== 101 && id !== 102) || index === first)
+  const curses = relics.flatMap((relic) => relic.negativeEffects)
   return {
+    firstWinner: eligible[first],
     positive: effective.filter(
-      (id, index) => (id !== 104 && id !== 105) || effective.indexOf(id) === index,
+      (id, index) => ![104, 105, 106].includes(id) || effective.indexOf(id) === index,
     ),
-    negative: relics.flatMap((relic) => relic.negativeEffects),
+    negative: curses.filter(
+      (id, index) =>
+        id !== 203 || curses.slice(0, index).filter((previous) => previous === id).length < 2,
+    ),
     cancelledByOrder,
   }
 }
@@ -82,20 +104,37 @@ function matchingIds({ selector }: SolveTarget): readonly number[] {
 
 function evaluate(input: SolveInput, relics: readonly Relic[]) {
   const { heroId, contextConditions, curseWeight, wasteWeight } = input
+  const positive = relics.flatMap((relic) => relic.positiveEffects)
   const worlds = (
     contextConditions?.night === undefined ? [false, true] : [contextConditions.night]
   ).map((night) => concreteWorld(relics, { night, heroId }))
   const negative = relics.flatMap((relic) => relic.negativeEffects)
   if (input.banCurses && negative.length) return
 
+  // Closed-form counts for the synthetic rules, independent of production buckets/pruning.
+  const night = contextConditions?.night
+  const surplus = (occurrences: number, cap: number) => Math.max(0, occurrences - cap)
+  const occurrences = (id: number) => positive.filter((present) => present === id).length
+  const mixedBucket = positive.includes(108) && night !== false
+  const overflowCount =
+    surplus(occurrences(102) + (night === true ? occurrences(101) : 0), 1) +
+    surplus(occurrences(104), 1) +
+    surplus(occurrences(105), 1) +
+    surplus(occurrences(106), 1) +
+    (mixedBucket ? 0 : surplus(occurrences(107), 1)) +
+    surplus(negative.filter((id) => id === 203).length, 2)
+  if (input.stackingOverflowPolicy === 'forbid' && overflowCount) return
+  const overflowPenalty =
+    input.stackingOverflowPolicy === 'penalize'
+      ? overflowCount * (input.overflowPenaltyWeight ?? 12)
+      : 0
+
   const targets = input.targets.map((target) => {
     const ids = matchingIds(target)
     const polarity = target.selector.polarity
     const appearances = (values: readonly number[]) =>
       values.filter((id) => ids.includes(id)).length
-    const raw = appearances(
-      polarity === 'negative' ? negative : relics.flatMap((r) => r.positiveEffects),
-    )
+    const raw = appearances(polarity === 'negative' ? negative : positive)
     const counts = worlds.map((world) => appearances(world[polarity]))
     const effective = Math.min(...counts)
     const possibleEffective = Math.max(...counts)
@@ -133,6 +172,7 @@ function evaluate(input: SolveInput, relics: readonly Relic[]) {
     }).length
   })
   return {
+    firstWinners: worlds.map(({ firstWinner }) => firstWinner),
     coveredTargetCount: rawMatches.filter((count) => count > 0).length,
     desiredTargetCount: rawMatches.length,
     targetOccurrenceCount: rawMatches.reduce((sum, count) => sum + count, 0),
@@ -140,7 +180,8 @@ function evaluate(input: SolveInput, relics: readonly Relic[]) {
     score:
       targets.reduce((s, item) => s + item.preferenceScore - item.avoidancePenalty, 0) -
       cursePenalty -
-      wastePenalty,
+      wastePenalty -
+      overflowPenalty,
     targets: targets.map(({ passes, ...target }) => {
       expect(passes).toBe(true)
       return target
@@ -149,12 +190,14 @@ function evaluate(input: SolveInput, relics: readonly Relic[]) {
     cursePenalty,
     wastedCount,
     wastePenalty,
+    overflowCount,
+    overflowPenalty,
   }
 }
 
 function oracle(input: SolveInput) {
-  type Evaluation = NonNullable<ReturnType<typeof evaluate>>
-  const all: (Evaluation & { vesselId: number; ids: string[] })[] = []
+  type Score = Omit<NonNullable<ReturnType<typeof evaluate>>, 'firstWinners'>
+  const all: (Score & { identity: string; vesselId: number; ids: string[] })[] = []
   for (const vessel of input.vessels) {
     if (
       !vessel.heroEligibility.includes(input.heroId) ||
@@ -171,7 +214,13 @@ function oracle(input: SolveInput) {
         const ids = tuple.map((relic) => relic.stableInstanceId)
         if (!input.requiredInstanceIds.every((id) => ids.includes(id))) return
         const evaluation = evaluate(input, tuple)
-        if (evaluation) all.push({ ...evaluation, vesselId: vessel.vesselId, ids })
+        if (!evaluation) return
+        const { firstWinners, ...score } = evaluation
+        // This fixture has one conditional first effect, so its winner in each world
+        // fully distinguishes the possible outcomes of different slot assignments.
+        const { vesselId } = vessel
+        const identity = JSON.stringify([vesselId, [...ids].sort(), firstWinners])
+        all.push({ ...score, identity, vesselId, ids })
         return
       }
       const slot = slots[tuple.length]
@@ -191,6 +240,7 @@ function oracle(input: SolveInput) {
     }
     enumerate([])
   }
+  const seen = new Set<string>()
   return all
     .sort((a, b) => {
       if (input.matchStrategy === 'quantity' && a.targetOccurrenceCount !== b.targetOccurrenceCount)
@@ -208,6 +258,11 @@ function oracle(input: SolveInput) {
         if (a.ids[i] !== b.ids[i]) return a.ids[i] < b.ids[i] ? -1 : 1
       }
       return 0
+    })
+    .flatMap(({ identity, ...entry }) => {
+      if (seen.has(identity)) return []
+      seen.add(identity)
+      return [entry]
     })
     .slice(0, input.k)
 }
@@ -532,7 +587,7 @@ describe('independent exhaustive oracle', () => {
         ],
       }
       const expected = oracle(input)
-      expect(expected).toHaveLength(6)
+      expect(expected).toHaveLength(2)
       const result = await solve(input, { now: () => 0 })
       expect(result.status).toBe('exact')
       expect(
@@ -554,7 +609,7 @@ describe('independent exhaustive oracle', () => {
     },
   )
 
-  it('preserves ordered results for equivalent candidates, shared slots and pinned instances', async () => {
+  it('fills Top-K with distinct holdings and first-rule outcomes across shared and pinned slots', async () => {
     const base = generatedInput(20261130, 2)
     function relic(
       stableInstanceId: string,
@@ -644,6 +699,134 @@ describe('independent exhaustive oracle', () => {
     }
   })
 
+  it('retains the late overflow-free holding through compression, score bounds and deterministic ties', async () => {
+    const base = generatedInput(1847, 2)
+    const fixed = { ...base.relics[0], kind: 'normal', negativeEffects: [] } as const
+    const locked: Relic = {
+      ...fixed,
+      stableInstanceId: 'locked-red',
+      color: 'red',
+      positiveEffects: [106],
+    }
+    const blue: Relic = {
+      ...fixed,
+      stableInstanceId: 'normal-blue',
+      color: 'blue',
+      positiveEffects: [],
+    }
+    const candidates = Array.from({ length: 20 }, (_, index): Relic => ({
+      ...locked,
+      stableInstanceId: `early-${String(index).padStart(2, '0')}`,
+      positiveEffects: [104, 106],
+    }))
+    const safe: Relic = { ...locked, stableInstanceId: 'z-safe', positiveEffects: [104] }
+    const vessel = base.vessels[1]
+    const input: SolveInput = {
+      ...base,
+      k: 10,
+      relics: [locked, blue, ...candidates, safe],
+      vessels: [
+        {
+          ...vessel,
+          normalSlots: vessel.normalSlots.map((slot, index) => ({
+            ...slot,
+            colors: [index < 2 ? 'red' : 'blue'],
+          })),
+        },
+      ],
+      locks: [
+        { vesselId: vessel.vesselId, slotId: 'normal0', stableInstanceId: locked.stableInstanceId },
+      ],
+      requiredInstanceIds: [blue.stableInstanceId],
+      banCurses: false,
+      targets: [{ selector: { effectId: 104, polarity: 'positive' }, basis: 'raw', min: 1 }],
+    }
+    for (const stackingOverflowPolicy of overflowPolicies) {
+      const configured = { ...input, stackingOverflowPolicy }
+      await expectOrderedResults(configured, 0)
+      const { results } = await solve(configured, { now: () => 0 })
+      expect(results).toHaveLength(stackingOverflowPolicy === 'forbid' ? 1 : 10)
+      expect(results[0].build.orderedSlotAssignments[1]).toBe(
+        stackingOverflowPolicy === 'warn' ? 'early-00' : safe.stableInstanceId,
+      )
+      expect(results[0].overflowCount).toBe(stackingOverflowPolicy === 'warn' ? 1 : 0)
+    }
+
+    // Raw hit quantity still precedes score, even with a large overflow penalty.
+    const demandOverflowEffect: SolveInput = {
+      ...input,
+      matchStrategy: 'quantity',
+      stackingOverflowPolicy: 'penalize',
+      overflowPenaltyWeight: 100,
+      targets: [
+        ...input.targets,
+        { selector: { effectId: 106, polarity: 'positive' }, basis: 'raw', preferWeight: 1 },
+      ],
+    }
+    await expectOrderedResults(demandOverflowEffect, 0)
+    const ranked = await solve(demandOverflowEffect, { now: () => 0 })
+    expect(ranked.results[0].build.orderedSlotAssignments[1]).toBe('early-00')
+    expect(ranked.results[0]).toMatchObject({ overflowCount: 1, overflowPenalty: 100, score: -98 })
+
+    const impossible = await solve(
+      {
+        ...input,
+        relics: input.relics.filter((relic) => relic !== safe),
+        stackingOverflowPolicy: 'forbid',
+      },
+      { now: () => 0 },
+    )
+    expect(impossible.status).toBe('no-solution')
+    expect(impossible.diagnostics).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'stacking-overflow' })]),
+    )
+  })
+
+  it('defers provisional overflow until selected possible unknown rules can no longer change it', async () => {
+    const base = generatedInput(1847, 2)
+    const inventory = [
+      { id: 'red-a', color: 'red', effects: [107] },
+      { id: 'red-b', color: 'red', effects: [107] },
+      { id: 'blue-a-safe-definition', color: 'blue', effects: [] },
+      { id: 'blue-z-unknown-definition', color: 'blue', effects: [108] },
+    ] as const
+    const vessel = base.vessels[1]
+    const input: SolveInput = {
+      ...base,
+      relics: inventory.map(({ id, color, effects }, index) => ({
+        ...base.relics[index],
+        stableInstanceId: id,
+        color,
+        positiveEffects: effects,
+        negativeEffects: [],
+      })),
+      vessels: [
+        {
+          ...vessel,
+          normalSlots: vessel.normalSlots.map((slot, index) => ({
+            ...slot,
+            colors: [index < 2 ? 'red' : 'blue'],
+          })),
+        },
+      ],
+      locks: [{ vesselId: vessel.vesselId, slotId: 'normal0', stableInstanceId: 'red-a' }],
+      targets: [],
+    }
+    for (const night of [false, true, undefined]) {
+      for (const stackingOverflowPolicy of overflowPolicies) {
+        const contextConditions = night === undefined ? undefined : { night }
+        const candidate = { ...input, contextConditions, stackingOverflowPolicy }
+        await expectOrderedResults(candidate, 0)
+        const { results } = await solve(candidate, { now: () => 0 })
+        if (stackingOverflowPolicy === 'forbid') {
+          expect(results.map(({ build }) => build.orderedSlotAssignments[2])).toEqual(
+            night === false ? [] : ['blue-z-unknown-definition'],
+          )
+        }
+      }
+    }
+  })
+
   it('rejects requirements competing for a single slot within a bounded search', async () => {
     const base = generatedInput(1847, 2)
     const redFillers = Array.from({ length: 60 }, (_, index): Relic => ({
@@ -711,12 +894,28 @@ describe('independent exhaustive oracle', () => {
   })
 
   it.each([20261130, 1847, 0x37f9ab44, 0x7f00ff10])(
-    'matches complete ordered results for seed %i',
+    'matches complete ranked equivalence classes for seed %i',
     async (seed) => {
       for (let trial = 0; trial < 16; trial++) {
-        const input = generatedInput(seed + trial * 104729, trial)
+        const base = generatedInput(seed + trial * 104729, trial)
+        const input = {
+          ...base,
+          relics: base.relics.map((relic, index) => ({
+            ...relic,
+            positiveEffects:
+              (trial + index) % 3 === 0 ? [...relic.positiveEffects, 106] : relic.positiveEffects,
+            negativeEffects:
+              (trial + index) % 2 === 0 ? [...relic.negativeEffects, 203] : relic.negativeEffects,
+          })),
+        }
         for (const matchStrategy of ['coverage', 'quantity'] satisfies MatchStrategy[]) {
-          await expectOrderedResults({ ...input, matchStrategy }, trial)
+          for (const stackingOverflowPolicy of overflowPolicies) {
+            const overflowPenaltyWeight = [undefined, 3, 12, 100][trial % 4]
+            await expectOrderedResults(
+              { ...input, matchStrategy, stackingOverflowPolicy, overflowPenaltyWeight },
+              trial,
+            )
+          }
         }
       }
     },
@@ -752,7 +951,7 @@ async function expectOrderedResults(input: SolveInput, trial: number) {
           ...scoring,
         }
       }),
-      `${input.matchStrategy} trial ${trial}`,
+      `${input.matchStrategy}/${input.stackingOverflowPolicy} trial ${trial}`,
     ).toEqual(expected)
   }
 }

@@ -2,6 +2,19 @@ import { collectRelicEffects, evaluateEffects } from '../effect/evaluate'
 import type { EffectDefinition, EvaluationContext } from '../effect/types'
 import type { Relic } from '../relic/types'
 import { checkSlotEligibility, vesselSlots } from '../vessel/eligibility'
+import {
+  canSwapFirstOrder,
+  firstOrderMembers,
+  firstOrderOccurrences,
+  firstOrderPrecedence,
+  type FirstOrderOccurrence,
+} from './first-order'
+import {
+  collectOverflowOccurrences,
+  compileStackingOverflow,
+  countStackingOverflow,
+  type OverflowOccurrence,
+} from './overflow'
 import { compareId, compareRank, TopK } from './top-k'
 import type {
   SolveDiagnostic,
@@ -22,6 +35,7 @@ export type {
   SolvedBuild,
   SolverRequest,
   SolverResponse,
+  StackingOverflowPolicy,
 } from './types'
 
 interface SearchControl {
@@ -33,6 +47,8 @@ interface SearchControl {
 
 interface Candidate {
   readonly relic: Relic
+  readonly firstOrder: readonly FirstOrderOccurrence[]
+  readonly overflowOccurrences?: readonly OverflowOccurrence[]
   readonly raw: readonly number[]
   readonly requiredCoverage: number
   readonly targetHits: number
@@ -141,6 +157,20 @@ function summarizeSlot(
     maxOptionalHits,
     maxUtility,
   }
+}
+
+function previousEquivalentSlots(slots: readonly CandidatesBySlot[]): number[] {
+  return slots.map(({ candidates }, index) => {
+    for (let previous = index - 1; previous >= 0; previous--) {
+      const other = slots[previous].candidates
+      if (
+        other.length === candidates.length &&
+        other.every((candidate, i) => candidate === candidates[i])
+      )
+        return previous
+    }
+    return -1
+  })
 }
 
 /** Exact bipartite matching on at most 6 x 6 vertices: can all remaining required relics occupy distinct remaining slots? */
@@ -348,6 +378,11 @@ export async function solve(
     const definitions = validateInput(input)
     statistics.plannedVessels = input.vessels.length
     const context: EvaluationContext = { heroId: input.heroId, conditions: input.contextConditions }
+    const stackingOverflowPolicy = input.stackingOverflowPolicy ?? 'warn'
+    const forbidOverflow = stackingOverflowPolicy === 'forbid'
+    const overflowWeight =
+      stackingOverflowPolicy === 'penalize' ? (input.overflowPenaltyWeight ?? 12) : 0
+    let excludedOverflow = false
     let lastYield = start
     let lastProgress = start
 
@@ -371,7 +406,18 @@ export async function solve(
     if (isCancelled?.()) return result('cancelled')
     if (now() - start >= input.budgetMs) return result('timeout')
     if (top.size > 0) return result('exact')
-    diagnose({ code: 'exhausted', message: '已完成当前范围的搜索，未找到满足已核验条件的配装。' })
+    if (excludedOverflow) {
+      diagnose({
+        code: 'stacking-overflow',
+        message: '当前规则排除了存在不叠加溢出的候选配装，可切换到扣分模式重新搜索。',
+      })
+    }
+    diagnose({
+      code: 'exhausted',
+      message: excludedOverflow
+        ? '已完成当前范围的搜索，未找到满足当前词条规则与筛选条件的配装。'
+        : '已完成当前范围的搜索，未找到满足已核验条件的配装。',
+    })
     return result('no-solution')
 
     function* search(): Generator<void> {
@@ -440,7 +486,7 @@ export async function solve(
 
       const totalWeight = targets.reduce(
         (total, target) => total + (target.preferWeight ?? 0) + (target.avoidWeight ?? 0),
-        input.curseWeight + input.wasteWeight,
+        input.curseWeight + input.wasteWeight + overflowWeight,
       )
       requireInput(
         Number.isSafeInteger(totalWeight) &&
@@ -483,6 +529,14 @@ export async function solve(
           .filter(({ index }) => desiredTargets[index])
           .map(({ index, max }) => [index, max]),
       )
+      const orderMembers = firstOrderMembers(definitions, context)
+      const { byEffectId: overflowMembers, stableCapacities } = compileStackingOverflow(
+        definitions,
+        context,
+      )
+      const overflowAffectsSearch =
+        overflowMembers.size > 0 && (forbidOverflow || overflowWeight > 0)
+      const trackStableOverflow = overflowAffectsSearch && stableCapacities.length > 0
       for (const [index, relic] of localRelics.entries()) {
         if (index % 128 === 0) yield
         const raw = targets.map((target) => rawCount(target, relic, definitions))
@@ -511,6 +565,10 @@ export async function solve(
         if (!excluded) allowedIds.add(relic.stableInstanceId)
         prepared.push({
           relic,
+          firstOrder: firstOrderOccurrences(relic, orderMembers),
+          overflowOccurrences: trackStableOverflow
+            ? collectOverflowOccurrences(relic, overflowMembers)
+            : undefined,
           raw,
           requiredCoverage,
           targetHits,
@@ -538,6 +596,7 @@ export async function solve(
         compareId(left.relic.stableInstanceId, right.relic.stableInstanceId)
       prepared.sort(candidateOrder)
       const preserveEffects =
+        overflowAffectsSearch ||
         input.wasteWeight > 0 ||
         targets.some(
           ({ basis, min, max, preferWeight, avoidWeight }) =>
@@ -566,7 +625,8 @@ export async function solve(
         }
         const signature = candidateSignature(candidate, preserveEffects, input.curseWeight > 0)
         const found = replacements.get(signature) ?? 0
-        // At most slotCount - 1 earlier IDs are in the other slots. The other K each outrank this ID.
+        // At most slotCount - 1 earlier IDs are in the other slots. Each of the other K
+        // replacements produces a distinct, better-ranked held set in this vessel.
         if (found < replacementCount) {
           replacements.set(signature, found + 1)
           candidatesToSearch.push(candidate)
@@ -689,12 +749,14 @@ export async function solve(
           continue
         }
         const activeSlots = propagated
+        const previousEquivalent = previousEquivalentSlots(activeSlots)
 
         const order = activeSlots
           .map((_, index) => index)
           .sort(
             (left, right) =>
-              activeSlots[left].candidates.length - activeSlots[right].candidates.length,
+              activeSlots[left].candidates.length - activeSlots[right].candidates.length ||
+              left - right,
           )
         const remainingRankUtility = Array<number>(slotCount + 1).fill(0)
         const remainingUtility = Array<number>(slotCount + 1).fill(0)
@@ -739,12 +801,13 @@ export async function solve(
         const bestPossibleIds = activeSlots.map((slot) => slot.minId)
         const bestPossibleHits = activeSlots.map((slot) => slot.candidates[0].targetHits)
         const runningRaw = targets.map(() => 0)
+        const runningOverflow = Array<number>(stableCapacities.length).fill(0)
         const used = new Set<string>()
         const optionalBounds = trackedOptional.length
           ? yield* optionalRankBounds(activeSlots, order, quantityFirst)
           : undefined
         const optionalBoundCache = new Map<number, OptionalRankBound>()
-        yield* visit(0, 0, required.size, rankHits(bestPossibleHits), 0)
+        yield* visit(0, 0, required.size, rankHits(bestPossibleHits), 0, 0)
 
         function matchRank(hitRank: readonly number[], covered: number, occurrences: number) {
           return quantityFirst ? [occurrences, covered, ...hitRank] : [covered, ...hitRank]
@@ -914,6 +977,7 @@ export async function solve(
           unmetRequired: number,
           hitRank: readonly number[],
           occurrences: number,
+          confirmedOverflow: number,
         ): Generator<void> {
           // Reaching the optimistic count and hit rank requires each slot's best matching tier.
           const upper = utility + remainingRankUtility[depth]
@@ -956,10 +1020,12 @@ export async function solve(
           }
           if (depth === slotCount) {
             statistics.leaves++
-            addLeaf(hitRank, covered, occurrences)
+            addLeaf(hitRank, covered, occurrences, confirmedOverflow)
             return
           }
           const index = order[depth]
+          const previous = previousEquivalent[index]
+          const preceding = previous < 0 ? undefined : current[previous]
           let branchRank = hitRank
           for (const candidate of activeSlots[index].candidates) {
             const id = candidate.relic.stableInstanceId
@@ -973,6 +1039,8 @@ export async function solve(
             }
             // The shared parent coverage bound is fixed across siblings. The other components
             // use the candidate order so the optimistic rank can only worsen.
+            // Include only the parent's overflow penalty here because a later
+            // candidate may add fewer overflows than the current one.
             if (
               threshold &&
               compareRank(
@@ -986,6 +1054,25 @@ export async function solve(
               statistics.pruned++
               break
             }
+            // Equal domains are visited in native slot order. Swapping both
+            // eligible relics in an inverted pair gives a smaller native witness.
+            if (
+              preceding &&
+              compareId(id, preceding.relic.stableInstanceId) < 0 &&
+              canSwapFirstOrder(preceding.firstOrder, candidate.firstOrder, previous === index - 1)
+            ) {
+              statistics.pruned++
+              continue
+            }
+            const { overflowOccurrences } = candidate
+            const addedOverflow = overflowOccurrences ? pushOverflow(overflowOccurrences) : 0
+            if (overflowOccurrences && forbidOverflow && addedOverflow > 0) {
+              excludedOverflow = true
+              statistics.pruned++
+              popOverflow(overflowOccurrences)
+              if (statistics.pruned % 256 === 0) yield
+              continue
+            }
             used.add(id)
             current[index] = candidate
             candidate.raw.forEach((count, i) => {
@@ -993,11 +1080,13 @@ export async function solve(
             })
             yield* visit(
               depth + 1,
-              utility + candidate.utility,
+              utility + candidate.utility - addedOverflow * overflowWeight,
               unmetRequired - Number(required.has(id)),
               branchRank,
               branchOccurrences,
+              confirmedOverflow + addedOverflow,
             )
+            if (overflowOccurrences) popOverflow(overflowOccurrences)
             candidate.raw.forEach((count, i) => {
               runningRaw[i] -= count
             })
@@ -1007,11 +1096,43 @@ export async function solve(
           bestPossibleHits[index] = activeSlots[index].candidates[0].targetHits
         }
 
+        function pushOverflow(occurrences: readonly OverflowOccurrence[]) {
+          let added = 0
+          for (const { active, stableBucket } of occurrences) {
+            if (!active || stableBucket === undefined) continue
+            runningOverflow[stableBucket]++
+            if (runningOverflow[stableBucket] > stableCapacities[stableBucket]) added++
+          }
+          return added
+        }
+
+        function popOverflow(occurrences: readonly OverflowOccurrence[]) {
+          for (const { active, stableBucket } of occurrences) {
+            if (active && stableBucket !== undefined) runningOverflow[stableBucket]--
+          }
+        }
+
         function addLeaf(
           hitRank: readonly number[],
           coveredTargetCount: number,
           targetOccurrenceCount: number,
+          confirmedOverflow: number,
         ) {
+          const overflowCount = overflowMembers.size
+            ? confirmedOverflow +
+              countStackingOverflow(
+                current.flatMap(
+                  ({ relic, overflowOccurrences }) =>
+                    overflowOccurrences ?? collectOverflowOccurrences(relic, overflowMembers),
+                ),
+                trackStableOverflow,
+              )
+            : 0
+          if (forbidOverflow && overflowCount > 0) {
+            excludedOverflow = true
+            statistics.pruned++
+            return
+          }
           const relics = current.map((candidate) => candidate.relic)
           const evaluation = evaluateEffects(collectRelicEffects(relics), definitions, context)
           const breakdown: TargetBreakdown[] = []
@@ -1045,11 +1166,17 @@ export async function solve(
           ).length
           const cursePenalty = curseCount * input.curseWeight
           const wastePenalty = wastedCount * input.wasteWeight
+          const overflowPenalty = overflowCount * overflowWeight
           const score = breakdown.reduce(
             (sum, row) => sum + row.preferenceScore - row.avoidancePenalty,
-            -cursePenalty - wastePenalty,
+            -cursePenalty - wastePenalty - overflowPenalty,
           )
+          const precedence = orderMembers.size
+            ? firstOrderPrecedence(current.map(({ firstOrder }) => firstOrder))
+            : []
+          const key = JSON.stringify([vesselId, [...bestPossibleIds].sort(compareId), precedence])
           top.add(
+            key,
             {
               build: {
                 sourceSaveFingerprint: input.sourceSaveFingerprint,
@@ -1071,6 +1198,8 @@ export async function solve(
               cursePenalty,
               wastedCount,
               wastePenalty,
+              overflowCount,
+              overflowPenalty,
             },
             matchRank(hitRank, coveredTargetCount, targetOccurrenceCount),
           )

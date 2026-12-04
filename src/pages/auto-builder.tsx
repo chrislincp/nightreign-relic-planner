@@ -8,6 +8,7 @@ import { relicEffectOptions } from '@/domain/effect/search'
 import type { SaveSlot } from '@/domain/save'
 import type {
   MatchStrategy,
+  StackingOverflowPolicy,
   SolveInput,
   SolveProgress,
   SolveResult,
@@ -17,6 +18,7 @@ import type {
   SolverResponse,
 } from '@/domain/solver/types'
 import { resolveVessel, vesselSlots } from '@/domain/vessel/eligibility'
+import { excludeDeadlyCurses } from '@/features/auto-builder/deadly-curses'
 import { RelaxationSuggestions } from '@/features/auto-builder/relaxation-suggestions'
 import { suggestedRelaxations, type Relaxation } from '@/features/auto-builder/relaxations'
 import { RequiredRelics } from '@/features/auto-builder/required-relics'
@@ -43,6 +45,7 @@ interface AutoBuilderProps {
   slot: SaveSlot
   planner: Planner
   conditions: Readonly<Record<string, boolean>>
+  initialBoss?: { name: string; effectIds: readonly number[] }
   initialRequiredIds?: readonly string[]
   initialConditionTab?: 'targets' | 'required' | 'advanced'
   /** Preview against the original document and pending edits. Update the callback when they change. */
@@ -151,6 +154,7 @@ export function AutoBuilder({
   slot,
   planner,
   conditions,
+  initialBoss,
   initialRequiredIds = [],
   initialConditionTab = 'targets',
   getNativeAddError,
@@ -173,7 +177,16 @@ export function AutoBuilder({
     access.deepState === 'unlocked' ? 'deep' : 'normal',
   )
   const [vesselScope, setVesselScope] = useState('all')
-  const [targets, setTargets] = useState<SearchTarget[]>(() => [emptyTarget()])
+  const [targets, setTargets] = useState<SearchTarget[]>(() => {
+    if (!initialBoss?.effectIds.length) return [emptyTarget()]
+    return [...new Set(initialBoss.effectIds)].map((id) => ({
+      ...emptyTarget(),
+      effects: [id],
+      min: '0',
+      prefer: '1',
+      basis: hasUnknownEffectRule(id, 'positive') ? 'raw' : 'effective',
+    }))
+  })
   const first = targets[0]
   const onlyBlankTarget =
     targets.length === 1 &&
@@ -188,6 +201,8 @@ export function AutoBuilder({
   const activeTargets = onlyBlankTarget ? [] : targets
   const [requiredIds, setRequiredIds] = useState<string[]>(() => [...initialRequiredIds])
   const [scenario, setScenario] = useState(conditions)
+  const [overflowPolicy, setOverflowPolicy] = useState<StackingOverflowPolicy>('warn')
+  const [excludeHighRisk, setExcludeHighRisk] = useState(false)
   const [banCurses, setBanCurses] = useState(false)
   const [curseWeight, setCurseWeight] = useState('1')
   const [wasteWeight, setWasteWeight] = useState('0')
@@ -480,6 +495,7 @@ export function AutoBuilder({
       avoidWeight: optionalInteger(target.avoid),
       excludeRaw: target.exclude,
     }))
+    if (excludeHighRisk) constraints.push(excludeDeadlyCurses)
     if (
       constraints.some(
         (target) => target.min !== undefined && target.max !== undefined && target.min > target.max,
@@ -507,6 +523,7 @@ export function AutoBuilder({
       ),
       requiredInstanceIds: requiredIds,
       targets: constraints,
+      stackingOverflowPolicy: overflowPolicy,
       locks: visibleLocks.flatMap((index) => {
         const vessel = searchedById.get(build.vesselId)
         const target = vessel && vesselSlots(vessel, mode)[index]
@@ -729,7 +746,11 @@ export function AutoBuilder({
             <div>
               <p className="eyebrow">精确分支定界求解 · {heroLabel(heroId)}</p>
               <h1>智能配装</h1>
-              <p>顶部切换 Q 版角色，左栏配置目标与必带遗物，右栏实时审阅 Top-K 方案与放宽建议。</p>
+              <p>
+                {initialBoss
+                  ? `已从「${initialBoss.name}」图鉴带入推荐目标，可在下方调整。`
+                  : '选择角色、目标词条与必带遗物，生成并比较配装方案。'}
+              </p>
             </div>
           </div>
           <div className="actions">
@@ -781,6 +802,53 @@ export function AutoBuilder({
                 <span>{requiredIds.length} 件必带</span>
               </>
             )}
+          </div>
+          <div className="solver-quick-rules">
+            <button
+              type="button"
+              aria-pressed={overflowPolicy !== 'warn'}
+              disabled={running}
+              onClick={() => {
+                clearResult()
+                setOverflowPolicy(overflowPolicy === 'warn' ? 'penalize' : 'warn')
+              }}
+            >
+              避开不叠加重复
+            </button>
+            <button
+              type="button"
+              aria-pressed={excludeHighRisk}
+              disabled={running}
+              title="屏蔽持续减少血量、闪避后及连续闪避时降低减伤率"
+              onClick={() => {
+                clearResult()
+                setExcludeHighRisk(!excludeHighRisk)
+              }}
+            >
+              屏蔽高危负面
+            </button>
+            <details className="solver-more-rules">
+              <summary aria-label="更多求解规则" title="更多求解规则">
+                ⚙
+              </summary>
+              <div className="solver-rule-drawer">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={overflowPolicy === 'forbid'}
+                    disabled={running}
+                    onChange={(event) => {
+                      clearResult()
+                      setOverflowPolicy(event.target.checked ? 'forbid' : 'penalize')
+                    }}
+                  />{' '}
+                  严格排除不叠加重复
+                </label>
+                <p>
+                  按当前收录规则判断。严格模式排除已确定溢出的组合，普通避重复模式每条溢出扣 12 分。
+                </p>
+              </div>
+            </details>
           </div>
           <div className="solver-toolbar-actions">
             {running ? (
@@ -1279,6 +1347,18 @@ export function AutoBuilder({
           {outcome?.status === 'no-solution' && (
             <section className="relaxations">
               <h3>可调整的条件</h3>
+              {outcome.diagnostics.some((item) => item.code === 'stacking-overflow') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearResult()
+                    setOverflowPolicy('penalize')
+                    selectView('conditions')
+                  }}
+                >
+                  切换为溢出扣分
+                </button>
+              )}
               <p className="muted">选择一项调整后，再开始一次新的搜索。</p>
               <RelaxationSuggestions
                 suggestions={suggestedRelaxations({

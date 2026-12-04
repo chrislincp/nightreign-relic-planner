@@ -1,11 +1,13 @@
 import {
   HANDLE,
   PRESET,
+  PRESET_MARKER,
   STATE_START,
   TABLE_COUNT,
   makeSyntheticContainer,
   makeSyntheticSlot,
 } from '../../src/domain/save/format.fixture'
+import { makePresetAddSlot } from '../../src/domain/save/preset-add.fixture'
 
 export const FIXTURE_NAME = 'synth-planner-local-only.sl2'
 export const PRESET_NAME = 'Local Test'
@@ -87,6 +89,51 @@ export function plannerEffectsSave() {
   slot.writeUInt32LE(7000002, deepRelic + 24)
   slot.writeUInt32LE(6820000, deepRelic + 56)
   return makeSyntheticContainer(slot)
+}
+
+export function plannerCleanupSave({ name = '合成清理甲', malformed = false } = {}) {
+  const addTemplate = makePresetAddSlot(1)
+  const inventoryEnd = PRESET_MARKER + EXTRA_STATE_BYTES
+  const firstVessel = inventoryEnd + 0x21a + 20 + 10 * HERO_RECORD_BYTES
+  const firstPreset = firstVessel + 70 * 28 + 4
+  function cleanupSlot(slotName: string) {
+    // Use the six generated holdings with the writable profile's fixed-length tail.
+    const slot = Buffer.concat([
+      makePlannerSlot().subarray(0, inventoryEnd),
+      addTemplate.subarray(PRESET_MARKER),
+    ])
+    const tableCount = TABLE_COUNT + EXTRA_STATE_BYTES
+    const nameOffset = tableCount - 0x5b8
+    slot.fill(0, nameOffset, nameOffset + 32)
+    slot.write(slotName, nameOffset, 'utf16le')
+    slot.fill(0, firstVessel + 4, firstVessel + 28)
+    slot.writeUInt32LE(HANDLE, firstVessel + 4)
+    slot.writeUInt32LE(HANDLE + 4, firstVessel + 12)
+    slot.writeUInt32LE(HANDLE, firstPreset + 48)
+    slot.writeUInt32LE(HANDLE + 4, firstPreset + 56)
+
+    const inventory = [
+      [100, [7_000_700]],
+      [100, [7_000_700]],
+      [101, [7_000_700, 7_001_000]],
+      [100, [7_001_000]],
+      [109, [7_001_000]],
+      [109, [malformed ? 99_999_999 : 7_001_000]],
+    ] as const
+    for (const [index, [itemId, effects]] of inventory.entries()) {
+      const state = FIRST_RELIC + index * RELIC_STATE_BYTES
+      const entry = tableCount + 4 + (OWNED_ENTRY_START + index) * ENTRY_SIZE
+      slot.writeUInt32LE(0x80000000 + itemId, state + 4)
+      slot.fill(0xff, state + 16, state + 28)
+      slot.fill(0xff, state + 56, state + 68)
+      effects.forEach((effect, position) => slot.writeUInt32LE(effect, state + 16 + 4 * position))
+      slot[entry + 12] = 0
+    }
+    if (malformed) slot.writeUInt32LE(inventory.length - 1, tableCount)
+    return slot
+  }
+
+  return makeSyntheticContainer(cleanupSlot(name), cleanupSlot('合成清理乙'))
 }
 
 export function plannerBalancersSave() {

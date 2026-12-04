@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
 import { relicEffectOptions } from '@/domain/effect/search'
+import { findCleanupCandidates } from '@/domain/inventory/cleanup'
 import { emptyFilter, filterInventory, type InventoryFilter } from '@/domain/inventory/filter'
 import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic, RelicColor } from '@/domain/relic/types'
@@ -10,7 +11,14 @@ import { Filters } from '@/features/inventory/filters'
 import { indexRelicNames } from '@/features/inventory/relic-names'
 import { RelicList } from '@/features/inventory/relic-list'
 import { RelicDetail } from '@/features/inventory/relic-detail'
-import type { FilterTemplate } from '@/storage/preferences'
+import {
+  clearCleanupMemos,
+  readCleanupMemos,
+  setCleanupMemo,
+  subscribeCleanupMemos,
+  type FilterTemplate,
+} from '@/storage/preferences'
+import '@/features/inventory/cleanup.css'
 
 const quickColors: readonly {
   value: Exclude<RelicColor, 'unknown'>
@@ -25,6 +33,11 @@ const quickColors: readonly {
 
 interface InventoryProps {
   slot: SaveSlot
+  active?: boolean
+  sourceHash: string
+  originalNativePresets: SaveSlot['presets']
+  pendingNativeReferenceIds: readonly string[]
+  illegalFilterRequest?: number
   templates: FilterTemplate[]
   onSaveFilter: (name: string, filter: InventoryFilter) => boolean
   onDeleteFilter?: (id: string) => void
@@ -34,6 +47,11 @@ interface InventoryProps {
 }
 export function Inventory({
   slot,
+  active = true,
+  sourceHash,
+  originalNativePresets,
+  pendingNativeReferenceIds,
+  illegalFilterRequest,
   templates,
   onSaveFilter,
   onDeleteFilter,
@@ -44,8 +62,29 @@ export function Inventory({
   const [filter, setFilter] = useState(emptyFilter)
   const [filterVersion, setFilterVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
-  const [onlyIllegal, setOnlyIllegal] = useState(false)
+  const [view, setView] = useState<'all' | 'illegal' | 'cleanup'>('all')
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const memoContext = useMemo(
+    () => ({ sourceHash, slotId: slot.slotId }),
+    [sourceHash, slot.slotId],
+  )
+  const [cleanupMemos, setCleanupMemos] = useState(() => readCleanupMemos(memoContext))
+  const [memoError, setMemoError] = useState(false)
+
+  useEffect(() => {
+    const refresh = () => setCleanupMemos(readCleanupMemos(memoContext))
+    refresh()
+    return subscribeCleanupMemos(refresh)
+  }, [memoContext])
+
+  useEffect(() => {
+    if (illegalFilterRequest === undefined) return
+    setFilter(emptyFilter())
+    setSelectedId(undefined)
+    setFilterVersion((version) => version + 1)
+    setView('illegal')
+  }, [illegalFilterRequest])
+
   const illegalIds = useMemo(
     () =>
       new Set(
@@ -57,12 +96,22 @@ export function Inventory({
   )
   const referenced = useMemo(
     () =>
-      new Set(
-        [...(slot.activeLoadouts ?? []), ...(slot.presets ?? [])].flatMap((record) =>
-          record.orderedSlotAssignments.flatMap((id) => (id === null ? [] : [id])),
-        ),
-      ),
-    [slot],
+      new Set([
+        ...pendingNativeReferenceIds,
+        ...[
+          ...(slot.activeLoadouts ?? []),
+          ...(slot.planningLoadouts ?? []),
+          ...(slot.presets ?? []),
+          ...(originalNativePresets ?? []),
+        ].flatMap((record) => record.orderedSlotAssignments.flatMap((id) => id ?? [])),
+      ]),
+    [
+      slot.activeLoadouts,
+      slot.planningLoadouts,
+      slot.presets,
+      originalNativePresets,
+      pendingNativeReferenceIds,
+    ],
   )
   const presetRefsByRelic = useMemo(() => {
     const map = new Map<string, { heroId: number; name: string; recordIndex: number }[]>()
@@ -96,6 +145,28 @@ export function Inventory({
   const names = useMemo(() => indexRelicNames(slot.relics), [slot.relics])
   const effectOptions = useMemo(() => relicEffectOptions(slot.relics), [slot.relics])
   const referencesKnown = slot.activeLoadouts !== null && slot.presets !== null
+  const cleanupReferencesKnown = useMemo(() => {
+    if (!referencesKnown || originalNativePresets === null) return false
+    const counts = new Map<string, number>()
+    for (const { stableInstanceId } of slot.relics)
+      counts.set(stableInstanceId, (counts.get(stableInstanceId) ?? 0) + 1)
+    return [...referenced].every((id) => counts.get(id) === 1)
+  }, [originalNativePresets, referencesKnown, referenced, slot.relics])
+  const cleanupCandidates = useMemo(
+    () =>
+      findCleanupCandidates(slot.relics, {
+        referencesKnown: active && cleanupReferencesKnown,
+        protectedIds: referenced,
+      }),
+    [active, cleanupReferencesKnown, referenced, slot.relics],
+  )
+  const cleanupById = useMemo(
+    () =>
+      new Map(cleanupCandidates.map((candidate) => [candidate.relic.stableInstanceId, candidate])),
+    [cleanupCandidates],
+  )
+  const onlyIllegal = view === 'illegal' && illegalIds.size > 0
+  const onlyCleanup = view === 'cleanup' && cleanupReferencesKnown
   const advancedFilterCount =
     filter.positive.include.length +
     filter.positive.exclude.length +
@@ -114,7 +185,7 @@ export function Inventory({
     (filter.kind ? 1 : 0) +
     selectedColors.length +
     (filter.favorite ? 1 : 0) +
-    (onlyIllegal && illegalIds.size > 0 ? 1 : 0)
+    (onlyIllegal || onlyCleanup ? 1 : 0)
   const relics = useMemo(() => {
     const matched = filterInventory(
       slot.relics,
@@ -125,15 +196,39 @@ export function Inventory({
         referenced,
       },
     )
-    return onlyIllegal && illegalIds.size > 0
-      ? matched.filter((item) => illegalIds.has(item.stableInstanceId))
-      : matched
-  }, [slot.relics, filter, names, referencesKnown, referenced, onlyIllegal, illegalIds])
+    if (onlyIllegal) return matched.filter((item) => illegalIds.has(item.stableInstanceId))
+    if (onlyCleanup) {
+      const matchedIds = new Set(matched.map((item) => item.stableInstanceId))
+      return cleanupCandidates.flatMap(({ relic }) =>
+        matchedIds.has(relic.stableInstanceId) ? [relic] : [],
+      )
+    }
+    return matched
+  }, [
+    slot.relics,
+    filter,
+    names,
+    referencesKnown,
+    referenced,
+    onlyIllegal,
+    illegalIds,
+    onlyCleanup,
+    cleanupCandidates,
+  ])
   const selected = relics.find((item) => item.stableInstanceId === selectedId)
   const resetFilter = () => {
     setFilter(emptyFilter())
-    setOnlyIllegal(false)
+    setView('all')
     setFilterVersion((v) => v + 1)
+  }
+
+  function updateMemo(relic: Relic, checked: boolean) {
+    try {
+      setCleanupMemo(memoContext, relic.stableInstanceId, checked)
+      setMemoError(false)
+    } catch {
+      setMemoError(true)
+    }
   }
   return (
     <>
@@ -145,12 +240,22 @@ export function Inventory({
             <p>顶栏高频快筛 + 左侧词条组合过滤，右侧详情支持一键带入手动或智能配装。</p>
           </div>
           <div className="actions">
+            <button
+              type="button"
+              className="cleanup-pill"
+              aria-pressed={onlyCleanup}
+              disabled={!cleanupReferencesKnown}
+              aria-describedby={!cleanupReferencesKnown ? 'cleanup-unavailable' : undefined}
+              onClick={() => setView(onlyCleanup ? 'all' : 'cleanup')}
+            >
+              可清理冗余（{cleanupCandidates.length}）
+            </button>
             {illegalIds.size > 0 && (
               <button
                 type="button"
                 className="illegal-pill"
                 aria-pressed={onlyIllegal}
-                onClick={() => setOnlyIllegal((v) => !v)}
+                onClick={() => setView(onlyIllegal ? 'all' : 'illegal')}
               >
                 ⚠ 仅看非法（{illegalIds.size}）
               </button>
@@ -173,6 +278,11 @@ export function Inventory({
             </button>
           </div>
         </div>
+        {!cleanupReferencesKnown && (
+          <p id="cleanup-unavailable" className="cleanup-hint muted">
+            原生预设或装备引用待确认，暂不可筛查冗余。
+          </p>
+        )}
       </header>
       <div className="panel quick-filters" role="group" aria-label="快捷筛选">
         <input
@@ -264,34 +374,71 @@ export function Inventory({
                   </span>
                 )}
               </button>
-              <Select
-                className="sort-inline"
-                label="排序"
-                value={filter.order}
-                onChange={(order) => setFilter({ ...filter, order })}
-                options={[
-                  { value: 'matches', label: '词条命中数' },
-                  { value: 'effects', label: '词条数' },
-                  { value: 'favorite', label: '收藏优先' },
-                  { value: 'curses', label: '负面最少' },
-                  { value: 'acquired', label: '获得记录顺序（可识别时）' },
-                ]}
-              />
+              {onlyCleanup ? (
+                <span className="muted">按获取顺序</span>
+              ) : (
+                <Select
+                  className="sort-inline"
+                  label="排序"
+                  value={filter.order}
+                  onChange={(order) => setFilter({ ...filter, order })}
+                  options={[
+                    { value: 'matches', label: '词条命中数' },
+                    { value: 'effects', label: '词条数' },
+                    { value: 'favorite', label: '收藏优先' },
+                    { value: 'curses', label: '负面最少' },
+                    { value: 'acquired', label: '获得记录顺序（可识别时）' },
+                  ]}
+                />
+              )}
             </div>
           </div>
+          {onlyCleanup && (
+            <div className="cleanup-memo-controls">
+              <p className="muted">已回游戏卖掉可勾选，备忘仅保存于本浏览器。</p>
+              {cleanupMemos.size > 0 && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => {
+                    try {
+                      clearCleanupMemos(memoContext)
+                      setMemoError(false)
+                    } catch {
+                      setMemoError(true)
+                    }
+                  }}
+                >
+                  清除本槽备忘
+                </button>
+              )}
+              {memoError && (
+                <p role="status" className="cleanup-memo-error">
+                  未能更新备忘，请检查浏览器存储后重试。
+                </p>
+              )}
+            </div>
+          )}
           {!slot.relics.length ? (
             <p className="empty">此存档槽没有已读取的遗物。</p>
           ) : (
             <RelicList
+              key={view}
               relics={relics}
               selectedId={selectedId}
               onSelect={(relic) => setSelectedId(relic.stableInstanceId)}
               onReset={activeFilterCount > 0 ? resetFilter : undefined}
+              cleanupMemo={
+                onlyCleanup ? { checkedIds: cleanupMemos, onChange: updateMemo } : undefined
+              }
             />
           )}
         </section>
         <RelicDetail
           relic={selected}
+          cleanupCandidate={
+            onlyCleanup && selected ? cleanupById.get(selected.stableInstanceId) : undefined
+          }
           referenced={
             selected && referencesKnown ? referenced.has(selected.stableInstanceId) : undefined
           }

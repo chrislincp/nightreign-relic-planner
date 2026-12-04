@@ -29,6 +29,7 @@ import {
 } from '@/features/manual-builder/access'
 import { vesselOptions, type Planner } from '@/features/manual-builder/planner'
 import { Summary } from '@/features/manual-builder/summary'
+import { PosterButton } from '@/features/poster/poster-dialog'
 import { colors, heroLabel, relicLabel, vesselLabel } from '@/i18n/labels'
 
 const slotGroups = [
@@ -887,6 +888,7 @@ export function ManualBuilder({
                 <button type="button" onClick={onPresets}>
                   前往预设管理
                 </button>
+                {active && <PosterButton build={build} instanceById={instanceById} />}
               </div>
               {active && onAddNativePreset && nativeAddError && (
                 <p className="muted native-add-hint">{nativeAddError}</p>
