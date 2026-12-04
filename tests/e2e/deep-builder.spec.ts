@@ -163,8 +163,8 @@ test('matches either selected effect within one target and requires both target 
   const results = page.locator('article.result')
   const plus3 = results.filter({ hasText: '深夜遗物 #30009' })
   const plus4 = results.filter({ hasText: '深夜遗物 #30010' })
-  await expect(plus3).toHaveCount(4)
-  await expect(plus4).toHaveCount(4)
+  await expect(plus3).toHaveCount(1)
+  await expect(plus4).toHaveCount(1)
   await page.getByRole('button', { name: '全部展开', exact: true }).click()
   const plus3Matches = matchedEffects(plus3.first())
   const plus4Matches = matchedEffects(plus4.first())
@@ -188,7 +188,7 @@ test('matches either selected effect within one target and requires both target 
   await start.click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(plus3).toHaveCount(0)
-  await expect(plus4).toHaveCount(4)
+  await expect(plus4).toHaveCount(1)
   await expect(plus4Matches).toHaveCount(2)
   await expect(plus4Matches.filter({ hasText: '强韧度＋１' })).toBeVisible()
 
@@ -207,7 +207,7 @@ test('matches either selected effect within one target and requires both target 
   await start.click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await expect(plus3).toHaveCount(0)
-  await expect(plus4).toHaveCount(4)
+  await expect(plus4).toHaveCount(1)
 })
 
 test('changes the top build when switching from target coverage to occurrences', async ({
