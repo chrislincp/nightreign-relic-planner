@@ -1,0 +1,83 @@
+.poster-trigger {
+  white-space: nowrap;
+}
+
+dialog.panel.poster-dialog {
+  width: min(52rem, calc(100% - 1.5rem));
+  max-width: none;
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.poster-dialog-heading,
+.poster-toolbar,
+.poster-export-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.poster-dialog-heading {
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.poster-dialog-heading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.poster-dialog-heading button,
+.poster-toolbar button {
+  font-size: 0.78rem;
+  min-height: 2.35rem;
+  padding-inline: 0.6rem;
+}
+
+.poster-title-input {
+  flex: 1 1 12rem;
+}
+
+.poster-toolbar label {
+  display: inline-flex;
+  min-height: 2.35rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.poster-toolbar input[type='checkbox'] {
+  margin: 0;
+}
+
+.poster-status {
+  margin: 0.55rem 0;
+  font-size: 0.78rem;
+}
+
+.poster-preview {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.poster-preview:not([hidden]) {
+  display: block;
+}
+
+@media (max-width: 560px) {
+  .poster-title-input {
+    flex-basis: 100%;
+  }
+
+  .poster-export-actions {
+    flex-basis: 100%;
+  }
+}

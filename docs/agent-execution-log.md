@@ -321,3 +321,16 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |/root/permutation_design · solver|gpt-6.2-astra / high|审查结果等价关系、候选压缩、剪枝与有界堆。|
 |/root/permutation_engine · solver_worker|gpt-6.2-sol / high|实现求解期去重、合法代表更新与对称分支剪枝。|
 |/root/permutation_oracle · qa|gpt-6.2-sol / high|独立穷举对照与浏览器回归，覆盖同色互换、实际持有实例及左槽优先词条。|
+
+## v5 精简版 · 第一批
+
+基线为 2026-12-04 拉取的 `origin/develop`（`ab880d5`），包含 `33c946c` 及其后合入的同色槽去重修复。分支为 `feature/v5-reference-and-poster`。本轮沿用四个已通过具名 `spawn_agent` 启动的角色，使用 `followup_task` 将派单切到 v5 范围。下表已核对子线程自身的 `session_meta`、`turn_context` 及项目 TOML；Provider 后端未独立验证。
+
+|任务 ID|角色|请求及客户端记录|独占范围与进度|
+|---|---|---|---|
+|/root/v4_dataset|game_data|gpt-6.2-sol / high|两份版本数据、校验器及来源说明已交付。520 套模式与 1.03.5 参数交叉核对，最终搜索别名见 `0915c17`|
+|/root/codex_ui|frontend|gpt-6.2-sol / high|三页公开速查及推理逻辑已交付，子任务已结束|
+|/root/poster|frontend|gpt-6.2-sol / high|分享图渲染、弹窗及两个入口已交付；离线 PNG 与双引擎组件检查通过，子任务已结束|
+|/root/v4_qa|qa|gpt-6.2-sol / high|实际数据 8 项领域测试通过。Nginx 1.28.0、部署 CSP、Chromium / WebKit 各 5 项通过，子任务已结束|
+|/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|独立扫描并重建 8ac5114，通过生产 CSP、Nginx 及 PNG 检查；0915c17 的 11 个新增别名均唯一命中，通过增量安全复核|
+|/root/v5_roster_check|explorer|gpt-6-luna / high|具名启动并核对客户端记录；已核对 1.03.2 二手图表的覆盖边界、DLC 守夜与额外遭遇，结果交由数据负责人对照 1.03.5；子任务已结束|

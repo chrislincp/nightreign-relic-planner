@@ -14,6 +14,7 @@ import {
 } from '@/features/effects/stack-meta'
 import { RelicEffects } from '@/features/inventory/relic-effects'
 import { RelicSwatch } from '@/features/inventory/relic-list'
+import { PosterButton } from '@/features/poster/poster-dialog'
 import { colors, effectLabel, kinds, relicLabel, vesselLabel } from '@/i18n/labels'
 import './solution-card.css'
 
@@ -275,6 +276,7 @@ export function SolutionCard({
               {savedLocal ? '已存为本地预设' : '直接存为本地预设'}
             </button>
           )}
+          <PosterButton build={build} instanceById={instanceById} />
           {onToggleExpand && (
             <button
               type="button"

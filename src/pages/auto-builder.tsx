@@ -43,6 +43,7 @@ interface AutoBuilderProps {
   slot: SaveSlot
   planner: Planner
   conditions: Readonly<Record<string, boolean>>
+  initialBoss?: { name: string; effectIds: readonly number[] }
   initialRequiredIds?: readonly string[]
   initialConditionTab?: 'targets' | 'required' | 'advanced'
   /** Preview against the original document and pending edits. Update the callback when they change. */
@@ -151,6 +152,7 @@ export function AutoBuilder({
   slot,
   planner,
   conditions,
+  initialBoss,
   initialRequiredIds = [],
   initialConditionTab = 'targets',
   getNativeAddError,
@@ -173,7 +175,16 @@ export function AutoBuilder({
     access.deepState === 'unlocked' ? 'deep' : 'normal',
   )
   const [vesselScope, setVesselScope] = useState('all')
-  const [targets, setTargets] = useState<SearchTarget[]>(() => [emptyTarget()])
+  const [targets, setTargets] = useState<SearchTarget[]>(() => {
+    if (!initialBoss?.effectIds.length) return [emptyTarget()]
+    return [...new Set(initialBoss.effectIds)].map((id) => ({
+      ...emptyTarget(),
+      effects: [id],
+      min: '0',
+      prefer: '1',
+      basis: hasUnknownEffectRule(id, 'positive') ? 'raw' : 'effective',
+    }))
+  })
   const first = targets[0]
   const onlyBlankTarget =
     targets.length === 1 &&
@@ -729,7 +740,11 @@ export function AutoBuilder({
             <div>
               <p className="eyebrow">精确分支定界求解 · {heroLabel(heroId)}</p>
               <h1>智能配装</h1>
-              <p>顶部切换 Q 版角色，左栏配置目标与必带遗物，右栏实时审阅 Top-K 方案与放宽建议。</p>
+              <p>
+                {initialBoss
+                  ? `已从「${initialBoss.name}」图鉴带入推荐目标，可在下方调整。`
+                  : '选择角色、目标词条与必带遗物，生成并比较配装方案。'}
+              </p>
             </div>
           </div>
           <div className="actions">
