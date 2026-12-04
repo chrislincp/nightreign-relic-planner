@@ -13,7 +13,8 @@ const chromeChannels: Readonly<Record<string, string>> = {
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 30_000,
+  // Public smoke tests include the cold download from the production origin.
+  timeout: smokeOnly ? 65_000 : 30_000,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   grep: smokeOnly ? /@production/ : undefined,
