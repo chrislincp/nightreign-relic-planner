@@ -8,7 +8,7 @@ import {
 } from '@/domain/reference/predictor'
 import { Select } from '@/features/controls/select'
 import { attributeLabels } from './attribute-labels'
-import { nightlordPortrait } from './nightlord-portraits'
+import { useNightlordPortraits } from './boss-portraits'
 
 interface PredictorPanelProps {
   filters: NightlordFilters
@@ -28,6 +28,7 @@ type FilterKey = keyof typeof filterLabels
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 })
 
 export function PredictorPanel({ filters, onChangeFilters, onNavigate }: PredictorPanelProps) {
+  const portraits = useNightlordPortraits()
   const [secondNightReset, setSecondNightReset] = useState(false)
   const prediction = predictNightlords(filters)
   const firstNightPrediction =
@@ -222,11 +223,7 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
                   >
                     <span className="reference-candidate-line">
                       <span className="reference-candidate-identity">
-                        <img
-                          className="reference-portrait"
-                          src={nightlordPortrait(nightlordId)}
-                          alt=""
-                        />
+                        <img className="reference-portrait" src={portraits[nightlordId]} alt="" />
                         <strong>{boss?.name ?? nightlordId}</strong>
                         {boss?.subtitle && <span className="muted">{boss.subtitle}</span>}
                         {primaryWeakness && (

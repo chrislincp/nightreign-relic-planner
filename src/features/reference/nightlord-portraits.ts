@@ -9,7 +9,7 @@ import heolstor from '@/assets/nightlords/heolstor.webp?inline'
 import harmonia from '@/assets/nightlords/harmonia.webp?inline'
 import straghess from '@/assets/nightlords/straghess.webp?inline'
 
-const portraits: Readonly<Record<string, string>> = {
+export const nightlordPortraits: Readonly<Record<string, string>> = {
   Gladius: gladius,
   Adel: adel,
   Gnoster: gnoster,
@@ -20,8 +20,4 @@ const portraits: Readonly<Record<string, string>> = {
   Heolstor: heolstor,
   Harmonia: harmonia,
   Straghess: straghess,
-}
-
-export function nightlordPortrait(bossId: string): string | undefined {
-  return portraits[bossId]
 }
