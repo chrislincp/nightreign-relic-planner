@@ -42,7 +42,7 @@ test('lists redundant relics in acquisition order and stores memo by save and sl
   await page.goto('/')
   await importSave(page, source)
   await expect(page.getByRole('region', { name: '存档健康' })).toContainText(
-    '6/6 遗物合法 · 表头一致',
+    '6/6 遗物合法 · 表头一致 · 支持预设编辑',
   )
   await navigate(page, '遗物仓库')
   await cleanupButton(page).click()
