@@ -148,6 +148,35 @@ button.reference-boss-row[aria-pressed='true'] {
   margin: 0;
 }
 
+.reference-quick-demos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.reference-quick-demos button {
+  font-size: 0.75rem;
+}
+
+.reference-candidates-header {
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.reference-candidates-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+
+.reference-match-count {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .reference-chip,
 .reference-heat-grid > div {
   --reference-chip-ink: var(--muted);
@@ -160,21 +189,37 @@ button.reference-boss-row[aria-pressed='true'] {
 }
 
 .reference-panel [data-tone='good'] {
-  --reference-chip-ink: #9ae1c5;
-  --reference-chip-fill: color-mix(in srgb, var(--success) 12%, var(--sidebar));
-  --reference-chip-line: color-mix(in srgb, var(--success) 40%, var(--line));
+  --reference-chip-ink: #89e0be;
+  --reference-chip-fill: color-mix(in srgb, var(--success) 13%, var(--sidebar));
+  --reference-chip-line: color-mix(in srgb, var(--success) 38%, var(--line));
+}
+
+.reference-panel [data-tone='good-strong'] {
+  --reference-chip-ink: #a2f5d4;
+  --reference-chip-fill: color-mix(in srgb, var(--success) 24%, var(--sidebar));
+  --reference-chip-line: color-mix(in srgb, var(--success) 62%, var(--line));
 }
 
 .reference-panel [data-tone='caution'] {
-  --reference-chip-ink: #f5c4b1;
+  --reference-chip-ink: #f3a6ae;
   --reference-chip-fill: color-mix(in srgb, var(--error) 12%, var(--sidebar));
-  --reference-chip-line: color-mix(in srgb, var(--error) 40%, var(--line));
+  --reference-chip-line: color-mix(in srgb, var(--error) 38%, var(--line));
+}
+
+.reference-panel [data-tone='caution-strong'] {
+  --reference-chip-ink: #ffb3bb;
+  --reference-chip-fill: color-mix(in srgb, var(--error) 24%, var(--sidebar));
+  --reference-chip-line: color-mix(in srgb, var(--error) 62%, var(--line));
 }
 
 .reference-panel [data-tone='info'] {
   --reference-chip-ink: var(--highlight);
   --reference-chip-fill: var(--accent-dim);
   --reference-chip-line: var(--accent-border);
+}
+
+.reference-panel [data-tone='muted'] {
+  opacity: 0.65;
 }
 
 .reference-chip {
@@ -194,13 +239,16 @@ button.reference-boss-row[aria-pressed='true'] {
 
 .reference-candidate {
   display: block;
-  padding: 0.5rem 0.6rem;
+  padding: 0.62rem 0.72rem;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--sidebar);
   color: var(--highlight);
   text-decoration: none;
   font-size: 0.86rem;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
 }
 
 .reference-candidate:hover {
@@ -208,12 +256,28 @@ button.reference-boss-row[aria-pressed='true'] {
   background: var(--control);
 }
 
+.reference-candidate[data-locked='true'] {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--line));
+}
+
 .reference-candidate-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.12rem 0.55rem;
+  gap: 0.25rem 0.65rem;
+}
+
+.reference-candidate-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.22rem 0.45rem;
+  min-width: 0;
+}
+
+.reference-candidate-identity > .muted {
+  font-size: 0.78rem;
 }
 
 .reference-candidate-numbers {
@@ -225,23 +289,32 @@ button.reference-boss-row[aria-pressed='true'] {
 
 .reference-candidate-numbers strong {
   color: var(--accent-hover);
+  font-size: 0.9rem;
+}
+
+.reference-candidate[data-locked='true'] .reference-candidate-numbers strong {
+  color: #89e0be;
 }
 
 .reference-probability-track,
 .reference-probability-track > span {
   display: block;
-  height: 0.3rem;
+  height: 0.32rem;
   border-radius: 999px;
 }
 
 .reference-probability-track {
-  margin-top: 0.38rem;
+  margin-top: 0.45rem;
   overflow: hidden;
   background: var(--control);
 }
 
 .reference-probability-track > span {
   background: var(--accent);
+}
+
+.reference-candidate[data-locked='true'] .reference-probability-track > span {
+  background: var(--success);
 }
 
 .reference-source-note {
@@ -267,64 +340,127 @@ button.reference-boss-row {
   width: 100%;
   text-align: left;
   justify-content: space-between;
-  border-color: var(--line);
+  border-color: transparent;
   background: var(--sidebar);
-  padding-inline: 0.62rem;
+  padding: 0.48rem 0.68rem;
   min-width: 0;
+  gap: 0.5rem;
+}
+
+button.reference-boss-row:hover {
+  border-color: var(--line-strong);
+}
+
+.reference-boss-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.42rem;
+  min-width: 0;
+}
+
+.reference-boss-row-name .muted {
+  font-size: 0.74rem;
+  font-weight: 400;
 }
 
 .reference-boss-row .reference-chip {
   flex: none;
-  max-width: 52%;
+  max-width: 46%;
 }
 
 .reference-boss-title {
   align-items: flex-start;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.reference-boss-headline {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.reference-boss-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.45rem;
 }
 
 .reference-boss-title h2 {
   font-size: 1.18rem;
 }
 
+.reference-boss-subtitle {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.reference-boss-meta,
+.reference-boss-aliases {
+  font-size: 0.76rem;
+}
+
+.reference-boss-cta {
+  flex: none;
+}
+
 .reference-boss-group {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .reference-heat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.35rem;
+  gap: 0.42rem;
 }
 
 .reference-heat-grid > div {
-  border-radius: 7px;
+  border-radius: 8px;
   text-align: center;
-  padding: 0.35rem 0.2rem;
+  padding: 0.46rem 0.25rem;
   font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
 }
 
+.reference-heat-grid dt {
+  opacity: 0.86;
+}
+
 .reference-heat-grid dd {
-  font-weight: 650;
+  margin-top: 0.12rem;
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 
 .reference-statuses > div {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: 0.28rem;
   align-items: baseline;
 }
 
 .reference-mechanic {
-  border-inline-start: 2px solid var(--gold-border);
-  padding-inline-start: 0.65rem;
-  font-size: 0.86rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--gold-border) 75%, var(--line));
+  background: var(--sidebar);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.reference-mechanic strong {
+  color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .reference-boss-targets {
   display: grid;
   justify-items: start;
-  gap: 0.4rem;
+  gap: 0.35rem;
+  font-size: 0.78rem;
 }
 
 .reference-stacking {
