@@ -628,6 +628,13 @@ dialog::backdrop {
   gap: 0.5rem;
 }
 
+.reference-link {
+  border-inline-start: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--accent);
+  padding: 0.45rem 0.65rem;
+}
+
 .slot-select {
   display: flex;
   align-items: center;
