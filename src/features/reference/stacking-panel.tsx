@@ -38,6 +38,7 @@ export function StackingPanel() {
         <span className="sr-only">搜索词条</span>
         <input
           type="search"
+          maxLength={128}
           placeholder="搜词条名称或 ID，例如血量上限"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}

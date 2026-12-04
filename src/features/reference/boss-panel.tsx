@@ -49,6 +49,7 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
           <span className="sr-only">搜索 Boss</span>
           <input
             type="search"
+            maxLength={128}
             placeholder="搜名称、俗称或英文"
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
