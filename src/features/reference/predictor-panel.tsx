@@ -8,6 +8,7 @@ import {
 } from '@/domain/reference/predictor'
 import { Select } from '@/features/controls/select'
 import { attributeLabels } from './attribute-labels'
+import { nightlordPortrait } from './nightlord-portraits'
 
 interface PredictorPanelProps {
   filters: NightlordFilters
@@ -221,6 +222,11 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
                   >
                     <span className="reference-candidate-line">
                       <span className="reference-candidate-identity">
+                        <img
+                          className="reference-portrait"
+                          src={nightlordPortrait(nightlordId)}
+                          alt=""
+                        />
                         <strong>{boss?.name ?? nightlordId}</strong>
                         {boss?.subtitle && <span className="muted">{boss.subtitle}</span>}
                         {primaryWeakness && (

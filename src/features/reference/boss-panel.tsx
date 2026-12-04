@@ -11,6 +11,7 @@ import {
   type StatusAttribute,
 } from '@/domain/reference/boss-reference'
 import { damageAttributes, statusAttributes } from './attribute-labels'
+import { useBossPortraits } from './boss-portraits'
 
 interface BossPanelProps {
   initialBossId?: string
@@ -38,6 +39,7 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
   const [category, setCategory] = useState<BossCategoryFilter>('all')
   const [selectedId, setSelectedId] = useState(initialBossId)
   const detail = useRef<HTMLElement>(null)
+  const portrait = useBossPortraits()
 
   const bosses = filterBosses(query, category)
   const selected = bosses.find(({ id }) => id === selectedId) ?? bosses[0]
@@ -83,6 +85,12 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
                     }
                   }}
                 >
+                  <img
+                    className="reference-portrait"
+                    src={portrait(boss.id)}
+                    alt=""
+                    loading="lazy"
+                  />
                   <span className="reference-boss-row-name">
                     <strong>{boss.name}</strong>
                     {boss.subtitle && <span className="muted">{boss.subtitle}</span>}
@@ -109,7 +117,12 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
           ref={detail}
           aria-labelledby="reference-boss-name"
         >
-          <BossDetail boss={selected} hasSave={hasSave} onBossTargets={onBossTargets} />
+          <BossDetail
+            boss={selected}
+            portrait={portrait(selected.id)}
+            hasSave={hasSave}
+            onBossTargets={onBossTargets}
+          />
         </section>
       )}
     </div>
@@ -145,10 +158,12 @@ function statusTone(value: number | 'immune' | undefined) {
 
 function BossDetail({
   boss,
+  portrait,
   hasSave,
   onBossTargets,
 }: {
   boss: BossReference
+  portrait: string | undefined
   hasSave: boolean
   onBossTargets: BossPanelProps['onBossTargets']
 }) {
@@ -162,6 +177,7 @@ function BossDetail({
       <div className="reference-heading reference-boss-title">
         <div className="reference-boss-headline">
           <div className="reference-boss-name-line">
+            <img className="reference-portrait reference-portrait-detail" src={portrait} alt="" />
             <h2 id="reference-boss-name">{boss.name}</h2>
             {boss.subtitle && <span className="reference-boss-subtitle">· {boss.subtitle}</span>}
           </div>

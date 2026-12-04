@@ -6,7 +6,13 @@ export default defineConfig({
   server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.private/**'] } },
   build: {
     rollupOptions: {
-      output: { manualChunks: { portraits: ['./src/features/heroes/portraits.ts'] } },
+      output: {
+        manualChunks: {
+          portraits: ['./src/features/heroes/portraits.ts'],
+          'nightlord-portraits': ['./src/features/reference/nightlord-portraits.ts'],
+          'boss-portraits': ['./src/features/reference/non-nightlord-portraits.ts'],
+        },
+      },
     },
   },
   worker: { format: 'es' },

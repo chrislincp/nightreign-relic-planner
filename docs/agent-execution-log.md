@@ -360,3 +360,9 @@ PR #34 的 Quality 与 Windows 检查均通过并合入 develop。第二批从 `
 | /root/linked_boss_checks | qa | gpt-6.2-sol / high | 独立领域回归与浏览器交互验证 |
 
 三项具名任务均已结束。领域回归对照全部 18 × 17 种主战组合，Chromium 与 WebKit 各通过 6 项速查 E2E。初检修正了额外第一夜对应第二夜主战的测试期望；同步运行的浏览器曾争用默认输出目录，全套改用独立临时目录后 67/67 通过。
+
+## 2026-12-04 Boss portrait selection
+
+| Task / role | Requested model | Tool / agent | Runtime evidence | Result | Scope |
+| --- | --- | --- | --- | --- | --- |
+| Visual comparison / ui_designer | GPT-6.2 Astra / high | spawn_agent / 01a241a3-2dbe-78a1-ac26-295e2daa336c | Named route confirmed, server model and effort unverified | Completed and closed | Read-only review of 50 before/after pairs, 32 redraws selected |
