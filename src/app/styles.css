@@ -3208,3 +3208,19 @@ button.hero-tab:active:enabled {
     outline-offset: -2px;
   }
 }
+
+.save-health {
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.8rem;
+  border-inline-start: 3px solid currentColor;
+  color: var(--success);
+  background: color-mix(in srgb, currentColor 8%, var(--sidebar));
+  font-size: 0.84rem;
+}
+.save-health[data-alert='true'] {
+  color: var(--error);
+}
+.save-health ul {
+  margin: 0.3rem 0;
+  padding-left: 1.25rem;
+}

@@ -252,3 +252,62 @@
     padding-inline: 0.5rem;
   }
 }
+
+.solver-quick-rules {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.solver-quick-rules button,
+.solver-more-rules summary {
+  cursor: pointer;
+  border-radius: 2rem;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.65rem;
+}
+.solver-quick-rules button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.solver-more-rules {
+  position: relative;
+}
+.solver-more-rules summary {
+  list-style: none;
+  border: 1px solid var(--line);
+}
+.solver-more-rules summary::-webkit-details-marker {
+  display: none;
+}
+.solver-rule-drawer {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  width: min(18rem, 80vw);
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--accent-border);
+  border-radius: 0.55rem;
+}
+.solver-rule-drawer label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.solver-rule-drawer p {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (max-width: 480px) {
+  .solver-more-rules {
+    position: static;
+  }
+  .solver-rule-drawer {
+    right: 0.5rem;
+    top: calc(100% - 0.25rem);
+  }
+}

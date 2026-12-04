@@ -17,6 +17,8 @@ export type { NativePreset, ActiveLoadout, ParsedRelic }
 export interface SaveSlot {
   slotId: string
   name: string
+  /** Null when the scanned inventory count equals the header, absent on old snapshots. */
+  countMismatch?: { scanned: number; header: number } | null
   relics: ParsedRelic[]
   unlockedHeroes: number[] | null
   unlockedVessels: number[] | null
@@ -37,6 +39,7 @@ export interface SaveSlot {
 export interface SaveDocument {
   format: 'pc-steam-bnd4'
   supportedVersion: null
+  verifiedContainerEntries?: number
   sourceHash: string
   slots: SaveSlot[]
   parseDiagnostics: string[]
@@ -128,6 +131,7 @@ export async function parseSave(
       slots.push({
         slotId,
         name,
+        countMismatch: countMismatch ?? null,
         relics,
         unlockedHeroes: null,
         unlockedVessels: null,
@@ -139,11 +143,13 @@ export async function parseSave(
         ...(nativePresetLayout && { nativePresetLayout, nativePresetExport: 'edit' as const }),
       })
     }
-    onProgress?.(++completed, ENTRY_COUNT)
+    completed++
+    onProgress?.(completed, ENTRY_COUNT)
   }
   return {
     format: 'pc-steam-bnd4',
     supportedVersion: null,
+    verifiedContainerEntries: completed,
     sourceHash,
     slots,
     parseDiagnostics,
