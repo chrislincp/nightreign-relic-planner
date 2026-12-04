@@ -65,6 +65,7 @@ function concreteWorld(relics: readonly Relic[], { night, heroId }: World) {
   })
   const effective = eligible.filter((id, index) => (id !== 101 && id !== 102) || index === first)
   return {
+    firstWinner: eligible[first],
     positive: effective.filter(
       (id, index) => (id !== 104 && id !== 105) || effective.indexOf(id) === index,
     ),
@@ -133,6 +134,7 @@ function evaluate(input: SolveInput, relics: readonly Relic[]) {
     }).length
   })
   return {
+    firstWinners: worlds.map(({ firstWinner }) => firstWinner),
     coveredTargetCount: rawMatches.filter((count) => count > 0).length,
     desiredTargetCount: rawMatches.length,
     targetOccurrenceCount: rawMatches.reduce((sum, count) => sum + count, 0),
@@ -153,8 +155,8 @@ function evaluate(input: SolveInput, relics: readonly Relic[]) {
 }
 
 function oracle(input: SolveInput) {
-  type Evaluation = NonNullable<ReturnType<typeof evaluate>>
-  const all: (Evaluation & { vesselId: number; ids: string[] })[] = []
+  type Score = Omit<NonNullable<ReturnType<typeof evaluate>>, 'firstWinners'>
+  const all: (Score & { identity: string; vesselId: number; ids: string[] })[] = []
   for (const vessel of input.vessels) {
     if (
       !vessel.heroEligibility.includes(input.heroId) ||
@@ -171,7 +173,13 @@ function oracle(input: SolveInput) {
         const ids = tuple.map((relic) => relic.stableInstanceId)
         if (!input.requiredInstanceIds.every((id) => ids.includes(id))) return
         const evaluation = evaluate(input, tuple)
-        if (evaluation) all.push({ ...evaluation, vesselId: vessel.vesselId, ids })
+        if (!evaluation) return
+        const { firstWinners, ...score } = evaluation
+        // This fixture has one conditional first effect, so its winner in each world
+        // fully distinguishes the possible outcomes of different slot assignments.
+        const { vesselId } = vessel
+        const identity = JSON.stringify([vesselId, [...ids].sort(), firstWinners])
+        all.push({ ...score, identity, vesselId, ids })
         return
       }
       const slot = slots[tuple.length]
@@ -191,6 +199,7 @@ function oracle(input: SolveInput) {
     }
     enumerate([])
   }
+  const seen = new Set<string>()
   return all
     .sort((a, b) => {
       if (input.matchStrategy === 'quantity' && a.targetOccurrenceCount !== b.targetOccurrenceCount)
@@ -208,6 +217,11 @@ function oracle(input: SolveInput) {
         if (a.ids[i] !== b.ids[i]) return a.ids[i] < b.ids[i] ? -1 : 1
       }
       return 0
+    })
+    .flatMap(({ identity, ...entry }) => {
+      if (seen.has(identity)) return []
+      seen.add(identity)
+      return [entry]
     })
     .slice(0, input.k)
 }
@@ -532,7 +546,7 @@ describe('independent exhaustive oracle', () => {
         ],
       }
       const expected = oracle(input)
-      expect(expected).toHaveLength(6)
+      expect(expected).toHaveLength(2)
       const result = await solve(input, { now: () => 0 })
       expect(result.status).toBe('exact')
       expect(
@@ -554,7 +568,7 @@ describe('independent exhaustive oracle', () => {
     },
   )
 
-  it('preserves ordered results for equivalent candidates, shared slots and pinned instances', async () => {
+  it('fills Top-K with distinct holdings and first-rule outcomes across shared and pinned slots', async () => {
     const base = generatedInput(20261130, 2)
     function relic(
       stableInstanceId: string,
@@ -711,7 +725,7 @@ describe('independent exhaustive oracle', () => {
   })
 
   it.each([20261130, 1847, 0x37f9ab44, 0x7f00ff10])(
-    'matches complete ordered results for seed %i',
+    'matches complete ranked equivalence classes for seed %i',
     async (seed) => {
       for (let trial = 0; trial < 16; trial++) {
         const input = generatedInput(seed + trial * 104729, trial)

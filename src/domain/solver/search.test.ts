@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { gameRules } from '../effect/catalog'
 import type { EffectDefinition } from '../effect/types'
 import type { Relic } from '../relic/types'
 import type { Vessel, VesselSlot } from '../vessel/types'
@@ -81,6 +82,11 @@ function input(overrides: Partial<SolveInput> = {}): SolveInput {
     budgetMs: 3000,
     ...overrides,
   }
+}
+
+function exactAssignments({ status, results }: SolveResult) {
+  expect(status).toBe('exact')
+  return results.map(({ build }) => build.orderedSlotAssignments)
 }
 
 describe('solve', () => {
@@ -241,10 +247,17 @@ describe('solve', () => {
             (a.ids.join('') < b.ids.join('') ? -1 : a.ids.join('') > b.ids.join('') ? 1 : 0)
           )
         })
+        const seen = new Set<string>()
+        const distinct = expected.filter(({ vesselId, ids }) => {
+          const identity = JSON.stringify([vesselId, [...ids].sort()])
+          if (seen.has(identity)) return false
+          seen.add(identity)
+          return true
+        })
         const solution = await solve({ ...request, matchStrategy }, { now: () => 0 })
         const scenario = matchStrategy + ' trial ' + trial
-        expect(solution.status, scenario).toBe(expected.length ? 'exact' : 'no-solution')
-        expect(rank(solution), scenario).toEqual(expected.slice(0, k))
+        expect(solution.status, scenario).toBe(distinct.length ? 'exact' : 'no-solution')
+        expect(rank(solution), scenario).toEqual(distinct.slice(0, k))
       }
     }
   })
@@ -345,11 +358,152 @@ describe('solve', () => {
         targets: [{ selector: { polarity: 'positive', effectId: 1 }, basis: 'effective', min: 1 }],
       }),
     )
-    expect(result.status).toBe('exact')
-    expect(result.results.map((item) => item.build.orderedSlotAssignments)).toEqual([
+    expect(exactAssignments(result)).toEqual([['a', 'c', 'b']])
+  })
+
+  it('chooses the smallest legal native assignment across overlapping slot colors and locks', async () => {
+    const unrestricted = vessel(1)
+    const constrained = {
+      ...unrestricted,
+      normalSlots: unrestricted.normalSlots.map((slot, index) =>
+        index === 1 ? { ...slot, colors: ['red', 'green'] as const } : slot,
+      ),
+    }
+    const relics: Relic[] = [
+      relic('a'),
+      { ...relic('b'), color: 'green' },
+      { ...relic('c'), color: 'blue' },
+    ]
+    const request = input({ relics, vessels: [constrained] })
+    expect(exactAssignments(await solve(request))).toEqual([['a', 'b', 'c']])
+    expect(
+      exactAssignments(
+        await solve({
+          ...request,
+          relics: [...relics].reverse(),
+          locks: [{ vesselId: 1, slotId: 'n0', stableInstanceId: 'c' }],
+        }),
+      ),
+    ).toEqual([['c', 'a', 'b']])
+  })
+
+  it.each(['positive', 'negative'] as const)(
+    'keeps different first-occurrence %s winners and merges duplicate winning IDs',
+    async (polarity) => {
+      const request = input({
+        relics: [1, 2, 1].map((id, index) =>
+          relic(
+            ['a', 'b', 'c'][index],
+            polarity === 'positive' ? [id] : [],
+            polarity === 'negative' ? [id] : [],
+          ),
+        ),
+        definitions: [1, 2].map((id) =>
+          effect(id, { polarity, stackRule: 'first', stackGroup: 'g' }),
+        ),
+      })
+      const winnerOne = ['a', 'b', 'c']
+      const winnerTwo = ['b', 'a', 'c']
+      expect(exactAssignments(await solve(request))).toEqual([winnerOne, winnerTwo])
+
+      const target = {
+        selector: { polarity, effectId: 2 },
+        basis: 'effective',
+        preferWeight: 1,
+      } as const
+      for (const matchStrategy of ['coverage', 'quantity'] as const) {
+        const scored = await solve({ ...request, matchStrategy, targets: [target] })
+        expect(exactAssignments(scored)).toEqual([winnerTwo, winnerOne])
+        expect(scored.results.map(({ score }) => score)).toEqual([1, 0])
+        const required = await solve({
+          ...request,
+          matchStrategy,
+          targets: [{ ...target, min: 1 }],
+        })
+        expect(exactAssignments(required)).toEqual([winnerTwo])
+      }
+    },
+  )
+
+  it('preserves precedence between unresolved first-occurrence effects until context resolves', async () => {
+    const request = input({
+      relics: [relic('a', [1]), relic('b', [2]), relic('c', [3])],
+      definitions: [
+        effect(1, { stackRule: 'first', stackGroup: 'g', conditions: ['night'] }),
+        effect(2, { stackRule: 'first', stackGroup: 'g', conditions: ['wounded'] }),
+        effect(3, { stackRule: 'first', stackGroup: 'g' }),
+      ],
+    })
+    expect(exactAssignments(await solve(request))).toEqual([
+      ['a', 'b', 'c'],
       ['a', 'c', 'b'],
+      ['b', 'a', 'c'],
+      ['b', 'c', 'a'],
       ['c', 'a', 'b'],
     ])
+    expect(
+      exactAssignments(
+        await solve({ ...request, contextConditions: { night: false, wounded: false } }),
+      ),
+    ).toEqual([['a', 'b', 'c']])
+  })
+
+  it('preserves provisional starting infusions when strict scoring ties', async () => {
+    const firstId = 7_120_000
+    const secondId = 7_120_100
+    for (const id of [firstId, secondId]) {
+      expect(gameRules.effects.get(id)).toMatchObject({
+        confidence: 'provisional',
+        stackGroup: 'starting-elemental-infusion',
+        stackRule: 'first',
+      })
+    }
+    const result = await solve(
+      input({
+        relics: [relic('a', [firstId]), relic('b', [secondId]), relic('c')],
+        dataVersion: gameRules.dataVersion,
+        definitions: [...gameRules.effects.values()],
+        targets: [
+          {
+            selector: { polarity: 'positive', effectId: secondId },
+            basis: 'effective',
+            preferWeight: 1,
+          },
+        ],
+      }),
+    )
+    expect(exactAssignments(result)).toEqual([
+      ['a', 'b', 'c'],
+      ['b', 'a', 'c'],
+    ])
+    for (const { score, targets } of result.results) {
+      expect(score).toBe(0)
+      expect(targets[0]).toMatchObject({ raw: 1, effective: 0, possibleEffective: 1 })
+    }
+  })
+
+  it('preserves declared first choices when a group also contains an additive rule', async () => {
+    const result = await solve(
+      input({
+        relics: [relic('a', [1]), relic('b', [2]), relic('c', [3])],
+        definitions: [
+          effect(1, { stackRule: 'first', stackGroup: 'g' }),
+          effect(2, { stackRule: 'first', stackGroup: 'g' }),
+          effect(3, { stackGroup: 'g' }),
+        ],
+        targets: [
+          { selector: { polarity: 'positive', effectId: 1 }, basis: 'effective', preferWeight: 1 },
+        ],
+      }),
+    )
+    expect(exactAssignments(result)).toEqual([
+      ['a', 'b', 'c'],
+      ['b', 'a', 'c'],
+    ])
+    for (const { score, targets } of result.results) {
+      expect(score).toBe(0)
+      expect(targets[0]).toMatchObject({ raw: 1, effective: 0, possibleEffective: 1 })
+    }
   })
 
   it('uses conservative effective intervals, and allows explicitly selected raw counting', async () => {
@@ -407,7 +561,7 @@ describe('solve', () => {
       targets: [{ selector, basis: 'raw', excludeRaw: true }],
     })
     expect(excluded.status).toBe('exact')
-    expect(excluded.results).toHaveLength(6)
+    expect(excluded.results).toHaveLength(1)
     expect(excluded.results[0].build.orderedSlotAssignments).toEqual(['c', 'd', 'e'])
   })
 
@@ -439,7 +593,7 @@ describe('solve', () => {
       slotTargetHits: [0, 300, 300],
       score: -1,
     })
-    expect(result.results[2]).toMatchObject({
+    expect(result.results[1]).toMatchObject({
       build: { orderedSlotAssignments: ['b', 'a', 'c'] },
       slotTargetHits: [0, 300, 0],
       score: 0,
@@ -496,6 +650,30 @@ describe('solve', () => {
       'cancelled',
     )
   })
+
+  it.each(['timeout', 'cancelled'] as const)(
+    'publishes unique partial plans on %s',
+    async (stop) => {
+      const request = input({
+        relics: [relic('c'), relic('b'), relic('a')],
+        vessels: [vessel(2), vessel(1)],
+      })
+      let time = 0
+      let shown: SolveResult['results'] = []
+      const result = await solve(request, {
+        now: () => (stop === 'timeout' && shown.length ? request.budgetMs + time : (time += 100)),
+        isCancelled: () => stop === 'cancelled' && shown.length > 0,
+        onProgress: ({ results }) => {
+          shown = results
+        },
+      })
+      expect(result.status).toBe(stop)
+      expect(shown.map(({ build }) => [build.vesselId, build.orderedSlotAssignments])).toEqual([
+        [1, ['a', 'b', 'c']],
+      ])
+      expect(result.results).toEqual(shown)
+    },
+  )
 
   it('proves two required effects that compete for one feasible slot cannot both fit', async () => {
     const normal = vessel(1, ['red'])
@@ -647,10 +825,15 @@ describe('solve', () => {
     const first = await solve(request)
     const reversed = await solve({ ...request, relics: [...request.relics].reverse() })
     expect(first.results).toEqual(reversed.results)
-    expect(first.results[0].build).toMatchObject({
-      vesselId: 2,
-      orderedSlotAssignments: ['a', 'aa', 'b'],
-    })
+    const assignments = [
+      ['a', 'aa', 'b'],
+      ['a', 'aa', 'zz'],
+      ['a', 'b', 'zz'],
+      ['aa', 'b', 'zz'],
+    ]
+    expect(
+      first.results.map(({ build }) => [build.vesselId, build.orderedSlotAssignments]),
+    ).toEqual([2, 11].flatMap((vesselId) => assignments.map((ids) => [vesselId, ids])))
     expect((await solve({ ...request, curseWeight: Number.MAX_SAFE_INTEGER })).status).toBe(
       'invalid',
     )

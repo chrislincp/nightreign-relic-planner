@@ -311,3 +311,13 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 | devops | 01a23737-21ee | gpt-6.2-sol / high | 核对功能分支、保护规则及已测产物，发现校验期间仍可撤销及两处界面状态问题。已回收。 |
 | qa | 01a2373a-229b | gpt-6.2-sol / high | 新增真实 Worker 成功返回延迟至取消后的合成浏览器回归。目标工具首次依赖探测中止，使用本地 CLI 完成静态检查，主线程运行浏览器。已回收。 |
 | security_reviewer | 01a2373a-c47c | gpt-6.2-astra / xhigh | 初审指出切槽的中止时机及跨页恢复的状态同步。通过 send_input 复审 e0d4412，两项均关闭。已回收。 |
+
+## 智能配装槽位互换 · 2026-12-04
+
+基线 `33c946c`。通过具名 spawn_agent 调用，比对各子线程自身 session_meta 角色和 turn_context 模型、推理档位及对应 TOML。下列记录为客户端路由证据，Provider 后端未独立验证。本会话没有单独的回收工具。
+
+|任务及角色|请求与客户端记录|交付|
+|---|---|---|
+|/root/permutation_design · solver|gpt-6.2-astra / high|审查结果等价关系、候选压缩、剪枝与有界堆。|
+|/root/permutation_engine · solver_worker|gpt-6.2-sol / high|实现求解期去重、合法代表更新与对称分支剪枝。|
+|/root/permutation_oracle · qa|gpt-6.2-sol / high|独立穷举对照与浏览器回归，覆盖同色互换、实际持有实例及左槽优先词条。|

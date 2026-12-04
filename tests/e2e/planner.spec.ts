@@ -1278,6 +1278,9 @@ test('chooses a vessel for a required Balancers relic and a searched effect offl
   await page.getByRole('button', { name: '全部展开', exact: true }).click()
   await expect(results.locator('ol > li').filter({ hasText: '必带遗物 #c0800013' })).toHaveCount(2)
   await expect(results.locator('ol > li').filter({ hasText: '普通遗物 #118' })).toHaveCount(2)
+  for (const redRelic of ['普通遗物 #100', '普通遗物 #101']) {
+    await expect(results.locator('ol > li').filter({ hasText: redRelic })).toHaveCount(1)
+  }
   const result = results.first()
   const matchingRelic = result.locator('ol > li').filter({ hasText: '普通遗物 #118' })
   const match = matchingRelic.locator('.relic-effect').filter({ hasText: '强韧度＋１' })
@@ -1476,7 +1479,7 @@ test('reports exhausted search without silently dropping the curse restriction',
   await ban.uncheck()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '应用方案', exact: true })).toHaveCount(1)
 })
 
 test('shows split-pane planner on desktop and switches tabs on narrow screens without stealing focus', async ({

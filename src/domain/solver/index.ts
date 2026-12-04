@@ -2,6 +2,13 @@ import { collectRelicEffects, evaluateEffects } from '../effect/evaluate'
 import type { EffectDefinition, EvaluationContext } from '../effect/types'
 import type { Relic } from '../relic/types'
 import { checkSlotEligibility, vesselSlots } from '../vessel/eligibility'
+import {
+  canSwapFirstOrder,
+  firstOrderMembers,
+  firstOrderOccurrences,
+  firstOrderPrecedence,
+  type FirstOrderOccurrence,
+} from './first-order'
 import { compareId, compareRank, TopK } from './top-k'
 import type {
   SolveDiagnostic,
@@ -33,6 +40,7 @@ interface SearchControl {
 
 interface Candidate {
   readonly relic: Relic
+  readonly firstOrder: readonly FirstOrderOccurrence[]
   readonly raw: readonly number[]
   readonly requiredCoverage: number
   readonly targetHits: number
@@ -141,6 +149,20 @@ function summarizeSlot(
     maxOptionalHits,
     maxUtility,
   }
+}
+
+function previousEquivalentSlots(slots: readonly CandidatesBySlot[]): number[] {
+  return slots.map(({ candidates }, index) => {
+    for (let previous = index - 1; previous >= 0; previous--) {
+      const other = slots[previous].candidates
+      if (
+        other.length === candidates.length &&
+        other.every((candidate, i) => candidate === candidates[i])
+      )
+        return previous
+    }
+    return -1
+  })
 }
 
 /** Exact bipartite matching on at most 6 x 6 vertices: can all remaining required relics occupy distinct remaining slots? */
@@ -483,6 +505,7 @@ export async function solve(
           .filter(({ index }) => desiredTargets[index])
           .map(({ index, max }) => [index, max]),
       )
+      const orderMembers = firstOrderMembers(definitions, context)
       for (const [index, relic] of localRelics.entries()) {
         if (index % 128 === 0) yield
         const raw = targets.map((target) => rawCount(target, relic, definitions))
@@ -511,6 +534,7 @@ export async function solve(
         if (!excluded) allowedIds.add(relic.stableInstanceId)
         prepared.push({
           relic,
+          firstOrder: firstOrderOccurrences(relic, orderMembers),
           raw,
           requiredCoverage,
           targetHits,
@@ -566,7 +590,8 @@ export async function solve(
         }
         const signature = candidateSignature(candidate, preserveEffects, input.curseWeight > 0)
         const found = replacements.get(signature) ?? 0
-        // At most slotCount - 1 earlier IDs are in the other slots. The other K each outrank this ID.
+        // At most slotCount - 1 earlier IDs are in the other slots. Each of the other K
+        // replacements produces a distinct, better-ranked held set in this vessel.
         if (found < replacementCount) {
           replacements.set(signature, found + 1)
           candidatesToSearch.push(candidate)
@@ -689,12 +714,14 @@ export async function solve(
           continue
         }
         const activeSlots = propagated
+        const previousEquivalent = previousEquivalentSlots(activeSlots)
 
         const order = activeSlots
           .map((_, index) => index)
           .sort(
             (left, right) =>
-              activeSlots[left].candidates.length - activeSlots[right].candidates.length,
+              activeSlots[left].candidates.length - activeSlots[right].candidates.length ||
+              left - right,
           )
         const remainingRankUtility = Array<number>(slotCount + 1).fill(0)
         const remainingUtility = Array<number>(slotCount + 1).fill(0)
@@ -960,6 +987,8 @@ export async function solve(
             return
           }
           const index = order[depth]
+          const previous = previousEquivalent[index]
+          const preceding = previous < 0 ? undefined : current[previous]
           let branchRank = hitRank
           for (const candidate of activeSlots[index].candidates) {
             const id = candidate.relic.stableInstanceId
@@ -985,6 +1014,16 @@ export async function solve(
             ) {
               statistics.pruned++
               break
+            }
+            // Equal domains are visited in native slot order. Swapping both
+            // eligible relics in an inverted pair gives a smaller native witness.
+            if (
+              preceding &&
+              compareId(id, preceding.relic.stableInstanceId) < 0 &&
+              canSwapFirstOrder(preceding.firstOrder, candidate.firstOrder, previous === index - 1)
+            ) {
+              statistics.pruned++
+              continue
             }
             used.add(id)
             current[index] = candidate
@@ -1049,7 +1088,12 @@ export async function solve(
             (sum, row) => sum + row.preferenceScore - row.avoidancePenalty,
             -cursePenalty - wastePenalty,
           )
+          const precedence = orderMembers.size
+            ? firstOrderPrecedence(current.map(({ firstOrder }) => firstOrder))
+            : []
+          const key = JSON.stringify([vesselId, [...bestPossibleIds].sort(compareId), precedence])
           top.add(
+            key,
             {
               build: {
                 sourceSaveFingerprint: input.sourceSaveFingerprint,
