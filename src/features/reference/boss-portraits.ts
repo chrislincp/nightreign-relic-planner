@@ -1,41 +1,49 @@
 import { useEffect, useState } from 'react'
-import { nightlordPortrait } from './nightlord-portraits'
 
-let cachedNonNightlordPortraits: Readonly<Record<string, string>> | null = null
-let pendingLoad: Promise<Readonly<Record<string, string>>> | null = null
+type Portraits = Readonly<Record<string, string>>
 
-export function bossIdToSlug(bossId: string): string {
-  return bossId
-    .toLowerCase()
-    .replace(/'/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-}
+const loadNightlords = () =>
+  import('./nightlord-portraits').then((module) => module.nightlordPortraits)
+const loadBosses = () =>
+  import('./non-nightlord-portraits').then((module) => module.nonNightlordPortraitsBySlug)
 
-function loadNonNightlordPortraits(): Promise<Readonly<Record<string, string>>> {
-  if (cachedNonNightlordPortraits) return Promise.resolve(cachedNonNightlordPortraits)
-  if (!pendingLoad) {
-    pendingLoad = import('./non-nightlord-portraits').then((module) => {
-      cachedNonNightlordPortraits = module.nonNightlordPortraitsBySlug
-      return cachedNonNightlordPortraits
-    })
-  }
-  return pendingLoad
-}
-
-export function useBossPortraits(): (bossId: string) => string | undefined {
-  const [nonNightlords, setNonNightlords] = useState(cachedNonNightlordPortraits)
-
+function usePortraitSet(load: () => Promise<Portraits>) {
+  const [portraits, setPortraits] = useState<Portraits>({})
   useEffect(() => {
-    if (nonNightlords) return
     let active = true
-    void loadNonNightlordPortraits().then((portraits) => {
-      if (active) setNonNightlords(portraits)
-    })
+    function refresh() {
+      void load()
+        .then((result) => {
+          if (active) setPortraits(result)
+        })
+        .catch(() => {
+          // The reference text remains usable when an image bundle is unavailable offline.
+        })
+    }
+    refresh()
+    window.addEventListener('online', refresh)
     return () => {
       active = false
+      window.removeEventListener('online', refresh)
     }
-  }, [nonNightlords])
+  }, [load])
+  return portraits
+}
 
-  return (bossId: string) => nightlordPortrait(bossId) ?? nonNightlords?.[bossIdToSlug(bossId)]
+export function useNightlordPortraits() {
+  return usePortraitSet(loadNightlords)
+}
+
+export function useBossPortraits() {
+  const nightlords = useNightlordPortraits()
+  const bosses = usePortraitSet(loadBosses)
+  return (id: string) =>
+    nightlords[id] ??
+    bosses[
+      id
+        .toLowerCase()
+        .replace(/'/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+    ]
 }
