@@ -52,6 +52,129 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   await frontend.assertPrivacy(page)
 })
 
+test('updates linked night bosses and resets extra encounters on mobile', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const frontend = await watchLocalFrontend(context, baseURL!)
+  await page.goto('/reference')
+  const filter = page.getByRole('region', { name: '深夜隐藏夜王推理' })
+  const night1 = filter.getByRole('combobox', { name: '第一夜 Boss' })
+  const night2 = filter.getByRole('combobox', { name: '第二夜 Boss' })
+  const extra = filter.getByRole('checkbox', { name: '包含额外遭遇' })
+  const reset = filter.getByRole('button', { name: '重置', exact: true })
+  const candidates = page.getByRole('region', { name: '候选夜王' })
+  const matches = candidates.getByRole('status')
+
+  await expect(extra).not.toBeChecked()
+  await selectClue(night1, /^铃珠猎人/)
+  await expect(matches).toHaveText('命中 28 / 520 套模式')
+  await expect(night2).toHaveAccessibleDescription(
+    /第二夜主战可选.*恶兆妖鬼蒙葛特、大树守卫与王城骑兵、诺克斯龙人士兵、坠星成兽/,
+  )
+  const secondNightOptions = await openDropdown(night2)
+  await expect(secondNightOptions.getByRole('option')).toHaveText([
+    '未确认',
+    /^恶兆妖鬼蒙葛特.*15 套$/,
+    /^大树守卫与王城骑兵.*11 套$/,
+    /^诺克斯龙人士兵.*1 套$/,
+    /^坠星成兽.*1 套$/,
+  ])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await secondNightOptions.getByRole('option', { name: /^恶兆妖鬼蒙葛特/ }).click()
+  await expect(matches).toHaveText('命中 15 / 520 套模式')
+  await expect(candidates.getByRole('link', { name: /格拉狄乌斯/ })).toContainText('14 套')
+
+  await selectClue(night1, /^蚯蚓脸/)
+  await expect(night2).toContainText('恶兆妖鬼蒙葛特')
+  await selectClue(night1, /^咒剑士与神兽战士/)
+  await expect(night2).toHaveText('未确认')
+  await expect(night2).toHaveAccessibleDescription(/第二夜已恢复为未确认。.*仅有.*鲜血君王蒙格/)
+  await selectClue(night2, /^鲜血君王蒙格/)
+  await expect(candidates.getByRole('link', { name: /哈尔莫妮亚/ })).toContainText('100%')
+  await extra.check()
+  const extraOptions = await openDropdown(night2)
+  await expect(
+    extraOptions.getByRole('option', { name: /^坠星成兽 · 额外遭遇 · 1 套$/ }),
+  ).toBeVisible()
+  await night2.press('Escape')
+  await extra.uncheck()
+  await expect(night2).toContainText('鲜血君王蒙格')
+
+  await selectClue(night1, /^铃珠猎人/)
+  await expect(night2).toHaveText('未确认')
+  await extra.check()
+  await selectClue(night2, /^神兽舞狮/)
+  await expect(matches).toHaveText('命中 1 / 520 套模式')
+  await expect(candidates.getByRole('link', { name: /史柴格斯/ })).toContainText('100%')
+  await extra.uncheck()
+  await expect(night1).toContainText('铃珠猎人')
+  await expect(night2).toHaveText('未确认')
+  await expect(matches).toHaveText('命中 28 / 520 套模式')
+
+  await extra.check()
+  await selectClue(night2, /^神兽舞狮/)
+  await reset.click()
+  await expect(extra).not.toBeChecked()
+  await expect(night1).toHaveText('未确认')
+  await expect(night2).toHaveText('未确认')
+  await expect(matches).toHaveText('命中 520 / 520 套模式')
+
+  await selectClue(night2, /^鲜血君王蒙格/)
+  const firstNightOptions = await openDropdown(night1)
+  await expect(firstNightOptions.getByRole('option')).toHaveCount(2)
+  await firstNightOptions.getByRole('option', { name: /^咒剑士与神兽战士/ }).click()
+  await expect(matches).toHaveText('命中 30 / 520 套模式')
+  await expect(night2).toContainText('鲜血君王蒙格')
+  await frontend.assertPrivacy(page)
+})
+
+for (const { nightlord, pairs } of [
+  {
+    nightlord: '哈尔莫妮亚',
+    pairs: [
+      { first: '咒剑士与神兽战士', second: '鲜血君王蒙格', count: 30 },
+      { first: '苦痛恶魔与下方恶魔', second: '恶魔王子', count: 30 },
+    ],
+  },
+  {
+    nightlord: '史柴格斯',
+    pairs: [
+      { first: '大红熊', second: '神兽舞狮', count: 20 },
+      { first: '大红熊', second: '骑士亚尔特留斯', count: 10 },
+      { first: '死骑士', second: '神兽舞狮', count: 10 },
+      { first: '死骑士', second: '骑士亚尔特留斯', count: 20 },
+    ],
+  },
+]) {
+  test(`resolves the primary boss pairs for ${nightlord} on mobile`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const frontend = await watchLocalFrontend(context, baseURL!)
+    await page.goto('/reference')
+    const filter = page.getByRole('region', { name: '深夜隐藏夜王推理' })
+    const night1 = filter.getByRole('combobox', { name: '第一夜 Boss' })
+    const night2 = filter.getByRole('combobox', { name: '第二夜 Boss' })
+    const candidates = page.getByRole('region', { name: '候选夜王' })
+
+    for (const { first, second, count } of pairs) {
+      await selectClue(night1, new RegExp(`^${first}`))
+      await selectClue(night2, new RegExp(`^${second}.*${count} 套$`))
+      await expect(candidates.getByRole('status')).toHaveText(`命中 ${count} / 520 套模式`)
+      const results = candidates.getByRole('list').getByRole('link')
+      await expect(results).toHaveCount(1)
+      await expect(results).toContainText(nightlord)
+      await expect(results).toContainText('100%')
+    }
+    await frontend.assertPrivacy(page)
+  })
+}
+
 test('deep-links to mobile stacking and distinguishes lookalike HP effects', async ({
   page,
   context,
