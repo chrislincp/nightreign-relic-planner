@@ -352,11 +352,25 @@ button.reference-boss-row:hover {
 }
 
 .reference-boss-row-name {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 0.42rem;
   min-width: 0;
+}
+
+.reference-portrait {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  object-fit: contain;
+}
+
+.reference-portrait-detail {
+  width: 5rem;
+  height: 5rem;
+  align-self: center;
 }
 
 .reference-boss-row-name .muted {
