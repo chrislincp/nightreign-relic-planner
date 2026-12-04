@@ -348,3 +348,15 @@ PR #34 的 Quality 与 Windows 检查均通过并合入 develop。第二批从 `
 |/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|继续具名只读审查。发现并复核两项修复：仅有备忘时允许全局清除，按槽显示原生预设布局异常。最终签核 `f838f9d`：267 个跟踪文件、WASM 与 Nginx 产物核验、三项 Chromium 专项均通过；已结束。|
 
 再次委派 `/root/v4_qa` 修正合成测试的健康布局。初次全套 63/64，旧测试输入为未知定长布局，应用正确报告只读。替换为可独立解析的合成定长布局，保留六件持有记录和原引用，在 Chromium / WebKit 各复验 2/2。主线程重跑全套 64/64。
+
+## 实战速查 · 两夜主战与额外遭遇
+
+基线 `b7f2aec`。三项任务以 `spawn_agent(agent_type=…)` 具名并行。项目 TOML、子线程角色及客户端模型档位相符，Provider 后端未独立验证。
+
+| 任务 | 具名角色 | 客户端模型 / 档位 | 交付范围 |
+| --- | --- | --- | --- |
+| /root/night_pair_audit | game_data | gpt-6.2-sol / high | 逐模式核对本体、DLC 与额外遭遇，记录来源 |
+| /root/linked_boss_ui | frontend | gpt-6.2-sol / high | 两夜选择、主战提示、额外遭遇及窄屏布局 |
+| /root/linked_boss_checks | qa | gpt-6.2-sol / high | 独立领域回归与浏览器交互验证 |
+
+三项具名任务均已结束。领域回归对照全部 18 × 17 种主战组合，Chromium 与 WebKit 各通过 6 项速查 E2E。初检修正了额外第一夜对应第二夜主战的测试期望；同步运行的浏览器曾争用默认输出目录，全套改用独立临时目录后 67/67 通过。
