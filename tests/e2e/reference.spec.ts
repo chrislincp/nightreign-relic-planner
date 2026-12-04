@@ -72,23 +72,25 @@ test('updates linked night bosses and resets extra encounters on mobile', async 
   await selectClue(night1, /^铃珠猎人/)
   await expect(matches).toHaveText('命中 28 / 520 套模式')
   await expect(night2).toHaveAccessibleDescription(
-    /第二夜主战可选.*恶兆妖鬼蒙葛特、大树守卫与王城骑兵、诺克斯龙人士兵、坠星成兽/,
+    /第二夜主战可选.*恶兆妖鬼、大树守卫与王城骑兵、诺克斯龙人士兵、坠星成兽/,
   )
   const secondNightOptions = await openDropdown(night2)
   await expect(secondNightOptions.getByRole('option')).toHaveText([
     '未确认',
-    /^恶兆妖鬼蒙葛特.*15 套$/,
+    /^恶兆妖鬼.*15 套$/,
     /^大树守卫与王城骑兵.*11 套$/,
     /^诺克斯龙人士兵.*1 套$/,
     /^坠星成兽.*1 套$/,
   ])
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  await secondNightOptions.getByRole('option', { name: /^恶兆妖鬼蒙葛特/ }).click()
+  await secondNightOptions.getByRole('option', { name: /^恶兆妖鬼/ }).click()
   await expect(matches).toHaveText('命中 15 / 520 套模式')
-  await expect(candidates.getByRole('link', { name: /格拉狄乌斯/ })).toContainText('14 套')
+  await expect(candidates.getByRole('link', { name: /格拉狄乌斯.*三头野兽/ })).toContainText(
+    '14 套',
+  )
 
   await selectClue(night1, /^蚯蚓脸/)
-  await expect(night2).toContainText('恶兆妖鬼蒙葛特')
+  await expect(night2).toContainText('恶兆妖鬼')
   await selectClue(night1, /^咒剑士与神兽战士/)
   await expect(night2).toHaveText('未确认')
   await expect(night2).toHaveAccessibleDescription(/第二夜已恢复为未确认。.*仅有.*鲜血君王蒙格/)
@@ -136,7 +138,7 @@ for (const { nightlord, pairs } of [
     nightlord: '哈尔莫妮亚',
     pairs: [
       { first: '咒剑士与神兽战士', second: '鲜血君王蒙格', count: 30 },
-      { first: '苦痛恶魔与下方恶魔', second: '恶魔王子', count: 30 },
+      { first: '负伤恶魔与洞底恶魔', second: '恶魔王子', count: 30 },
     ],
   },
   {
@@ -222,8 +224,12 @@ test('offers an import hint and carries boss weakness targets into the real opti
   const frontend = await watchLocalFrontend(context, baseURL!)
   await page.goto('/reference?tab=boss')
   const search = page.getByRole('searchbox', { name: '搜索 Boss' })
+  await search.fill('征兆')
+  await expect(page.getByRole('button', { name: /玛利斯.*征兆/ })).toBeVisible()
   await search.fill('三头犬')
   const detail = page.getByRole('region', { name: /格拉狄乌斯/ })
+  await expect(detail.getByText(/三头野兽/)).toBeVisible()
+  await expect(detail.getByText('+35%')).toBeVisible()
   await expect(detail.getByText(/Gladius/i)).toBeVisible()
   const cta = detail.getByRole('button', { name: '按弱点去智能配装', exact: true })
   await expect(detail.getByText(/先导入 .sl2 存档/)).toBeVisible()

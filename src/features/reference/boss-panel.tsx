@@ -83,10 +83,13 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
                     }
                   }}
                 >
-                  <strong>{boss.name}</strong>
+                  <span className="reference-boss-row-name">
+                    <strong>{boss.name}</strong>
+                    {boss.subtitle && <span className="muted">{boss.subtitle}</span>}
+                  </span>
                   {boss.weaknesses[0] && (
                     <span className="reference-chip" data-tone="good">
-                      {boss.weaknesses[0]}
+                      {formatWeakLabel(boss.weaknesses[0])}
                     </span>
                   )}
                 </button>
@@ -113,6 +116,33 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
   )
 }
 
+function formatWeakLabel(text: string): string {
+  return text.length <= 4 && !text.startsWith('弱') ? `弱 ${text}` : text
+}
+
+function formatDamageDelta(value: number | undefined): string {
+  if (value === undefined) return '待确认'
+  const delta = value - 100
+  if (delta > 0) return `+${delta}%`
+  return `${delta}%`
+}
+
+function damageTone(value: number | undefined) {
+  if (value === undefined || value === 100) return undefined
+  if (value >= 125) return 'good-strong'
+  if (value > 100) return 'good'
+  if (value <= 65) return 'caution-strong'
+  return 'caution'
+}
+
+function statusTone(value: number | 'immune' | undefined) {
+  if (value === undefined) return undefined
+  if (value === 'immune') return 'muted'
+  if (value <= 160) return 'good'
+  if (value <= 350) return 'info'
+  return 'caution'
+}
+
 function BossDetail({
   boss,
   hasSave,
@@ -125,36 +155,51 @@ function BossDetail({
   const targetEffectIds = getBossTargetEffectIds(boss)
   const precision = boss.precision === 'npcparam-verified' ? '参数已核实' : '社区摘要'
   const sources = bossReferences.sources.filter(({ id }) => boss.sourceIds.includes(id))
+  const zhAliases = boss.aliases.filter((alias) => /[\u4e00-\u9fff]/.test(alias))
 
   return (
     <>
       <div className="reference-heading reference-boss-title">
-        <div>
-          <h2 id="reference-boss-name">{boss.name}</h2>
-          <p className="muted">
+        <div className="reference-boss-headline">
+          <div className="reference-boss-name-line">
+            <h2 id="reference-boss-name">{boss.name}</h2>
+            {boss.subtitle && <span className="reference-boss-subtitle">· {boss.subtitle}</span>}
+          </div>
+          <p className="muted reference-boss-meta">
             {[
-              boss.englishName,
-              boss.subtitle,
-              ...(boss.dlc ? ['DLC'] : []),
               ...boss.categories.map((category) => categories[category]),
+              ...(boss.dlc ? ['DLC'] : []),
+              boss.englishName,
+              precision,
             ]
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {zhAliases.length > 0 && (
+            <p className="muted reference-boss-aliases">俗称：{zhAliases.slice(0, 6).join('、')}</p>
+          )}
         </div>
-        <span className="reference-chip">{precision}</span>
+        {targetEffectIds.length > 0 && (
+          <button
+            type="button"
+            className="primary reference-boss-cta"
+            onClick={() => onBossTargets(boss.id, boss.name, targetEffectIds)}
+          >
+            按弱点去智能配装
+          </button>
+        )}
       </div>
 
       {(boss.weaknesses.length > 0 || boss.resistances.length > 0) && (
         <div className="reference-chips" aria-label="弱点与抗性摘要">
           {boss.weaknesses.map((text) => (
             <span className="reference-chip" key={text} data-tone="good">
-              {text}
+              {formatWeakLabel(text)}
             </span>
           ))}
           {boss.resistances.map((text) => (
             <span className="reference-chip" key={text} data-tone="caution">
-              {text}
+              抗 {text}
             </span>
           ))}
         </div>
@@ -162,7 +207,7 @@ function BossDetail({
 
       <div className="reference-boss-group">
         <h3>
-          承受伤害 <small>基准 100%</small>
+          伤害修正 <small>正数弱点增伤 · 负数抗性减伤</small>
         </h3>
         <dl className="reference-heat-grid">
           {damageKeys.map((key) => {
@@ -170,16 +215,11 @@ function BossDetail({
             return (
               <div
                 key={key}
-                data-tone={
-                  value === undefined || value === 100
-                    ? undefined
-                    : value > 100
-                      ? 'good'
-                      : 'caution'
-                }
+                data-tone={damageTone(value)}
+                title={value === undefined ? '暂无参数数据' : `承受伤害 ${value}%`}
               >
                 <dt>{damageAttributes[key]}</dt>
-                <dd>{value === undefined ? '待确认' : value + '%'}</dd>
+                <dd>{formatDamageDelta(value)}</dd>
               </div>
             )
           })}
@@ -187,16 +227,14 @@ function BossDetail({
       </div>
 
       <div className="reference-boss-group">
-        <h3>异常状态</h3>
+        <h3>
+          异常状态 <small>数值越低越容易触发</small>
+        </h3>
         <dl className="reference-chips reference-statuses">
           {statusKeys.map((key) => {
             const value = boss.statuses[key]
             return (
-              <div
-                className="reference-chip"
-                key={key}
-                data-tone={value === 'immune' ? 'caution' : undefined}
-              >
+              <div className="reference-chip" key={key} data-tone={statusTone(value)}>
                 <dt>{statusAttributes[key]}</dt>
                 <dd>{value === undefined ? '待确认' : value === 'immune' ? '免疫' : value}</dd>
               </div>
@@ -205,20 +243,23 @@ function BossDetail({
         </dl>
       </div>
 
-      {boss.mechanic && <p className="reference-mechanic">{boss.mechanic}</p>}
+      {boss.mechanic && (
+        <p className="reference-mechanic">
+          <strong>破招提示：</strong>
+          {boss.mechanic}
+        </p>
+      )}
 
       {targetEffectIds.length > 0 ? (
         <div className="reference-boss-targets">
-          <p className="muted">
-            {targetEffectIds.map((id) => getEffectLabel(id).trim()).join('、')}
-          </p>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => onBossTargets(boss.id, boss.name, targetEffectIds)}
-          >
-            按弱点去智能配装
-          </button>
+          <div className="reference-chips">
+            <span className="muted">推荐词条：</span>
+            {targetEffectIds.map((id) => (
+              <span className="reference-chip" data-tone="info" key={id}>
+                {getEffectLabel(id).trim()}
+              </span>
+            ))}
+          </div>
           {!hasSave && <p className="muted">先导入 .sl2 存档，随后可用此目标求解。</p>}
         </div>
       ) : (
