@@ -51,6 +51,25 @@ Rolling Pool Editor 标为 Regulation 1.03.5 的 `EquipParamAntique`、`AttachEf
 
 ## 更新与验证
 
+### 实战速查
+
+[夜王地图模式](../data/nightlord-patterns-1.03.5.json)覆盖 520 套原生模式。Regulation 1.03.5 的 `LotResultMapPatternFlag` 给出模式 ID、目标夜王、特异地形和事件标记，`LotResultPlayAreaParam` 给出每夜主 Boss 与额外 Boss。以 1.03.2 的地图目录与 Seed Finder 记录逐模式交叉核对夜王、地形、守夜 Boss 和事件。模式 1177 带有安定者事件修正 ID，但事件标志为 0，地图也标为无事件，因此归入「无预设事件」。[1.03.5 参数基底](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/Grand%20Only/regulation.bin) · [地图目录和模式 1177](https://thefifthmatt.github.io/nightreign/straghess/1177.html) · [Seed Finder 数据说明](https://nightreign-seed-finder.com/faq)
+
+- 本体 8 位夜王各有 40 套标准模式和 10 套仅在深夜开放的 DLC 模式。两位 DLC 夜王各有 60 套模式，第一夜和第二夜各在其专属的两种主 Boss 中出现。大空洞共 80 套。联机深夜中，DLC 内容的可用范围取决于匹配队伍的 DLC 持有情况。[官方 DLC 开放条件](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-how-unlock-the-dlc-content)
+- 行的第 7 个字段标记本体夜王的深夜专用 DLC 模式。`extraBossesByRow` 保留 21 套模式的额外守夜 Boss。筛选某一夜时，主 Boss 和额外 Boss 都能命中该模式，每套模式计一次。事件筛选采用预设事件类型，合并第一天与第二天的同类事件。局内触发还取决于时间和触发条件。[地图事件说明](https://thefifthmatt.github.io/nightreign/#special-events)
+- 候选百分比以命中模式数为分母。`NightBossMenuParam` 的夜王选择权重随深度变化，玩家已解锁内容、队伍 DLC 持有情况及地形也会影响实际可用模式。
+
+[Boss 图鉴](../data/boss-reference-1.03.5.json)含 87 个条目。按遭遇类别统计覆盖 10 位夜王、18 种第一夜主战、17 种第二夜主战，以及 50 种地图标注的野外遭遇。野外覆盖本体 22 种常规标记、地形专属敌人和 DLC 新增标记。重复遭遇共用一条记录并保留其多个类别。城堡设施与夜间战斗的前置小怪按地图 Boss 标记判定收录范围。简中名以可核对的游戏显示名称为先，并保留译名差异与俗称供搜索。[地图与遭遇口径](https://thefifthmatt.github.io/nightreign/) · [官方入门指南](https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf#page=7) · [简中名称交叉核对](https://nightfarerledger.com/zh-cn/codex)
+
+- `npcparam-verified` 给出对应的 `npcParamIds`。伤害百分比为 `NpcParam` 八类基础承伤倍率乘 100。异常数字保留该行的六类基础抗性参数。常驻 `SpEffectParam` 的对应禁用标志记为 `immune`。基础值和免疫标志都以选中的标准遭遇行计算，深度、阶段、部位、临时效果和反复触发可以改变实际表现。组合或多阶段首领只给出各已核对行一致的数字，用备战提示说明有共同依据的属性。图鉴展示规划器定义的六类异常，骤死参数留待单独核证。
+- `community-summary` 用于角人与腐败化身，保留地图可核对的遭遇信息。具体参数行的身份待核实，数值字段留空。备战提示使用项目自己的短句，独立于数字核证标记。建议携带的遗物词条引用本项目正面效果 ID。
+- 参数核对使用 Rolling Pool Editor 的固定 `Grand Only` 1.03.5 基底。压缩包内版本字符串为 `10350000`。通过 Smithbox 固定定义读取，源文件 SHA-256 为 `585d837ae6e4b3b1139293984ed1e4406e920fe6d809f7dce2d9399c910a9cd6`。原始 Steam 安装文件的独立比对待完成。[Smithbox 参数定义](https://github.com/vawser/Smithbox/tree/1538fed4cfa5f3618a7a0191ff753ce4a1d54c00/src/Smithbox.Data/Assets/PARAM/NR) · [社区数值对照](https://eldenring.wiki.gg/wiki/Nightreign:Enemies?oldid=94043)
+- 公开构建只收录从游戏机制独立整理的模式计数、名称标识、数值字段和原创备战提示。地图目录和 Seed Finder 的页面及数据复用许可未经证实，保留来源链接用于核对。Eldenpedia 页面标注 CC BY-SA 4.0，社区表仅用于交叉核对。参数文件、上游原始表、地图图像、游戏档案和攻略原文均留在外部来源。
+
+### 校验命令
+
 遗物只读合法性与顺序校验数据位于 [data/relic-legality-1.03.5.json](../data/relic-legality-1.03.5.json)，源自同版本固定的 `EquipParamAntique`、`AttachEffectTableParam` 与 `AttachEffectParam`，覆盖 840 种模板的 6 槽词条池、负面配对、单件遗物 `compatibilityId` 互斥与正面 3 槽 `overrideEffectId` 升序排序规则。
 
 运行 `node scripts/update-data.mjs --check` 校验规则和显示目录的字段、来源、ID 唯一性、游戏版本以及简中词典的覆盖范围，并核对色序、规则参数和已验证词条族。以 `node scripts/update-data.mjs --from-reviewed <catalog.json>` 更新同一游戏版本的规则目录。修改词条中文时按原始 ID 更新 `data/effect-labels-1.03.5.zh-CN.json`。原有双语短标签存于 `data/relic-effect-labels-1.03.5.json`，每行记录对应的原始 ID 列表与中英文短标签。更新前核对数字事实、来源与分发范围。游戏版本变动后建立独立目录并针对读写和规则做回归。CI 使用合成效果出现记录测试缓存边界、角色、条件、槽位和叠加。真实样本需在本地备份副本上逐项比对。
+
+同一 `--check` 检查实战速查的数据版本、来源、模式索引、额外遭遇、基准覆盖数、DLC 夜王专属池、首领条目置信状态以及正面配装词条引用。此检查使用仓库数据，更新前的参数与实机核证需另行完成。
