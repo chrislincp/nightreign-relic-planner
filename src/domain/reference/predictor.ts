@@ -22,6 +22,8 @@ export interface NightlordPatternDataset {
   readonly dlcPoolRules: Readonly<
     Record<string, { readonly night1: readonly string[]; readonly night2: readonly string[] }>
   >
+  /** Additional bosses encountered in the same pattern, indexed by compact row. */
+  readonly extraBossesByRow?: Readonly<Record<string, readonly [number | null, number | null]>>
   /** Nightlord, terrain, Night 1, Night 2, event, count, DLC deep-only flag. */
   readonly rows: readonly (readonly [number, number, number, number, number, number, 0 | 1])[]
 }
@@ -85,11 +87,17 @@ export function predictNightlords(
   let totalPatterns = 0
   let matchedPatterns = 0
 
-  for (const [nightlord, terrain, night1, night2, event, count] of dataset.rows) {
+  for (const [rowIndex, row] of dataset.rows.entries()) {
+    const [nightlord, terrain, night1, night2, event, count] = row
     totalPatterns += count
-    const indices = [terrain, night1, night2, event]
+    const indices = [[terrain], [night1], [night2], [event]]
+    dataset.extraBossesByRow?.[rowIndex]?.forEach((boss, night) => {
+      if (boss !== null && !indices[night + 1].includes(boss)) indices[night + 1].push(boss)
+    })
     const mismatches = filterKeys.flatMap((key, column) =>
-      filters[key] && values[key][indices[column]] !== filters[key] ? [column] : [],
+      filters[key] && !indices[column].some((index) => values[key][index] === filters[key])
+        ? [column]
+        : [],
     )
     if (mismatches.length === 0) {
       nightlordCounts.set(nightlord, (nightlordCounts.get(nightlord) ?? 0) + count)
@@ -99,8 +107,7 @@ export function predictNightlords(
     if (mismatches.length <= 1) {
       optionCounts.forEach((counts, column) => {
         if (mismatches.length === 1 && mismatches[0] !== column) return
-        const index = indices[column]
-        counts.set(index, (counts.get(index) ?? 0) + count)
+        for (const index of indices[column]) counts.set(index, (counts.get(index) ?? 0) + count)
       })
     }
   }
