@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SaveSession } from '@/app/types'
+import { summarizeSaveHealth } from '@/domain/save/health'
 import { PRESET_LIMIT } from '@/domain/save/preset-limits'
 import type { SaveSlot } from '@/domain/save'
 import { heroPortrait } from '@/features/heroes/portraits'
@@ -16,6 +17,7 @@ interface WorkbenchProps {
   onImport: (session: SaveSession) => boolean | Promise<boolean>
   onDownloadBackup?: () => void
   onInventory: () => void
+  onIllegalRelics: () => void
   onManual?: () => void
   onOptimizer?: () => void
   onPresets?: () => void
@@ -33,6 +35,7 @@ export function Workbench({
   onImport,
   onDownloadBackup,
   onInventory,
+  onIllegalRelics,
   onManual,
   onOptimizer,
   onPresets,
@@ -48,6 +51,11 @@ export function Workbench({
   useEffect(() => () => request.current?.abort(), [])
 
   const access = useMemo(() => (slot ? planningAccess(slot) : undefined), [slot])
+
+  const health = useMemo(
+    () => (session && slot ? summarizeSaveHealth(session.document, slot) : undefined),
+    [session, slot],
+  )
 
   async function load(file: File) {
     request.current?.abort()
@@ -256,13 +264,34 @@ export function Workbench({
             {message.text}
           </p>
         )}
-        {session.document.parseDiagnostics
-          .filter((item) => item.includes('降级为只读'))
-          .map((item, index) => (
-            <p key={index} className="notice workbench-readonly-notice" role="status">
-              {item}
-            </p>
-          ))}
+        {health && (
+          <section
+            className="save-health"
+            aria-label="存档健康"
+            data-alert={health.issues.length > 0}
+          >
+            {health.issues.length ? (
+              <>
+                <strong>存档检查发现异常</strong>
+                <ul>
+                  {health.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+                {health.illegalCount > 0 && (
+                  <button type="button" onClick={onIllegalRelics}>
+                    查看非法遗物
+                  </button>
+                )}
+              </>
+            ) : (
+              <span>
+                ✓ 存档健康 · {health.total}/{health.total} 遗物合法 · 表头一致 ·{' '}
+                {health.writable ? '支持预设编辑' : '仅供只读浏览'}
+              </span>
+            )}
+          </section>
+        )}
       </header>
 
       <section className="panel panel-altar" aria-label="导入结果">

@@ -2,7 +2,9 @@
 
 ## v5 精简版 · 2026-12-04
 
-第一批以 `ab880d5` 为基线，覆盖免存档速查与 Canvas 配装分享。分支保护要求 Pull Request 和严格的 `Quality` 检查。已用 Regulation 1.03.5 复核 520 套模式。Chromium 61 项端到端测试通过；独立 QA 在部署 CSP 下使用本机 Nginx，Chromium 和 WebKit 各通过 5 项新功能测试，覆盖 390px 视口与两个 PNG 下载入口。安全复核覆盖公开产物、只读边界及最终 11 个英文别名。第二批依赖第一批合入 `develop`。
+第二批实现了当前槽健康检查、按存档隔离的清理备忘和三种叠加溢出策略。高危负面沿用原始出现排除目标。原始存档与暂存预设的引用均纳入清理保护。独立穷举以 1,200 组合成库存对照三种策略。QA 使用部署 CSP 在 Chromium 和 WebKit 各通过 3 项专项用例，覆盖备忘隔离、异常定位及真实 Worker 的输入约束。第二批整合结果为 297 项单元通过，macOS 跳过 1 项 Windows 专用测试；64 项 Chromium E2E 通过。数据与 WASM 一致性、隐私、格式、lint、类型及构建均通过。安全角色已签核 `f838f9d`。
+
+第一批以 `ab880d5` 为基线，覆盖免存档速查与 Canvas 配装分享。分支保护要求 Pull Request 和严格的 `Quality` 检查。已用 Regulation 1.03.5 复核 520 套模式。Chromium 61 项端到端测试通过；独立 QA 在部署 CSP 下使用本机 Nginx，Chromium 和 WebKit 各通过 5 项新功能测试，覆盖 390px 视口与两个 PNG 下载入口。安全复核覆盖公开产物、只读边界及最终 11 个英文别名。第一批已在 Windows 和 Quality 检查通过后由 [PR #34](https://github.com/chrislincp/nightreign-relic-planner/pull/34) 合并；第二批基线为 `710c17b`。
 
 ## Windows 预设管理与导出候选
 

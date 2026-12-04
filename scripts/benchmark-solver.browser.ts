@@ -1,6 +1,6 @@
 import type { EffectDefinition } from '../src/domain/effect/types'
 import type { Relic } from '../src/domain/relic/types'
-import type { SolveInput, SolverResponse } from '../src/domain/solver/types'
+import type { SolveInput, SolverResponse, StackingOverflowPolicy } from '../src/domain/solver/types'
 import type { VesselSlot } from '../src/domain/vessel/types'
 
 const worker = new Worker(new URL('../src/workers/solver.worker.ts', import.meta.url), {
@@ -92,8 +92,13 @@ function options(size: number, stress: boolean): SolveInput {
   }
 }
 
-export function runTrial(size: number, stress: boolean, cancel = false) {
-  const input = options(size, stress)
+export function runTrial(
+  size: number,
+  stress: boolean,
+  cancel = false,
+  stackingOverflowPolicy?: StackingOverflowPolicy,
+) {
+  const input = { ...options(size, stress), stackingOverflowPolicy }
   const requestId = 'bench-' + requestNumber++
   const startedAt = performance.now()
   let progressEvents = 0
@@ -114,6 +119,8 @@ export function runTrial(size: number, stress: boolean, cancel = false) {
         ...statistics,
         status,
         count: results.length,
+        maxOverflowCount: Math.max(0, ...results.map(({ overflowCount }) => overflowCount)),
+        maxOverflowPenalty: Math.max(0, ...results.map(({ overflowPenalty }) => overflowPenalty)),
         progressEvents,
         roundTripMs: performance.now() - startedAt,
       })

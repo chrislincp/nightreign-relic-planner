@@ -90,6 +90,49 @@ function exactAssignments({ status, results }: SolveResult) {
 }
 
 describe('solve', () => {
+  it('keeps warning-mode scores and diagnoses overflow-pruned searches only on exhaustion', async () => {
+    const request = input({
+      relics: [relic('a', [1, 1]), relic('b'), relic('c')],
+      definitions: [effect(1, { stackRule: 'capped', cap: 1 })],
+    })
+    const baseline = await solve(request)
+    expect(baseline.status).toBe('exact')
+    expect(baseline.results).toMatchObject([
+      { score: 0, wastedCount: 0, overflowCount: 1, overflowPenalty: 0 },
+    ])
+    const warn = await solve({ ...request, stackingOverflowPolicy: 'warn' })
+    expect(warn.results).toEqual(baseline.results)
+    const penalize = await solve({ ...request, stackingOverflowPolicy: 'penalize' })
+    expect(penalize.results).toMatchObject([{ score: -12, overflowCount: 1, overflowPenalty: 12 }])
+
+    const forbid = await solve({ ...request, stackingOverflowPolicy: 'forbid' })
+    expect(forbid.status).toBe('no-solution')
+    expect(forbid.statistics.leaves).toBe(0)
+    expect(forbid.diagnostics.map(({ code }) => code)).toContain('stacking-overflow')
+    let clock = 0
+    const timedOut = await solve(
+      { ...request, stackingOverflowPolicy: 'forbid', budgetMs: 1 },
+      { now: () => clock++ },
+    )
+    expect(timedOut.status).toBe('timeout')
+    expect(timedOut.diagnostics.map(({ code }) => code)).not.toContain('stacking-overflow')
+  })
+
+  it('rejects invalid overflow weights and an unsafe score range', async () => {
+    const request = input({
+      relics: [relic('a', [1]), relic('b', [1]), relic('c')],
+      definitions: [effect(1, { stackRule: 'capped', cap: 1 })],
+      stackingOverflowPolicy: 'penalize',
+    })
+    for (const overflowPenaltyWeight of [-1, 0.5, Infinity, Number.MAX_SAFE_INTEGER]) {
+      const result = await solve({ ...request, overflowPenaltyWeight })
+      expect(result.status).toBe('invalid')
+    }
+    const free = await solve({ ...request, overflowPenaltyWeight: 0 })
+    expect(free.status).toBe('exact')
+    expect(free.results).toMatchObject([{ score: 0, overflowCount: 1, overflowPenalty: 0 }])
+  })
+
   it('agrees with an exhaustive independent oracle across fixed-seed inventories, locks, and objectives', async () => {
     let seed = 20261130
     function draw(upper: number) {

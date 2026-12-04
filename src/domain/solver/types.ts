@@ -20,6 +20,7 @@ export interface SlotLock {
 }
 
 export type MatchStrategy = 'coverage' | 'quantity'
+export type StackingOverflowPolicy = 'warn' | 'penalize' | 'forbid'
 
 export interface SolveInput {
   readonly sourceSaveFingerprint: string
@@ -42,6 +43,10 @@ export interface SolveInput {
   readonly banCurses: boolean
   readonly curseWeight: number
   readonly wasteWeight: number
+  /** Defaults to warn, which reports overflow without changing ranks. */
+  readonly stackingOverflowPolicy?: StackingOverflowPolicy
+  /** Defaults to 12 per confirmed overflow in penalize mode. */
+  readonly overflowPenaltyWeight?: number
   readonly k: 10 | 20 | 50 | 100
   readonly budgetMs: number
 }
@@ -68,6 +73,8 @@ export interface SolvedBuild {
   readonly cursePenalty: number
   readonly wastedCount: number
   readonly wastePenalty: number
+  readonly overflowCount: number
+  readonly overflowPenalty: number
 }
 
 export interface SolveDiagnostic {
@@ -80,6 +87,7 @@ export interface SolveDiagnostic {
     | 'required-instance'
     | 'insufficient-target'
     | 'insufficient-evidence'
+    | 'stacking-overflow'
     | 'exhausted'
     | 'runtime-error'
   readonly message: string

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { gameRules } from '@/domain/effect/catalog'
+import type { CleanupCandidate } from '@/domain/inventory/cleanup'
 import { checkRelicLegality } from '@/domain/relic/legality'
 import type { Relic } from '@/domain/relic/types'
 import { effectStackBadge } from '@/features/effects/stack-meta'
 import { colors, heroLabel, kinds, qualities, relicLabel } from '@/i18n/labels'
 import { RelicEffects } from './relic-effects'
 import { RelicSwatch } from './relic-list'
+import { CleanupComparison } from './cleanup-comparison'
 
 export interface RelicPresetReference {
   heroId: number
@@ -15,6 +17,7 @@ export interface RelicPresetReference {
 
 export function RelicDetail({
   relic,
+  cleanupCandidate,
   referenced,
   presetRefs,
   onOpenPresetHero,
@@ -22,6 +25,7 @@ export function RelicDetail({
   onPinRequiredRelic,
 }: {
   relic?: Relic
+  cleanupCandidate?: CleanupCandidate
   referenced?: boolean
   presetRefs?: readonly RelicPresetReference[]
   onOpenPresetHero?: (heroId: number) => void
@@ -62,27 +66,31 @@ export function RelicDetail({
           </ul>
         </div>
       )}
-      <section className="effect-section">
-        <h3>词条</h3>
-        {relic.positiveEffects.length || relic.negativeEffects.length ? (
-          <RelicEffects
-            relic={relic}
-            renderMeta={({ effectId }) => {
-              const effect = gameRules.effects.get(effectId)
-              const stack = effectStackBadge(effect)
-              const heroScope =
-                effect?.applicableHeroes === undefined
-                  ? '角色适用性待确认'
-                  : effect.applicableHeroes === 'any'
-                    ? '适用所有角色'
-                    : effect.applicableHeroes.map(heroLabel).join(' / ')
-              return `ID ${effectId} · ${effect?.tier === undefined ? '等级待确认' : `等级 ${effect.tier}`} · ${heroScope} · ${stack.label}`
-            }}
-          />
-        ) : (
-          <p className="muted">无</p>
-        )}
-      </section>
+      {cleanupCandidate ? (
+        <CleanupComparison candidate={cleanupCandidate} />
+      ) : (
+        <section className="effect-section">
+          <h3>词条</h3>
+          {relic.positiveEffects.length || relic.negativeEffects.length ? (
+            <RelicEffects
+              relic={relic}
+              renderMeta={({ effectId }) => {
+                const effect = gameRules.effects.get(effectId)
+                const stack = effectStackBadge(effect)
+                const heroScope =
+                  effect?.applicableHeroes === undefined
+                    ? '角色适用性待确认'
+                    : effect.applicableHeroes === 'any'
+                      ? '适用所有角色'
+                      : effect.applicableHeroes.map(heroLabel).join(' / ')
+                return `ID ${effectId} · ${effect?.tier === undefined ? '等级待确认' : `等级 ${effect.tier}`} · ${heroScope} · ${stack.label}`
+              }}
+            />
+          ) : (
+            <p className="muted">无</p>
+          )}
+        </section>
+      )}
       <dl className="metadata">
         <div>
           <dt>实例</dt>

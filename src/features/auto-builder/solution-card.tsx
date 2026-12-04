@@ -402,6 +402,8 @@ export function SolutionCard({
             <p className="solution-score-note">
               评分 {solution.score} · 负面 {solution.curseCount} 次（−{solution.cursePenalty}
               ），确认浪费 {solution.wastedCount} 次（−{solution.wastePenalty}）
+              {solution.overflowCount > 0 &&
+                `，叠加溢出 ${solution.overflowCount} 次（−${solution.overflowPenalty}）`}
             </p>
             {solution.targets.length > 0 && (
               <ul>

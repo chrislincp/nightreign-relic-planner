@@ -2,7 +2,11 @@
 
 ## v5 精简版 · 2026-12-04
 
-v5 第一批在 `feature/v5-reference-and-poster` 开发。浏览器直接打开 `/reference?tab=predict`、`/reference?tab=boss` 或 `/reference?tab=stack` 即可检查公开速查。导入合成存档后，在 Boss 详情选择「按弱点去智能配装」查看带入的推荐目标；手动配装和智能方案卡都可打开分享图弹窗。图片在本地 Canvas 中生成，网址角标默认关闭。
+第一批已通过 [PR #34](https://github.com/chrislincp/nightreign-relic-planner/pull/34) 合入 `develop`（`710c17b`）。第二批在 `feature/v5-cleanup-solver-and-health`。仓库的「可清理冗余」按获取顺序展示候选；在详情核对保留件，回游戏处理后再勾选浏览器备忘。同一浏览器重新导入相同副本及存档槽可恢复勾选。工作台健康条显示当前槽的检查结果，存在非法遗物时可直接定位。
+
+智能配装沿用默认叠加排序。勾选「避开不叠加重复」会按确定溢出的词条数扣分，在齿轮菜单中可改为硬排除。「屏蔽高危负面」排除持续损血及两种闪避减伤惩罚。
+
+浏览器直接打开 `/reference?tab=predict`、`/reference?tab=boss` 或 `/reference?tab=stack` 即可检查公开速查。导入合成存档后，在 Boss 详情选择「按弱点去智能配装」查看带入的推荐目标；手动配装和智能方案卡都可打开分享图弹窗。图片在本地 Canvas 中生成，网址角标默认关闭。
 
 公开数据包含 520 套模式和 87 个 Boss 条目。两个及以上 Boss 共同出现或跨阶段参数不同时，图鉴仅展示能确认的共通值。推理器的百分比表示满足线索的模式占比；游戏按深度选择夜王时另有权重。模式、野外遭遇范围及字段来源见 [游戏规则](docs/GAME_RULES.md)。
 

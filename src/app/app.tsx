@@ -26,6 +26,7 @@ import { ManualBuilder } from '@/pages/manual-builder'
 import { Presets } from '@/pages/presets'
 import { Workbench } from '@/pages/workbench'
 import {
+  clearCleanupMemos,
   readPreferences,
   savePreferences,
   type Draft,
@@ -90,6 +91,7 @@ export function App() {
     resolve?.(confirmed)
   }, [])
   const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
+  const [illegalFilterRequest, setIllegalFilterRequest] = useState<number>()
   const [manualSeed, setManualSeed] = useState<{ targetIndex?: number; query?: string }>()
   const [solverSeed, setSolverSeed] = useState<{
     nonce: number
@@ -110,6 +112,15 @@ export function App() {
   const editedSlot =
     slot && presetEdits.has(slotId) ? { ...slot, presets: presetEdits.get(slotId)! } : slot
   const patches = useMemo(() => pendingEdits.map((entry) => entry.patch), [pendingEdits])
+  const pendingNativeReferenceIds = useMemo(
+    () =>
+      patches.flatMap((patch) =>
+        patch.action === 'add' && patch.build.slotId === slotId
+          ? patch.build.orderedSlotAssignments.filter((id): id is string => id !== null)
+          : [],
+      ),
+    [patches, slotId],
+  )
   const renamedPresetIndexes = useMemo(
     () =>
       new Set(
@@ -201,6 +212,7 @@ export function App() {
     setDirty(false)
     setNotice(undefined)
     setRevealPreset(undefined)
+    setIllegalFilterRequest(undefined)
     setManualSeed(undefined)
     setSolverSeed({ nonce: 0, requiredIds: [], tab: 'targets' })
   }
@@ -659,6 +671,10 @@ export function App() {
                 session ? () => downloadFile(session.file, 'NR0000-原始备份.sl2') : undefined
               }
               onInventory={() => go('/inventory')}
+              onIllegalRelics={() => {
+                setIllegalFilterRequest((request) => (request ?? 0) + 1)
+                go('/inventory')
+              }}
               onManual={() => go('/manual')}
               onOptimizer={() => go('/optimizer')}
               onPresets={() => go('/presets')}
@@ -698,6 +714,11 @@ export function App() {
               <div hidden={path !== '/inventory'}>
                 <Inventory
                   slot={editedSlot ?? slot}
+                  sourceHash={planner.build.sourceSaveFingerprint}
+                  originalNativePresets={slot.presets}
+                  pendingNativeReferenceIds={pendingNativeReferenceIds}
+                  active={path === '/inventory'}
+                  illegalFilterRequest={illegalFilterRequest}
                   templates={preferences.filters}
                   onSaveFilter={saveFilter}
                   onDeleteFilter={deleteFilter}
@@ -819,11 +840,18 @@ export function App() {
               onClear={() => {
                 void askConfirm({
                   title: '清除全部本地数据？',
-                  message: '将清除此浏览器中保存的全部本地预设和筛选模板，且无法恢复。',
+                  message:
+                    '将清除此浏览器中保存的全部本地预设、筛选模板和清理核销备忘，且无法恢复。',
                   confirmLabel: '确认清除',
                   danger: true,
                 }).then((confirmed) => {
-                  if (confirmed) commitPreferences({ drafts: [], filters: [] })
+                  if (confirmed && commitPreferences({ drafts: [], filters: [] })) {
+                    try {
+                      clearCleanupMemos()
+                    } catch {
+                      setNotice({ text: '核销备忘未能清除，请检查浏览器存储。', error: true })
+                    }
+                  }
                 })
               }}
             />

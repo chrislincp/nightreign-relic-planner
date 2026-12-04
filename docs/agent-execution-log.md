@@ -334,3 +334,17 @@ P2-F2 已完成并回收。Chromium 全套 11 项、WebKit 重点 3 项通过，
 |/root/v4_qa|qa|gpt-6.2-sol / high|实际数据 8 项领域测试通过。Nginx 1.28.0、部署 CSP、Chromium / WebKit 各 5 项通过，子任务已结束|
 |/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|独立扫描并重建 8ac5114，通过生产 CSP、Nginx 及 PNG 检查；0915c17 的 11 个新增别名均唯一命中，通过增量安全复核|
 |/root/v5_roster_check|explorer|gpt-6-luna / high|具名启动并核对客户端记录；已核对 1.03.2 二手图表的覆盖边界、DLC 守夜与额外遭遇，结果交由数据负责人对照 1.03.5；子任务已结束|
+
+## v5 精简版 · 第二批
+
+PR #34 的 Quality 与 Windows 检查均通过并合入 develop。第二批从 `710c17b` 分支，输入仅使用合成存档；下表记录具名角色的客户端运行记录与 TOML，Provider 后端未独立验证。
+
+|任务 ID|角色|请求及客户端记录|职责与状态|
+|---|---|---|---|
+|/root/v5_solver_proof|solver|gpt-6.2-astra / high|已结束。只读审查上界、分桶及压缩，对照 3,600 次请求、135,360 种合法槽位赋值|
+|/root/v5_solver_impl|solver_worker|gpt-6.2-sol / high|已结束。三态求解、Worker 契约及 5,000 件合成遗物基准|
+|/root/codex_ui|frontend|gpt-6.2-sol / high|已结束。只读清理、独立核销与详情对照，另验证 390px 和跨标签页勾选|
+|/root/v4_qa|qa|gpt-6.2-sol / high|已结束。独立 Oracle、仓库与 Nginx 下 Chromium 和 WebKit 各 3 项浏览器验收|
+|/root/v5_p0_security|security_reviewer|gpt-6.2-astra / xhigh|继续具名只读审查。发现并复核两项修复：仅有备忘时允许全局清除，按槽显示原生预设布局异常。最终签核 `f838f9d`：267 个跟踪文件、WASM 与 Nginx 产物核验、三项 Chromium 专项均通过；已结束。|
+
+再次委派 `/root/v4_qa` 修正合成测试的健康布局。初次全套 63/64，旧测试输入为未知定长布局，应用正确报告只读。替换为可独立解析的合成定长布局，保留六件持有记录和原引用，在 Chromium / WebKit 各复验 2/2。主线程重跑全套 64/64。
