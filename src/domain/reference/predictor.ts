@@ -33,6 +33,7 @@ export interface NightlordFilters {
   readonly night1?: string
   readonly night2?: string
   readonly specialEvent?: string
+  readonly includeExtraBosses?: boolean
 }
 
 interface PatternOption {
@@ -40,7 +41,7 @@ interface PatternOption {
   readonly count: number
 }
 
-type FilterKey = keyof NightlordFilters
+type FilterKey = (typeof filterKeys)[number]
 
 export interface NightlordPrediction {
   readonly totalPatterns: number
@@ -52,6 +53,7 @@ export interface NightlordPrediction {
     readonly probability: number
   }[]
   readonly options: Readonly<Record<FilterKey, readonly PatternOption[]>>
+  readonly mainBossOptions: Readonly<Record<'night1' | 'night2', readonly PatternOption[]>>
   readonly recommendedAttributes: readonly BossAttribute[]
   readonly avoidAttributes: readonly BossAttribute[]
 }
@@ -82,7 +84,13 @@ export function predictNightlords(
     night2: dataset.night2Bosses,
     specialEvent: dataset.specialEvents,
   }
-  const optionCounts = filterKeys.map(() => new Map<number, number>())
+  const optionCounts = {
+    shiftingEarth: new Map<number, number>(),
+    night1: new Map<number, number>(),
+    night2: new Map<number, number>(),
+    specialEvent: new Map<number, number>(),
+  }
+  const mainBossCounts = { night1: new Map<number, number>(), night2: new Map<number, number>() }
   const nightlordCounts = new Map<number, number>()
   let totalPatterns = 0
   let matchedPatterns = 0
@@ -91,9 +99,11 @@ export function predictNightlords(
     const [nightlord, terrain, night1, night2, event, count] = row
     totalPatterns += count
     const indices = [[terrain], [night1], [night2], [event]]
-    dataset.extraBossesByRow?.[rowIndex]?.forEach((boss, night) => {
-      if (boss !== null && !indices[night + 1].includes(boss)) indices[night + 1].push(boss)
-    })
+    if (filters.includeExtraBosses) {
+      dataset.extraBossesByRow?.[rowIndex]?.forEach((boss, night) => {
+        if (boss !== null && !indices[night + 1].includes(boss)) indices[night + 1].push(boss)
+      })
+    }
     const mismatches = filterKeys.flatMap((key, column) =>
       filters[key] && !indices[column].some((index) => values[key][index] === filters[key])
         ? [column]
@@ -105,8 +115,14 @@ export function predictNightlords(
     }
     // When changing a field only the other three fields constrain its choices.
     if (mismatches.length <= 1) {
-      optionCounts.forEach((counts, column) => {
+      filterKeys.forEach((key, column) => {
         if (mismatches.length === 1 && mismatches[0] !== column) return
+        const counts = optionCounts[key]
+        if (key === 'night1' || key === 'night2') {
+          const main = indices[column][0]
+          const mainCounts = mainBossCounts[key]
+          mainCounts.set(main, (mainCounts.get(main) ?? 0) + count)
+        }
         for (const index of indices[column]) counts.set(index, (counts.get(index) ?? 0) + count)
       })
     }
@@ -122,26 +138,46 @@ export function predictNightlords(
       probability: count / matchedPatterns,
     }))
   const candidateIds = candidates.map(({ nightlordId }) => nightlordId)
-  const options = {
-    shiftingEarth: [],
-    night1: [],
-    night2: [],
-    specialEvent: [],
-  } as Record<FilterKey, PatternOption[]>
-
-  filterKeys.forEach((key, column) => {
-    options[key] = values[key].flatMap((value, index) => {
-      const count = optionCounts[column].get(index) ?? 0
-      return count > 0 ? [{ value, count }] : []
+  function optionsFor(key: FilterKey, counts: ReadonlyMap<number, number>): PatternOption[] {
+    return values[key].flatMap((value, index) => {
+      const count = counts.get(index) ?? 0
+      return count ? [{ value, count }] : []
     })
-  })
+  }
 
   return {
     totalPatterns,
     matchedPatterns,
     candidates,
-    options,
+    options: {
+      shiftingEarth: optionsFor('shiftingEarth', optionCounts.shiftingEarth),
+      night1: optionsFor('night1', optionCounts.night1),
+      night2: optionsFor('night2', optionCounts.night2),
+      specialEvent: optionsFor('specialEvent', optionCounts.specialEvent),
+    },
+    mainBossOptions: {
+      night1: optionsFor('night1', mainBossCounts.night1),
+      night2: optionsFor('night2', mainBossCounts.night2),
+    },
     recommendedAttributes: commonAttributes(candidateIds, bosses, 'recommendedAttributes'),
     avoidAttributes: commonAttributes(candidateIds, bosses, 'avoidAttributes'),
   }
+}
+
+/** Keep observed nights in chronological order when the player changes an earlier clue. */
+export function updateNightlordFilters(
+  filters: NightlordFilters,
+  changes: Partial<NightlordFilters>,
+  dataset: NightlordPatternDataset = nightlordPatterns,
+): NightlordFilters {
+  const next = { ...filters, ...changes }
+  if (changes.includeExtraBosses === false && next.night1) {
+    const { options } = predictNightlords({ ...next, night2: undefined }, dataset)
+    if (!options.night1.some(({ value }) => value === next.night1)) delete next.night1
+  }
+  if (next.night2) {
+    const { options } = predictNightlords(next, dataset)
+    if (!options.night2.some(({ value }) => value === next.night2)) delete next.night2
+  }
+  return next
 }

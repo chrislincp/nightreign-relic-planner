@@ -113,6 +113,41 @@ button.reference-boss-row[aria-pressed='true'] {
   margin-top: 0.55rem;
 }
 
+.reference-night-boss-hint {
+  font-size: 0.78rem;
+}
+
+.reference-night-boss-hint:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+.reference-night-boss-hint span {
+  color: var(--text);
+}
+
+.reference-extra-bosses {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.reference-extra-bosses label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.reference-extra-bosses small {
+  font-size: 0.75rem;
+}
+
+.reference-extra-bosses input {
+  margin: 0;
+}
+
 .reference-chip,
 .reference-heat-grid > div {
   --reference-chip-ink: var(--muted);

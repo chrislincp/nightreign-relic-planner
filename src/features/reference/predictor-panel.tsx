@@ -1,8 +1,9 @@
-import type { MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { findBoss } from '@/domain/reference/boss-reference'
 import {
   nightlordPatterns,
   predictNightlords,
+  updateNightlordFilters,
   type NightlordFilters,
 } from '@/domain/reference/predictor'
 import { Select } from '@/features/controls/select'
@@ -21,24 +22,58 @@ const filterLabels = {
   specialEvent: '局内特殊事件',
 } as const
 
+type FilterKey = keyof typeof filterLabels
+
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 })
 
 export function PredictorPanel({ filters, onChangeFilters, onNavigate }: PredictorPanelProps) {
+  const [secondNightReset, setSecondNightReset] = useState(false)
   const prediction = predictNightlords(filters)
+  const firstNightPrediction =
+    filters.night1 && filters.night2
+      ? predictNightlords({ ...filters, night2: undefined })
+      : prediction
+  const secondNightMainBosses = [...prediction.mainBossOptions.night2]
+    .sort((left, right) => right.count - left.count)
+    .map(({ value }) => patternLabel('night2', value))
 
-  function filterSelect(key: keyof NightlordFilters) {
+  function changeFilters(changes: Partial<NightlordFilters>) {
+    const next = updateNightlordFilters(filters, changes)
+    setSecondNightReset(Boolean(filters.night2 && !next.night2 && !('night2' in changes)))
+    onChangeFilters(next)
+  }
+
+  function filterSelect(key: FilterKey) {
+    const fieldPrediction = key === 'night1' ? firstNightPrediction : prediction
+    const options =
+      key === 'night2' && filters.night1
+        ? [...fieldPrediction.options.night2].sort((left, right) => right.count - left.count)
+        : fieldPrediction.options[key]
+    const mainBossOptions =
+      filters.includeExtraBosses && (key === 'night1' || key === 'night2')
+        ? fieldPrediction.mainBossOptions[key]
+        : undefined
     return (
       <Select
         label={filterLabels[key]}
         value={filters[key] ?? ''}
+        aria-describedby={
+          key === 'night2' && (filters.night1 || secondNightReset)
+            ? 'reference-night2-main'
+            : undefined
+        }
         options={[
           { value: '', label: '未确认' },
-          ...prediction.options[key].map(({ value, count }) => ({
-            value,
-            label: `${patternLabel(key, value)} · ${count} 套`,
-          })),
+          ...options.map(({ value, count }) => {
+            let encounter = ''
+            if (mainBossOptions) {
+              const mainCount = mainBossOptions.find((option) => option.value === value)?.count ?? 0
+              if (mainCount < count) encounter = mainCount ? ' · 主战或额外遭遇' : ' · 额外遭遇'
+            }
+            return { value, label: `${patternLabel(key, value)}${encounter} · ${count} 套` }
+          }),
         ]}
-        onChange={(value) => onChangeFilters({ ...filters, [key]: value || undefined })}
+        onChange={(value) => changeFilters({ [key]: value || undefined })}
       />
     )
   }
@@ -51,7 +86,10 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
           <button
             type="button"
             className="quiet reference-compact-button"
-            onClick={() => onChangeFilters({})}
+            onClick={() => {
+              setSecondNightReset(false)
+              onChangeFilters({})
+            }}
           >
             重置
           </button>
@@ -59,7 +97,41 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
         <div className="reference-selects">
           {filterSelect('shiftingEarth')}
           {filterSelect('night1')}
-          {filterSelect('night2')}
+          <div>
+            {filterSelect('night2')}
+            <p
+              id="reference-night2-main"
+              className="reference-night-boss-hint muted"
+              aria-live="polite"
+            >
+              {secondNightReset && '第二夜已恢复为未确认。'}
+              {filters.night1 &&
+                (secondNightMainBosses.length ? (
+                  <>
+                    {secondNightMainBosses.length === 1 ? '第二夜主战仅有' : '第二夜主战可选'}{' '}
+                    <span>{secondNightMainBosses.join('、')}</span>
+                  </>
+                ) : (
+                  '当前线索没有匹配的第二夜主战'
+                ))}
+            </p>
+          </div>
+          <div className="reference-extra-bosses">
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.includeExtraBosses ?? false}
+                aria-describedby="reference-boss-scope"
+                onChange={(event) =>
+                  changeFilters({ includeExtraBosses: event.currentTarget.checked })
+                }
+              />
+              包含额外遭遇
+            </label>
+            <small id="reference-boss-scope" className="muted">
+              默认仅匹配主战
+            </small>
+          </div>
           <details>
             <summary>
               补充局内事件
@@ -146,7 +218,7 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
   )
 }
 
-function patternLabel(key: keyof NightlordFilters, value: string): string {
+function patternLabel(key: FilterKey, value: string): string {
   if (key === 'shiftingEarth') return nightlordPatterns.labels.shiftingEarths[value] ?? value
   if (key === 'specialEvent') return nightlordPatterns.labels.specialEvents[value] ?? value
   return findBoss(value)?.name ?? value

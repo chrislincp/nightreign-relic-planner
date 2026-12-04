@@ -53,11 +53,24 @@ Rolling Pool Editor 标为 Regulation 1.03.5 的 `EquipParamAntique`、`AttachEf
 
 ### 实战速查
 
-[夜王地图模式](../data/nightlord-patterns-1.03.5.json)覆盖 520 套原生模式。Regulation 1.03.5 的 `LotResultMapPatternFlag` 给出模式 ID、目标夜王、特异地形和事件标记，`LotResultPlayAreaParam` 给出每夜主 Boss 与额外 Boss。以 1.03.2 的地图目录与 Seed Finder 记录逐模式交叉核对夜王、地形、守夜 Boss 和事件。模式 1177 带有安定者事件修正 ID，但事件标志为 0，地图也标为无事件，因此归入「无预设事件」。[1.03.5 参数基底](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/Grand%20Only/regulation.bin) · [地图目录和模式 1177](https://thefifthmatt.github.io/nightreign/straghess/1177.html) · [Seed Finder 数据说明](https://nightreign-seed-finder.com/faq)
+[夜王地图模式](../data/nightlord-patterns-1.03.5.json)将 520 套原生模式合并为 455 条计数记录。Regulation 1.03.5 的 `LotResultMapPatternFlag` 给出模式 ID、目标夜王、特异地形和事件标记，`LotResultPlayAreaParam` 给出每夜主 Boss 与额外 Boss。以 App 1.03.2 的地图目录与 Seed Finder 记录逐模式交叉核对夜王、地形、守夜 Boss 和事件。模式 1177 带有安定者事件修正 ID，但事件标志为 0，地图也标为无事件，因此归入「无预设事件」。[官方版本号](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-hotfix-1035) · [1.03.5 参数基底](https://github.com/ip1259/Rolling_Pool_Editor/blob/25e7b6885a836fe1487eb4586977fe53dc176d7f/Grand%20Only/regulation.bin) · [地图目录和模式 1177](https://thefifthmatt.github.io/nightreign/straghess/1177.html) · [Seed Finder 数据说明](https://nightreign-seed-finder.com/faq)
 
-- 本体 8 位夜王各有 40 套标准模式和 10 套仅在深夜开放的 DLC 模式。两位 DLC 夜王各有 60 套模式，第一夜和第二夜各在其专属的两种主 Boss 中出现。大空洞共 80 套。联机深夜中，DLC 内容的可用范围取决于匹配队伍的 DLC 持有情况。[官方 DLC 开放条件](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-how-unlock-the-dlc-content)
-- 行的第 7 个字段标记本体夜王的深夜专用 DLC 模式。`extraBossesByRow` 保留 21 套模式的额外守夜 Boss。筛选某一夜时，主 Boss 和额外 Boss 都能命中该模式，每套模式计一次。事件筛选采用预设事件类型，合并第一天与第二天的同类事件。局内触发还取决于时间和触发条件。[地图事件说明](https://thefifthmatt.github.io/nightreign/)
-- 候选百分比以命中模式数为分母。`NightBossMenuParam` 的夜王选择权重随深度变化，玩家已解锁内容、队伍 DLC 持有情况及地形也会影响实际可用模式。
+- 普通出击可在已解锁的本体夜王的 40 套标准模式中抽取，DLC 夜王各有 60 套模式。本体夜王各有 10 套新增 DLC 模式，仅在深夜开放，由行的第 7 个字段标记。其中 5 套在默认地形，5 套在大空洞，两晚主 Boss 仍来自该夜王对应夜晚的标准主战池。大空洞合计 80 套，包括本体夜王的 40 套深夜专用模式和两位 DLC 夜王各自的 20 套模式。联机深夜中的 DLC 夜王、地标、袭击事件和特异地形要求全队持有 DLC。[地图模式目录](https://thefifthmatt.github.io/nightreign/) · [官方 DLC 开放条件](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-how-unlock-the-dlc-content) · [官方深夜 DLC 补丁](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-patch-notes-version-1031)
+- 两夜选项按同一套地图模式计算，同时满足所选地形、预设事件和另一夜的条件。默认匹配每夜主 Boss，勾选「包含额外遭遇」后也匹配 `extraBossesByRow` 记录的 21 套模式中的额外守夜 Boss，每套模式计一次。额外战在同夜主战后进行。事件筛选合并第一天与第二天的同类预设事件，部分事件还受局内时间与触发条件约束。[地图事件说明](https://thefifthmatt.github.io/nightreign/) · [事件触发条件](https://nightreign-seed-finder.com/event-chance)
+- 已核对的参数和模式记录均把两夜主战绑定到地图模式。深夜会随机选目标夜王和地形，高深度可能隐藏目标夜王或地图地标，第三天的强化夜王版本也单独决定。目前未发现深夜对同一模式重新抽取两夜主 Boss 的证据，同模式的深夜实机复跑仍待核验。候选百分比以命中的模式数为分母。实际出率还受解锁、队伍 DLC、地形和选取权重影响，`NightBossMenuParam` 中的目标夜王权重会随深度变化，官方更新也调整过深夜 DLC 内容的出率。回忆任务对应的选图条件未纳入筛选。[官方深夜说明](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-the-deep-of-night-explained) · [官方 DLC 出率调整](https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-patch-notes-version-1032) · [Seed Finder 深夜问答](https://nightreign-seed-finder.com/faq) · [地图模式与回忆任务](https://www.nexusmods.com/eldenringnightreign/mods/277?tab=description)
+
+第一夜主战为铃珠猎人的 28 套模式中，25 套的夜王是格拉狄乌斯，第二夜为恶兆妖鬼蒙葛特 14 套或大树守卫与王城骑兵 11 套。其余 3 套是布德奇冥的本体标准模式，第二夜分别为诺克斯龙人士兵、恶兆妖鬼蒙葛特和坠星成兽。计入第一夜额外战后，还会命中弗格尔和史柴格斯各一套。遇到也会在野外出现的铃珠猎人时，以当晚战斗为筛选依据。[布德奇冥 289](https://nightreign-seed-finder.com/nightmap/seed-289) · [布德奇冥 306](https://nightreign-seed-finder.com/nightmap/seed-306) · [布德奇冥 317](https://nightreign-seed-finder.com/nightmap/seed-317) · [弗格尔 220](https://nightreign-seed-finder.com/nightmap/seed-220) · [史柴格斯 1182](https://nightreign-seed-finder.com/nightmap/seed-1182) · [格拉狄乌斯 1008](https://nightreign-seed-finder.com/nightmap/seed-1008)
+
+两位 DLC 夜王的主战组合按 520 套模式统计。死骑士的 30 套均以史柴格斯为夜王，其中 20 套第二夜主战为骑士亚尔特留斯，10 套为神兽舞狮。模式 1190 的神兽舞狮之后还有额外战诺克斯龙人士兵。[史柴格斯 1190](https://nightreign-seed-finder.com/nightmap/seed-1190)
+
+| 夜王       | 第一夜主 Boss      | 第二夜主 Boss  | 模式数 | 实例                                                          |
+| ---------- | ------------------ | -------------- | -----: | ------------------------------------------------------------- |
+| 哈尔莫妮亚 | 咒剑士与神兽战士   | 鲜血君王蒙格   |     30 | [1080](https://nightreign-seed-finder.com/nightmap/seed-1080) |
+| 哈尔莫妮亚 | 苦痛恶魔与下方恶魔 | 恶魔王子       |     30 | [1082](https://nightreign-seed-finder.com/nightmap/seed-1082) |
+| 史柴格斯   | 死骑士             | 神兽舞狮       |     10 | [1147](https://nightreign-seed-finder.com/nightmap/seed-1147) |
+| 史柴格斯   | 死骑士             | 骑士亚尔特留斯 |     20 | [1144](https://nightreign-seed-finder.com/nightmap/seed-1144) |
+| 史柴格斯   | 大红熊             | 神兽舞狮       |     20 | [1140](https://nightreign-seed-finder.com/nightmap/seed-1140) |
+| 史柴格斯   | 大红熊             | 骑士亚尔特留斯 |     10 | [1150](https://nightreign-seed-finder.com/nightmap/seed-1150) |
 
 [Boss 图鉴](../data/boss-reference-1.03.5.json)含 87 个条目。按遭遇类别统计覆盖 10 位夜王、18 种第一夜主战、17 种第二夜主战，以及 50 种地图标注的野外遭遇。野外覆盖本体 22 种常规标记、地形专属敌人和 DLC 新增标记。重复遭遇共用一条记录并保留其多个类别。城堡设施与夜间战斗的前置小怪按地图 Boss 标记判定收录范围。简中名以可核对的游戏显示名称为先，并保留译名差异与俗称供搜索。[地图与遭遇口径](https://thefifthmatt.github.io/nightreign/) · [官方入门指南](https://media-center.bandainamcoent.eu/games/elden-ring-nightreign/ERN_FuturePress_StarterGuide.pdf#page=7) · [简中名称交叉核对](https://nightfarerledger.com/zh-cn/codex)
 

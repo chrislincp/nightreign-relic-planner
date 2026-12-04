@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { BossAttribute, BossReference } from './boss-reference'
-import { nightlordPatterns, predictNightlords, type NightlordPatternDataset } from './predictor'
+import {
+  nightlordPatterns,
+  predictNightlords,
+  updateNightlordFilters,
+  type NightlordPatternDataset,
+} from './predictor'
 
 const fixture: NightlordPatternDataset = {
   version: 'synthetic',
@@ -123,8 +128,12 @@ describe('predictNightlords', () => {
       ...fixture,
       extraBossesByRow: { 0: [1, 1], 1: [0, 0], 2: [null, 1] },
     }
+    expect(
+      predictNightlords({ shiftingEarth: 'base', night1: 'wolf', night2: 'mohg' }, dataset, bosses)
+        .matchedPatterns,
+    ).toBe(0)
     const extraOnly = predictNightlords(
-      { shiftingEarth: 'base', night1: 'wolf', night2: 'mohg' },
+      { shiftingEarth: 'base', night1: 'wolf', night2: 'mohg', includeExtraBosses: true },
       dataset,
       bosses,
     )
@@ -142,9 +151,14 @@ describe('predictNightlords', () => {
       { value: 'dragon', count: 5 },
       { value: 'mohg', count: 5 },
     ])
+    expect(extraOnly.mainBossOptions.night1).toEqual([
+      { value: 'knight', count: 4 },
+      { value: 'wolf', count: 2 },
+    ])
+    expect(extraOnly.mainBossOptions.night2).toEqual([{ value: 'dragon', count: 5 }])
 
     const repeatedPrimary = predictNightlords(
-      { night1: 'knight', night2: 'dragon' },
+      { night1: 'knight', night2: 'dragon', includeExtraBosses: true },
       dataset,
       bosses,
     )
@@ -156,6 +170,54 @@ describe('predictNightlords', () => {
     expect(repeatedPrimary.options.night1).toEqual([
       { value: 'knight', count: 4 },
       { value: 'wolf', count: 5 },
+    ])
+  })
+
+  it('matches all primary first and second night boss combinations against the source rows', () => {
+    const { night1Bosses, night2Bosses, rows } = nightlordPatterns
+    const counts = new Map<string, number>()
+    for (const [, , first, second, , count] of rows) {
+      const pair = `${first}/${second}`
+      counts.set(pair, (counts.get(pair) ?? 0) + count)
+    }
+
+    for (const [first, night1] of night1Bosses.entries()) {
+      const options = []
+      for (const [second, night2] of night2Bosses.entries()) {
+        const expected = counts.get(`${first}/${second}`) ?? 0
+        if (expected > 0) options.push({ value: night2, count: expected })
+        expect(predictNightlords({ night1, night2 }).matchedPatterns, `${night1} / ${night2}`).toBe(
+          expected,
+        )
+      }
+      expect(predictNightlords({ night1 }).options.night2, night1).toEqual(options)
+    }
+  })
+
+  it('lists only the four primary second-night matches for Bell Bearing Hunter by default', () => {
+    const night1 = 'Bell Bearing Hunter'
+    expect(predictNightlords({ night1 }).options.night2).toEqual([
+      { value: 'Dragonkin Soldier', count: 1 },
+      { value: 'Fallingstar Beast', count: 1 },
+      { value: 'Morgott', count: 15 },
+      { value: 'Tree Sentinel and Royal Cavalrymen', count: 11 },
+    ])
+    expect(predictNightlords({ night1, night2: 'Morgott' }).candidates).toEqual([
+      { nightlordId: 'Gladius', count: 14, probability: 14 / 15 },
+      { nightlordId: 'Heolstor', count: 1, probability: 1 / 15 },
+    ])
+  })
+
+  it.each([
+    ['Curseblade and Divine Beast Warrior', 'Mohg', 'Harmonia', 30],
+    ['Demon in Pain and Demon from Below', 'Demon Prince', 'Harmonia', 30],
+    ['Great Red Bear', 'Divine Beast Dancing Lion', 'Straghess', 20],
+    ['Great Red Bear', 'Knight Artorias', 'Straghess', 10],
+    ['Death Knights', 'Divine Beast Dancing Lion', 'Straghess', 10],
+    ['Death Knights', 'Knight Artorias', 'Straghess', 20],
+  ])('resolves %s and %s to %s', (night1, night2, nightlordId, count) => {
+    expect(predictNightlords({ night1, night2 }).candidates).toEqual([
+      { nightlordId, count, probability: 1 },
     ])
   })
 
@@ -180,5 +242,56 @@ describe('predictNightlords', () => {
     expect(
       result.candidates.reduce((sum, candidate) => sum + candidate.probability, 0),
     ).toBeCloseTo(1)
+  })
+})
+
+describe('updateNightlordFilters', () => {
+  it('preserves a compatible second night and clears it after an incompatible first-night change', () => {
+    const filters = { night1: 'Bell Bearing Hunter', night2: 'Morgott' }
+    const compatible = updateNightlordFilters(filters, { night1: 'Wormface' })
+    expect(compatible).toMatchObject({ night1: 'Wormface', night2: 'Morgott' })
+    expect(predictNightlords(compatible).matchedPatterns).toBeGreaterThan(0)
+
+    const incompatible = updateNightlordFilters(compatible, {
+      night1: 'Curseblade and Divine Beast Warrior',
+    })
+    expect(incompatible.night1).toBe('Curseblade and Divine Beast Warrior')
+    expect(incompatible.night2).toBeUndefined()
+    expect(predictNightlords(incompatible).options.night2).toEqual([{ value: 'Mohg', count: 30 }])
+  })
+
+  it('clears an incompatible extra encounter when returning to primary battles', () => {
+    const night1 = 'Bell Bearing Hunter'
+    const night2 = 'Divine Beast Dancing Lion'
+    const extra = updateNightlordFilters({ night1 }, { includeExtraBosses: true })
+    expect(predictNightlords(extra).options.night2).toContainEqual({ value: night2, count: 1 })
+    const selected = updateNightlordFilters(extra, { night2 })
+    expect(predictNightlords(selected).candidates).toEqual([
+      { nightlordId: 'Straghess', count: 1, probability: 1 },
+    ])
+
+    const primary = updateNightlordFilters(selected, { includeExtraBosses: false })
+    expect(primary.night1).toBe(night1)
+    expect(primary.night2).toBeUndefined()
+    expect(predictNightlords(primary).matchedPatterns).toBe(28)
+  })
+
+  it('recovers when the first night is only an extra encounter under other active clues', () => {
+    const filters = {
+      shiftingEarth: 'Mountaintop',
+      specialEvent: 'Extra Night Boss',
+      night1: 'Bell Bearing Hunter',
+      night2: 'Dragonkin Soldier',
+      includeExtraBosses: true,
+    }
+    expect(predictNightlords(filters).matchedPatterns).toBe(1)
+    const primary = updateNightlordFilters(filters, { includeExtraBosses: false })
+    expect(primary).toMatchObject({
+      shiftingEarth: filters.shiftingEarth,
+      specialEvent: filters.specialEvent,
+      night2: filters.night2,
+    })
+    expect(primary.night1).toBeUndefined()
+    expect(predictNightlords(primary).matchedPatterns).toBe(1)
   })
 })
