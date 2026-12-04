@@ -19,6 +19,7 @@ export interface SaveSlot {
   name: string
   /** Null when the scanned inventory count equals the header, absent on old snapshots. */
   countMismatch?: { scanned: number; header: number } | null
+  presetLayoutIssue?: string
   relics: ParsedRelic[]
   unlockedHeroes: number[] | null
   unlockedVessels: number[] | null
@@ -105,6 +106,7 @@ export async function parseSave(
         if (!(error instanceof SaveError) || error.code !== 'presets') throw error
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
       }
+      let presetLayoutIssue: string | undefined
       let nativePresetLayout: SaveSlot['nativePresetLayout']
       if (layouts && !layouts.activeLoadouts) {
         parseDiagnostics.push('存档槽 ' + (i + 1) + '：当前装备的容器同时出现在角色表与附加表。')
@@ -125,6 +127,7 @@ export async function parseSave(
           nativePresetLayout = { id: PRESET_ADD_LAYOUT_ID, vessels: layouts.vesselTable, rows }
         } catch (error) {
           if (!(error instanceof TransactionError)) throw error
+          presetLayoutIssue = error.message
           parseDiagnostics.push('存档槽 ' + (i + 1) + '：' + error.message)
         }
       }
@@ -132,6 +135,7 @@ export async function parseSave(
         slotId,
         name,
         countMismatch: countMismatch ?? null,
+        ...(presetLayoutIssue && { presetLayoutIssue }),
         relics,
         unlockedHeroes: null,
         unlockedVessels: null,

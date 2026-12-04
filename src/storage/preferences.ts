@@ -111,3 +111,60 @@ export function savePreferences(value: Preferences) {
     localStorage.setItem(storageKey, JSON.stringify(value))
   else localStorage.removeItem(storageKey)
 }
+
+export interface CleanupMemoContext {
+  readonly sourceHash: string
+  readonly slotId: string
+}
+
+const cleanupMemoPrefix = 'nightreign.cleanup-memos.v1:'
+const cleanupMemoEvent = 'nightreign:cleanup-memos'
+
+function cleanupContextPrefix({ sourceHash, slotId }: CleanupMemoContext) {
+  return cleanupMemoPrefix + JSON.stringify([sourceHash, slotId]) + ':'
+}
+
+function cleanupMemoKeys(prefix: string) {
+  const keys: string[] = []
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index)
+    if (key?.startsWith(prefix)) keys.push(key)
+  }
+  return keys
+}
+
+export function readCleanupMemos(context: CleanupMemoContext): ReadonlySet<string> {
+  try {
+    const prefix = cleanupContextPrefix(context)
+    return new Set(cleanupMemoKeys(prefix).map((key) => key.slice(prefix.length)))
+  } catch {
+    return new Set()
+  }
+}
+
+export function setCleanupMemo(context: CleanupMemoContext, id: string, checked: boolean) {
+  const key = cleanupContextPrefix(context) + id
+  // Independent keys prevent two tabs checking different relics from overwriting each other.
+  if (checked) localStorage.setItem(key, '1')
+  else localStorage.removeItem(key)
+
+  window.dispatchEvent(new Event(cleanupMemoEvent))
+}
+
+export function clearCleanupMemos(context?: CleanupMemoContext) {
+  const prefix = context ? cleanupContextPrefix(context) : cleanupMemoPrefix
+  for (const key of cleanupMemoKeys(prefix)) localStorage.removeItem(key)
+  window.dispatchEvent(new Event(cleanupMemoEvent))
+}
+
+export function subscribeCleanupMemos(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key.startsWith(cleanupMemoPrefix)) onChange()
+  }
+  window.addEventListener(cleanupMemoEvent, onChange)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(cleanupMemoEvent, onChange)
+    window.removeEventListener('storage', onStorage)
+  }
+}

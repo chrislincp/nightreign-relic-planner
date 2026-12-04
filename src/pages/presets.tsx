@@ -754,13 +754,8 @@ function HeroPresets({
                       </article>
                     ))}
                     <div className="actions">
-                      <button
-                        type="button"
-                        className="danger"
-                        disabled={!allDrafts.length && !filters.length}
-                        onClick={onClear}
-                      >
-                        清除此浏览器的本地预设和模板
+                      <button type="button" className="danger" onClick={onClear}>
+                        清除此浏览器的预设、模板和核销备忘
                       </button>
                     </div>
                   </section>

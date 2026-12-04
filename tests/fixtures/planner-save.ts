@@ -89,6 +89,44 @@ export function plannerEffectsSave() {
   return makeSyntheticContainer(slot)
 }
 
+export function plannerCleanupSave({ name = '合成清理甲', malformed = false } = {}) {
+  function cleanupSlot(slotName: string) {
+    const slot = makePlannerSlot()
+    const tableCount = TABLE_COUNT + EXTRA_STATE_BYTES
+    const nameOffset = tableCount - 0x5b8
+    slot.fill(0, nameOffset, nameOffset + 32)
+    slot.write(slotName, nameOffset, 'utf16le')
+    slot.fill(0, ACTIVE_LOADOUT_START + 12, ACTIVE_LOADOUT_START + 36)
+    slot.fill(0, PRESET_START + 48, PRESET_START + 72)
+    slot.writeUInt32LE(HANDLE, ACTIVE_LOADOUT_START + 12)
+    slot.writeUInt32LE(HANDLE + 4, ACTIVE_LOADOUT_START + 20)
+    slot.writeUInt32LE(HANDLE, PRESET_START + 48)
+    slot.writeUInt32LE(HANDLE + 4, PRESET_START + 56)
+
+    const inventory = [
+      [100, [7_000_700]],
+      [100, [7_000_700]],
+      [101, [7_000_700, 7_001_000]],
+      [100, [7_001_000]],
+      [109, [7_001_000]],
+      [109, [malformed ? 99_999_999 : 7_001_000]],
+    ] as const
+    for (const [index, [itemId, effects]] of inventory.entries()) {
+      const state = FIRST_RELIC + index * RELIC_STATE_BYTES
+      const entry = tableCount + 4 + (OWNED_ENTRY_START + index) * ENTRY_SIZE
+      slot.writeUInt32LE(0x80000000 + itemId, state + 4)
+      slot.fill(0xff, state + 16, state + 28)
+      slot.fill(0xff, state + 56, state + 68)
+      effects.forEach((effect, position) => slot.writeUInt32LE(effect, state + 16 + 4 * position))
+      slot[entry + 12] = 0
+    }
+    if (malformed) slot.writeUInt32LE(inventory.length - 1, tableCount)
+    return slot
+  }
+
+  return makeSyntheticContainer(cleanupSlot(name), cleanupSlot('合成清理乙'))
+}
+
 export function plannerBalancersSave() {
   const slot = makePlannerSlot()
   // Spare red, blue, and yellow relics make each search constraint observable.

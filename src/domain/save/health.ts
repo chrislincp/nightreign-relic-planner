@@ -18,6 +18,7 @@ export function summarizeSaveHealth(document: SaveDocument, slot: SaveSlot) {
   } else if (slot.countMismatch === undefined) {
     issues.push('持有物品表头尚未核对。')
   }
+  if (slot.presetLayoutIssue) issues.push(slot.presetLayoutIssue)
   if (illegalCount) issues.push(`${illegalCount} 件遗物未通过 1.03.5 合法性检查。`)
   if (!slot.presets || !slot.activeLoadouts) {
     issues.push('原生预设或当前装备引用未能确认。')

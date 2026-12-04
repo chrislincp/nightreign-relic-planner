@@ -48,7 +48,7 @@ interface SearchControl {
 interface Candidate {
   readonly relic: Relic
   readonly firstOrder: readonly FirstOrderOccurrence[]
-  readonly overflowOccurrences: readonly OverflowOccurrence[]
+  readonly overflowOccurrences?: readonly OverflowOccurrence[]
   readonly raw: readonly number[]
   readonly requiredCoverage: number
   readonly targetHits: number
@@ -566,7 +566,9 @@ export async function solve(
         prepared.push({
           relic,
           firstOrder: firstOrderOccurrences(relic, orderMembers),
-          overflowOccurrences: collectOverflowOccurrences(relic, overflowMembers),
+          overflowOccurrences: trackStableOverflow
+            ? collectOverflowOccurrences(relic, overflowMembers)
+            : undefined,
           raw,
           requiredCoverage,
           targetHits,
@@ -1062,11 +1064,12 @@ export async function solve(
               statistics.pruned++
               continue
             }
-            const addedOverflow = trackStableOverflow ? pushOverflow(candidate) : 0
-            if (forbidOverflow && addedOverflow > 0) {
+            const { overflowOccurrences } = candidate
+            const addedOverflow = overflowOccurrences ? pushOverflow(overflowOccurrences) : 0
+            if (overflowOccurrences && forbidOverflow && addedOverflow > 0) {
               excludedOverflow = true
               statistics.pruned++
-              popOverflow(candidate)
+              popOverflow(overflowOccurrences)
               if (statistics.pruned % 256 === 0) yield
               continue
             }
@@ -1083,7 +1086,7 @@ export async function solve(
               branchOccurrences,
               confirmedOverflow + addedOverflow,
             )
-            if (trackStableOverflow) popOverflow(candidate)
+            if (overflowOccurrences) popOverflow(overflowOccurrences)
             candidate.raw.forEach((count, i) => {
               runningRaw[i] -= count
             })
@@ -1093,9 +1096,9 @@ export async function solve(
           bestPossibleHits[index] = activeSlots[index].candidates[0].targetHits
         }
 
-        function pushOverflow(candidate: Candidate) {
+        function pushOverflow(occurrences: readonly OverflowOccurrence[]) {
           let added = 0
-          for (const { active, stableBucket } of candidate.overflowOccurrences) {
+          for (const { active, stableBucket } of occurrences) {
             if (!active || stableBucket === undefined) continue
             runningOverflow[stableBucket]++
             if (runningOverflow[stableBucket] > stableCapacities[stableBucket]) added++
@@ -1103,8 +1106,8 @@ export async function solve(
           return added
         }
 
-        function popOverflow(candidate: Candidate) {
-          for (const { active, stableBucket } of candidate.overflowOccurrences) {
+        function popOverflow(occurrences: readonly OverflowOccurrence[]) {
+          for (const { active, stableBucket } of occurrences) {
             if (active && stableBucket !== undefined) runningOverflow[stableBucket]--
           }
         }
@@ -1115,12 +1118,16 @@ export async function solve(
           targetOccurrenceCount: number,
           confirmedOverflow: number,
         ) {
-          const overflowCount =
-            confirmedOverflow +
-            countStackingOverflow(
-              current.flatMap(({ overflowOccurrences }) => overflowOccurrences),
-              trackStableOverflow,
-            )
+          const overflowCount = overflowMembers.size
+            ? confirmedOverflow +
+              countStackingOverflow(
+                current.flatMap(
+                  ({ relic, overflowOccurrences }) =>
+                    overflowOccurrences ?? collectOverflowOccurrences(relic, overflowMembers),
+                ),
+                trackStableOverflow,
+              )
+            : 0
           if (forbidOverflow && overflowCount > 0) {
             excludedOverflow = true
             statistics.pruned++

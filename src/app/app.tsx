@@ -717,6 +717,7 @@ export function App() {
                   sourceHash={planner.build.sourceSaveFingerprint}
                   originalNativePresets={slot.presets}
                   pendingNativeReferenceIds={pendingNativeReferenceIds}
+                  active={path === '/inventory'}
                   illegalFilterRequest={illegalFilterRequest}
                   templates={preferences.filters}
                   onSaveFilter={saveFilter}
