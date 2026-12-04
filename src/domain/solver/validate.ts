@@ -15,7 +15,16 @@ const isUnlock = (state: UnlockState): boolean =>
 
 export function validateInput(input: SolveInput): Map<number, EffectDefinition> {
   requireInput(input && typeof input === 'object', '缺少搜索请求。')
-  const { mode, matchStrategy = 'coverage', k, budgetMs, curseWeight, wasteWeight } = input
+  const {
+    mode,
+    matchStrategy = 'coverage',
+    k,
+    budgetMs,
+    curseWeight,
+    wasteWeight,
+    stackingOverflowPolicy = 'warn',
+    overflowPenaltyWeight = 0,
+  } = input
   requireInput(
     [input.sourceSaveFingerprint, input.slotId, input.dataVersion].every(isText),
     '缺少存档或规则版本。',
@@ -26,8 +35,13 @@ export function validateInput(input: SolveInput): Map<number, EffectDefinition> 
   requireInput([10, 20, 50, 100].includes(k), '结果数量无效。')
   requireInput(Number.isFinite(budgetMs) && budgetMs > 0, '搜索时间必须为正数。')
   requireInput(
-    isCount(curseWeight) && isCount(wasteWeight) && typeof input.banCurses === 'boolean',
+    [curseWeight, wasteWeight, overflowPenaltyWeight].every(isCount) &&
+      typeof input.banCurses === 'boolean',
     '惩罚设置无效。',
+  )
+  requireInput(
+    ['warn', 'penalize', 'forbid'].includes(stackingOverflowPolicy),
+    '不叠加溢出策略无效。',
   )
 
   requireInput(

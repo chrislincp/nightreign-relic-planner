@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { build, preview } from 'vite'
 
+const overflowPolicy = process.env.BENCH_OVERFLOW_POLICY
+if (overflowPolicy !== undefined && !['warn', 'penalize', 'forbid'].includes(overflowPolicy)) {
+  throw new Error('Expected BENCH_OVERFLOW_POLICY to be warn, penalize, or forbid.')
+}
+
 const outDir = await mkdtemp(join(tmpdir(), 'nightreign-solver-bench-'))
 const buildOptions = {
   outDir,
@@ -59,11 +64,11 @@ try {
   await page.goto(new URL('/scripts/benchmark-solver.html', origin).href)
   await page.waitForFunction(() => typeof window.runTrial === 'function')
   const trial = (size, stress, cancel) =>
-    page.evaluate(({ size, stress, cancel }) => window.runTrial(size, stress, cancel), {
-      size,
-      stress,
-      cancel,
-    })
+    page.evaluate(
+      ({ size, stress, cancel, overflowPolicy }) =>
+        window.runTrial(size, stress, cancel, overflowPolicy),
+      { size, stress, cancel, overflowPolicy },
+    )
 
   console.log(
     JSON.stringify({
@@ -74,6 +79,7 @@ try {
       ramGiB: totalmem() / 2 ** 30,
       browser: browser.version(),
       node: process.version,
+      overflowPolicy: overflowPolicy ?? 'default',
     }),
   )
   for (const size of [1000, 2000, 5000]) {
@@ -97,6 +103,8 @@ try {
         maxWorkerHeapMiB: Math.max(...heaps),
         statuses: [...new Set(samples.map((sample) => sample.status))],
         resultCounts: [...new Set(samples.map((sample) => sample.count))],
+        maxOverflowCount: Math.max(...samples.map((sample) => sample.maxOverflowCount)),
+        maxOverflowPenalty: Math.max(...samples.map((sample) => sample.maxOverflowPenalty)),
         nodes: samples[0].nodes,
         leaves: samples[0].leaves,
         pruned: samples[0].pruned,
