@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { getEffectLabel } from '@/domain/effect/catalog'
 import type { EffectDefinition } from '@/domain/effect/types'
 import {
@@ -8,6 +8,11 @@ import {
   type StackRuleFilter,
 } from '@/domain/reference/effect-stacking'
 import { effectStackBadge } from '@/features/effects/stack-meta'
+
+interface StackingPanelProps {
+  hasSave?: boolean
+  onSearchEffect?: (effectId: number) => void
+}
 
 const rules = [
   ['all', '全部'],
@@ -26,10 +31,18 @@ function shortRule(definition: EffectDefinition) {
   )
 }
 
-export function StackingPanel() {
+export function StackingPanel({ hasSave = false, onSearchEffect }: StackingPanelProps) {
   const [query, setQuery] = useState('')
   const [rule, setRule] = useState<StackRuleFilter>('all')
-  const [expandedId, setExpandedId] = useState<number>()
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<number>>(() => new Set())
+  const ruleCounts = useMemo(
+    () =>
+      Object.fromEntries(rules.map(([key]) => [key, filterStackEffects('', key).length])) as Record<
+        StackRuleFilter,
+        number
+      >,
+    [],
+  )
   const effects = filterStackEffects(query, rule)
 
   return (
@@ -39,7 +52,7 @@ export function StackingPanel() {
         <input
           type="search"
           maxLength={128}
-          placeholder="搜词条名称或 ID，例如血量上限"
+          placeholder="搜词条名称或 ID，例如血量上限、#6610400"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
         />
@@ -49,12 +62,15 @@ export function StackingPanel() {
           {rules.map(([key, text]) => (
             <button
               type="button"
-              className="reference-compact-button"
+              className="reference-compact-button btn-count-host"
               key={key}
               aria-pressed={rule === key}
               onClick={() => setRule(key)}
             >
               {text}
+              <span className="btn-count" aria-hidden="true">
+                {ruleCounts[key]}
+              </span>
             </button>
           ))}
         </div>
@@ -62,20 +78,41 @@ export function StackingPanel() {
           {effects.length} 条
         </span>
       </div>
-      {effects.length === 0 && <p className="empty">没有符合条件的词条。</p>}
+      {effects.length === 0 && (
+        <div className="empty empty-with-action">
+          <p>没有符合条件的词条。</p>
+          {(query || rule !== 'all') && (
+            <button
+              type="button"
+              className="reference-compact-button"
+              onClick={() => {
+                setQuery('')
+                setRule('all')
+              }}
+            >
+              清空筛选
+            </button>
+          )}
+        </div>
+      )}
       <div>
         {effects.map((definition) => {
           const { effectId } = definition
+          const open = expandedIds.has(effectId)
           return (
             <details
               className="reference-stack-entry"
-              name="reference-stacking"
               key={effectId}
+              open={open}
               onToggle={(event) => {
-                const open = event.currentTarget.open
-                setExpandedId((previous) =>
-                  open ? effectId : previous === effectId ? undefined : previous,
-                )
+                const isOpen = event.currentTarget.open
+                setExpandedIds((previous) => {
+                  if (isOpen === previous.has(effectId)) return previous
+                  const next = new Set(previous)
+                  if (isOpen) next.add(effectId)
+                  else next.delete(effectId)
+                  return next
+                })
               }}
             >
               <summary>
@@ -87,7 +124,13 @@ export function StackingPanel() {
                   {shortRule(definition)}
                 </span>
               </summary>
-              {expandedId === effectId && <StackingDetail definition={definition} />}
+              {open && (
+                <StackingDetail
+                  definition={definition}
+                  hasSave={hasSave}
+                  onSearchEffect={onSearchEffect}
+                />
+              )}
             </details>
           )
         })}
@@ -96,13 +139,46 @@ export function StackingPanel() {
   )
 }
 
-function StackingDetail({ definition }: { definition: EffectDefinition }) {
+function StackingDetail({
+  definition,
+  hasSave,
+  onSearchEffect,
+}: {
+  definition: EffectDefinition
+  hasSave: boolean
+  onSearchEffect?: (effectId: number) => void
+}) {
+  const [copied, setCopied] = useState(false)
   const source = stackingSource(definition.effectId)
   const related = relatedStackEffects(definition)
   const stackBadge = effectStackBadge(definition)
   return (
     <div className="reference-stack-detail">
-      <p>{[source, stackBadge.label].filter(Boolean).join(' · ')}</p>
+      <div className="reference-stack-detail-row">
+        <p>{[source, stackBadge.label].filter(Boolean).join(' · ')}</p>
+        <div className="reference-stack-actions">
+          <button
+            type="button"
+            className="quiet copy-btn"
+            onClick={() => {
+              void navigator.clipboard?.writeText(String(definition.effectId))
+              setCopied(true)
+              window.setTimeout(() => setCopied(false), 1800)
+            }}
+          >
+            {copied ? '已复制 ID' : `复制 #${definition.effectId}`}
+          </button>
+          {onSearchEffect && (
+            <button
+              type="button"
+              className="copy-btn"
+              onClick={() => onSearchEffect(definition.effectId)}
+            >
+              {hasSave ? '去仓库筛选' : '仓库筛选（需导入存档）'}
+            </button>
+          )}
+        </div>
+      </div>
       {related.length > 0 && (
         <>
           <h3>同组或易混词条</h3>

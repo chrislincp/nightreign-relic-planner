@@ -16,14 +16,26 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   await page.setViewportSize({ width: 1440, height: 900 })
   const frontend = await watchLocalFrontend(context, baseURL!)
   await page.goto('/')
-  await page.getByRole('link', { name: '实战速查', exact: true }).click()
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('button', { name: '资料图鉴', exact: true })
+    .click()
   await expect(page).toHaveURL(/\/reference$/)
-  const tabs = page.getByRole('navigation', { name: '实战速查' })
+  const tabs = page.getByRole('navigation', { name: '资料图鉴' })
   await expect(tabs.getByRole('link')).toHaveText(['夜王推理', 'Boss 弱点', '词条叠加'])
   await expect(tabs.getByRole('link', { name: '夜王推理' })).toHaveAttribute('aria-current', 'page')
 
   const candidates = page.getByRole('region', { name: '候选夜王' })
   await expect(candidates.getByRole('status')).toHaveText('命中 520 / 520 套模式')
+  const candidateImages = candidates.locator('.reference-nightlord-avatar img')
+  await expect(candidateImages).toHaveCount(10)
+  for (let i = 0; i < 10; i++) {
+    const ok = await candidateImages.nth(i).evaluate(async (img: HTMLImageElement) => {
+      await img.decode()
+      return img.naturalWidth > 0 && img.currentSrc.startsWith('data:image/webp;base64,')
+    })
+    expect(ok).toBe(true)
+  }
   const filter = page.getByRole('region', { name: '深夜隐藏夜王推理' })
   const localEvent = filter.getByRole('combobox', { name: '局内特殊事件', exact: true })
   await expect(localEvent).toBeHidden()
@@ -40,6 +52,7 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   await expect(candidates.getByRole('status')).toHaveText('命中 1 / 520 套模式')
   const knownCandidate = candidates.getByRole('link', { name: /哈尔莫妮亚/ })
   await expect(knownCandidate).toContainText('100%')
+  await expect(candidates.getByRole('heading', { name: /备战速览 · 哈尔莫妮亚/ })).toBeVisible()
   await knownCandidate.click()
   await expect(page).toHaveURL(/\/reference\?tab=boss&boss=/)
   await expect(tabs.getByRole('link', { name: 'Boss 弱点' })).toHaveAttribute(
@@ -47,6 +60,8 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
     'page',
   )
   await expect(page.getByRole('heading', { name: /哈尔莫妮亚/ })).toBeVisible()
+  await expect(page.locator('.reference-boss-portrait-badge img')).toBeVisible()
+  await expect(page.getByRole('link', { name: '← 返回夜王推理', exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: /哈尔莫妮亚/ })).toBeVisible()
   await frontend.assertPrivacy(page)
@@ -185,7 +200,7 @@ test('deep-links to mobile stacking and distinguishes lookalike HP effects', asy
   await page.setViewportSize({ width: 390, height: 844 })
   const frontend = await watchLocalFrontend(context, baseURL!)
   await page.goto('/reference?tab=stack')
-  const tabs = page.getByRole('navigation', { name: '实战速查' })
+  const tabs = page.getByRole('navigation', { name: '资料图鉴' })
   await expect(tabs.getByRole('link', { name: '词条叠加' })).toHaveAttribute('aria-current', 'page')
   const stacking = page.getByRole('region', { name: '词条叠加速查' })
   const search = stacking.getByRole('searchbox', { name: '搜索词条', exact: true })
@@ -202,8 +217,8 @@ test('deep-links to mobile stacking and distinguishes lookalike HP effects', asy
     '夜王固定池',
   )
   await fixedHp.click()
-  await expect(expanded).toHaveCount(1)
-  await expect(expanded.getByRole('listitem').filter({ hasText: '#6610400' })).toContainText(
+  await expect(expanded).toHaveCount(2)
+  await expect(expanded.last().getByRole('listitem').filter({ hasText: '#6610400' })).toContainText(
     '深夜随机池',
   )
 
@@ -244,14 +259,61 @@ test('offers an import hint and carries boss weakness targets into the real opti
     buffer: plannerSave(),
   })
   await expect(page.getByText('存档导入成功。')).toBeVisible()
-  await page.getByRole('link', { name: '实战速查', exact: true }).click()
+  await nav.getByRole('button', { name: '资料图鉴', exact: true }).click()
   await page.getByRole('link', { name: 'Boss 弱点' }).click()
   await search.fill('三头犬')
   await cta.click()
   await expect(page).toHaveURL(/\/optimizer$/)
   await expect(page.getByText(/已从「.*格拉狄乌斯.*」图鉴带入推荐目标/)).toBeVisible()
+  await expect(page.locator('.solver-boss-seed-avatar')).toBeVisible()
   await expect(page.getByRole('button', { name: /移除词条 .*#7001800/ })).toBeVisible()
   await page.getByRole('button', { name: '生成方案', exact: true }).click()
   await expect(page.getByText('搜索完成', { exact: true })).toBeVisible()
   await frontend.assertPrivacy(page, [FIXTURE_NAME])
+})
+
+test('filters night boss dropdown by search text and preserves predictor clues across page switches', async ({
+  page,
+}) => {
+  await page.goto('/reference')
+  const filter = page.getByRole('region', { name: '深夜隐藏夜王推理' })
+  const night1 = filter.getByRole('combobox', { name: '第一夜 Boss' })
+  const menu = await openDropdown(night1)
+  const search = menu.getByRole('searchbox', { name: '筛选第一夜 Boss', exact: true })
+  await search.fill('铃珠')
+  await expect(menu.getByRole('option')).toHaveCount(1)
+  await menu.getByRole('option', { name: /^铃珠猎人/ }).click()
+  await expect(page.getByRole('region', { name: '候选夜王' }).getByRole('status')).toHaveText(
+    '命中 28 / 520 套模式',
+  )
+
+  const nav = page.getByRole('navigation', { name: '主导航' })
+  await nav.getByRole('button', { name: '工作台', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '存档工作台', exact: true })).toBeVisible()
+  await nav.getByRole('button', { name: '资料图鉴', exact: true }).click()
+  await expect(night1).toContainText('铃珠猎人')
+  await expect(page.getByRole('region', { name: '候选夜王' }).getByRole('status')).toHaveText(
+    '命中 28 / 520 套模式',
+  )
+
+  await page.getByRole('link', { name: 'Boss 弱点' }).click()
+  const list = page.getByRole('region', { name: 'Boss 列表' })
+  await expect(list.locator('.reference-boss-row-avatar')).toHaveCount(87)
+  const allBossesDecoded = await list
+    .locator('.reference-boss-row-avatar')
+    .evaluateAll((images) =>
+      images.every(
+        (image) =>
+          image instanceof HTMLImageElement &&
+          image.src.startsWith('data:image/webp;base64,') &&
+          image.complete &&
+          image.naturalWidth > 0,
+      ),
+    )
+  expect(allBossesDecoded).toBe(true)
+
+  await page.getByRole('searchbox', { name: '搜索 Boss' }).fill('咒剑士与神兽战士')
+  await expect(list.getByRole('button', { name: /咒剑士与神兽战士/ })).toContainText('无')
+  await expect(page.getByLabel('弱点与抗性摘要')).toContainText('弱点：无')
+  await expect(page.locator('.reference-boss-portrait-badge img')).toBeVisible()
 })

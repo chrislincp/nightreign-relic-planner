@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { findBoss } from '@/domain/reference/boss-reference'
+import { findBoss, getBossTargetEffectIds } from '@/domain/reference/boss-reference'
 import {
   nightlordPatterns,
   predictNightlords,
@@ -8,10 +8,13 @@ import {
 } from '@/domain/reference/predictor'
 import { Select } from '@/features/controls/select'
 import { attributeLabels } from './attribute-labels'
+import { nightlordPortrait } from './nightlord-portraits'
 
 interface PredictorPanelProps {
   filters: NightlordFilters
+  hasSave: boolean
   onChangeFilters: (filters: NightlordFilters) => void
+  onBossTargets: (id: string, name: string, effectIds: readonly number[]) => void
   onNavigate: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
@@ -26,7 +29,13 @@ type FilterKey = keyof typeof filterLabels
 
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 })
 
-export function PredictorPanel({ filters, onChangeFilters, onNavigate }: PredictorPanelProps) {
+export function PredictorPanel({
+  filters,
+  hasSave,
+  onChangeFilters,
+  onBossTargets,
+  onNavigate,
+}: PredictorPanelProps) {
   const [secondNightReset, setSecondNightReset] = useState(false)
   const prediction = predictNightlords(filters)
   const firstNightPrediction =
@@ -36,6 +45,13 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
   const secondNightMainBosses = [...prediction.mainBossOptions.night2]
     .sort((left, right) => right.count - left.count)
     .map(({ value }) => patternLabel('night2', value))
+  const hasActiveFilters = Boolean(
+    filters.shiftingEarth ||
+    filters.night1 ||
+    filters.night2 ||
+    filters.specialEvent ||
+    filters.includeExtraBosses,
+  )
 
   function changeFilters(changes: Partial<NightlordFilters>) {
     const next = updateNightlordFilters(filters, changes)
@@ -53,10 +69,13 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
       filters.includeExtraBosses && (key === 'night1' || key === 'night2')
         ? fieldPrediction.mainBossOptions[key]
         : undefined
+    const isBossField = key === 'night1' || key === 'night2'
     return (
       <Select
         label={filterLabels[key]}
         value={filters[key] ?? ''}
+        searchable={isBossField}
+        searchPlaceholder="输入名称、俗称或英文筛选…"
         aria-describedby={
           key === 'night2' && (filters.night1 || secondNightReset)
             ? 'reference-night2-main'
@@ -70,7 +89,14 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
               const mainCount = mainBossOptions.find((option) => option.value === value)?.count ?? 0
               if (mainCount < count) encounter = mainCount ? ' · 主战或额外遭遇' : ' · 额外遭遇'
             }
-            return { value, label: `${patternLabel(key, value)}${encounter} · ${count} 套` }
+            const boss = isBossField ? findBoss(value) : undefined
+            return {
+              value,
+              label: `${patternLabel(key, value)}${encounter} · ${count} 套`,
+              keywords: boss
+                ? [boss.name, boss.englishName, boss.subtitle ?? '', ...boss.aliases]
+                : undefined,
+            }
           }),
         ]}
         onChange={(value) => changeFilters({ [key]: value || undefined })}
@@ -79,6 +105,9 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
   }
 
   const locked = prediction.candidates.length === 1
+  const lockedBoss = locked ? findBoss(prediction.candidates[0].nightlordId) : undefined
+  const lockedTargets = lockedBoss ? getBossTargetEffectIds(lockedBoss) : []
+  const lockedPortrait = lockedBoss ? nightlordPortrait(lockedBoss.id) : undefined
 
   return (
     <div className="reference-columns">
@@ -88,6 +117,7 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
           <button
             type="button"
             className="quiet reference-compact-button"
+            disabled={!hasActiveFilters}
             onClick={() => {
               setSecondNightReset(false)
               onChangeFilters({})
@@ -143,32 +173,37 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
             </summary>
             {filterSelect('specialEvent')}
           </details>
-          <div className="reference-quick-demos">
-            <button
-              type="button"
-              className="reference-compact-button"
-              onClick={() => {
-                setSecondNightReset(false)
-                onChangeFilters({ night1: 'Bell Bearing Hunter' })
-              }}
-            >
-              试一下：Day1 铃珠猎人
-            </button>
-            <button
-              type="button"
-              className="reference-compact-button"
-              onClick={() => {
-                setSecondNightReset(false)
-                onChangeFilters({ night1: 'Gaping Dragon', night2: 'Nameless King' })
-              }}
-            >
-              试一下：贪食魔龙 + 无名王者
-            </button>
-          </div>
+          {!hasActiveFilters && (
+            <div className="reference-quick-demos">
+              <button
+                type="button"
+                className="reference-compact-button"
+                onClick={() => {
+                  setSecondNightReset(false)
+                  onChangeFilters({ night1: 'Bell Bearing Hunter' })
+                }}
+              >
+                试一下：Day1 铃珠猎人
+              </button>
+              <button
+                type="button"
+                className="reference-compact-button"
+                onClick={() => {
+                  setSecondNightReset(false)
+                  onChangeFilters({ night1: 'Gaping Dragon', night2: 'Nameless King' })
+                }}
+              >
+                试一下：贪食魔龙 + 无名王者
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      <section className="panel reference-panel" aria-labelledby="reference-candidates-heading">
+      <section
+        className="panel panel-altar reference-panel"
+        aria-labelledby="reference-candidates-heading"
+      >
         <div className="reference-heading reference-candidates-header">
           <div className="reference-candidates-title">
             <h2 id="reference-candidates-heading">候选夜王</h2>
@@ -211,6 +246,7 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
             {prediction.candidates.map(({ nightlordId, count, probability }) => {
               const boss = findBoss(nightlordId)
               const primaryWeakness = boss?.weaknesses[0]
+              const portrait = nightlordPortrait(nightlordId)
               return (
                 <li key={nightlordId}>
                   <a
@@ -219,23 +255,35 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
                     className="reference-candidate"
                     data-locked={locked ? 'true' : undefined}
                   >
-                    <span className="reference-candidate-line">
-                      <span className="reference-candidate-identity">
-                        <strong>{boss?.name ?? nightlordId}</strong>
-                        {boss?.subtitle && <span className="muted">{boss.subtitle}</span>}
-                        {primaryWeakness && (
-                          <span className="reference-chip" data-tone="good">
-                            {formatWeakBadge(primaryWeakness)}
+                    <span className="reference-candidate-body">
+                      {portrait && (
+                        <span className="reference-nightlord-avatar" aria-hidden="true">
+                          <img src={portrait} alt="" draggable={false} />
+                        </span>
+                      )}
+                      <span className="reference-candidate-main">
+                        <span className="reference-candidate-line">
+                          <span className="reference-candidate-identity">
+                            <strong>{boss?.name ?? nightlordId}</strong>
+                            {boss?.subtitle && <span className="muted">{boss.subtitle}</span>}
+                            {primaryWeakness && (
+                              <span className="reference-chip" data-tone="good">
+                                {formatWeakBadge(primaryWeakness)}
+                              </span>
+                            )}
                           </span>
-                        )}
+                          <span className="reference-candidate-numbers">
+                            <span className="muted">{count} 套</span>
+                            <strong>{percent.format(probability)}</strong>
+                            <span className="reference-candidate-cta" aria-hidden="true">
+                              弱点 →
+                            </span>
+                          </span>
+                        </span>
+                        <span className="reference-probability-track" aria-hidden="true">
+                          <span style={{ width: percent.format(probability) }} />
+                        </span>
                       </span>
-                      <span className="reference-candidate-numbers">
-                        <span className="muted">{count} 套</span>
-                        <strong>{percent.format(probability)}</strong>
-                      </span>
-                    </span>
-                    <span className="reference-probability-track" aria-hidden="true">
-                      <span style={{ width: percent.format(probability) }} />
                     </span>
                   </a>
                 </li>
@@ -245,6 +293,61 @@ export function PredictorPanel({ filters, onChangeFilters, onNavigate }: Predict
         ) : (
           <p className="empty">当前条件没有命中已收录模式，可重置后再选。</p>
         )}
+
+        {lockedBoss && (
+          <div className="reference-locked-brief">
+            <div className="reference-locked-brief-top">
+              {lockedPortrait && (
+                <span className="reference-locked-portrait" aria-hidden="true">
+                  <img src={lockedPortrait} alt="" draggable={false} />
+                </span>
+              )}
+              <div className="reference-locked-brief-info">
+                <h3>
+                  备战速览 · {lockedBoss.name}
+                  {lockedBoss.subtitle && <small> · {lockedBoss.subtitle}</small>}
+                </h3>
+                <div className="reference-chips">
+                  {lockedBoss.weaknesses.map((text) => (
+                    <span className="reference-chip" key={text} data-tone="good">
+                      {formatWeakBadge(text)}
+                    </span>
+                  ))}
+                  {lockedBoss.resistances.map((text) => (
+                    <span className="reference-chip" key={text} data-tone="caution">
+                      抗 {text}
+                    </span>
+                  ))}
+                </div>
+                {lockedBoss.mechanic && (
+                  <p className="reference-locked-mechanic">{lockedBoss.mechanic}</p>
+                )}
+              </div>
+            </div>
+            <div className="reference-locked-actions">
+              {lockedTargets.length > 0 && (
+                <button
+                  type="button"
+                  className="primary reference-compact-button"
+                  onClick={() => onBossTargets(lockedBoss.id, lockedBoss.name, lockedTargets)}
+                >
+                  按弱点去智能配装
+                </button>
+              )}
+              <a
+                className="reference-inline-link"
+                href={'/reference?tab=boss&' + new URLSearchParams({ boss: lockedBoss.id })}
+                onClick={onNavigate}
+              >
+                查看完整弱点与异常抗性 →
+              </a>
+              {!hasSave && lockedTargets.length > 0 && (
+                <small className="muted">导入 .sl2 后可直接一键求解</small>
+              )}
+            </div>
+          </div>
+        )}
+
         <p className="muted reference-source-note">
           {nightlordPatterns.coverage === 'full-520'
             ? '已收录本体及 DLC 共 520 套模式；百分比为命中模式占比。'

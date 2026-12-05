@@ -7,7 +7,10 @@ import '@/features/reference/reference.css'
 
 interface ReferencePageProps {
   hasSave: boolean
+  predictorFilters: NightlordFilters
+  onChangePredictorFilters: (filters: NightlordFilters) => void
   onBossTargets: (id: string, name: string, effectIds: readonly number[]) => void
+  onSearchEffect?: (effectId: number) => void
 }
 
 const tabs = [
@@ -25,9 +28,15 @@ function readLocation() {
   }
 }
 
-export function ReferencePage({ hasSave, onBossTargets }: ReferencePageProps) {
+export function ReferencePage({
+  hasSave,
+  predictorFilters,
+  onChangePredictorFilters,
+  onBossTargets,
+  onSearchEffect,
+}: ReferencePageProps) {
   const [{ tab, bossId }, setRoute] = useState(readLocation)
-  const [predictorFilters, setPredictorFilters] = useState<NightlordFilters>({})
+  const [fromPredictor, setFromPredictor] = useState(false)
 
   useEffect(() => {
     const onPopState = () => setRoute(readLocation())
@@ -35,49 +44,62 @@ export function ReferencePage({ hasSave, onBossTargets }: ReferencePageProps) {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  function navigate(event: MouseEvent<HTMLAnchorElement>) {
+  function navigate(event: MouseEvent<HTMLAnchorElement>, source?: 'predictor') {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return
 
     event.preventDefault()
     const { search } = event.currentTarget
-    if (search === location.search) return
+    setFromPredictor(source === 'predictor')
+    if (search === location.search && location.pathname === '/reference') return
     history.pushState(null, '', '/reference' + search)
     setRoute(readLocation())
   }
 
   return (
     <div className="reference-page">
-      <h1 className="sr-only">实战速查</h1>
-      <nav className="reference-tabs" aria-label="实战速查">
-        {tabs.map(([key, title]) => (
-          <a
-            key={key}
-            href={'/reference?tab=' + key}
-            aria-current={tab === key ? 'page' : undefined}
-            onClick={navigate}
-          >
-            {title}
-          </a>
-        ))}
-      </nav>
+      <header className="page-header reference-header">
+        <div className="page-header-row">
+          <div>
+            <p className="eyebrow">免存档局内百科 · 1.03.5 数据核验</p>
+            <h1>资料图鉴</h1>
+            <p>按夜晚 Boss 与地形反推隐藏夜王，查阅 87 位首领弱点抗性与词条叠加规则。</p>
+          </div>
+          <nav className="reference-tabs" aria-label="资料图鉴">
+            {tabs.map(([key, title]) => (
+              <a
+                key={key}
+                href={'/reference?tab=' + key}
+                aria-current={tab === key ? 'page' : undefined}
+                onClick={(event) => navigate(event)}
+              >
+                {title}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </header>
 
       {tab === 'predict' && (
         <PredictorPanel
           filters={predictorFilters}
-          onChangeFilters={setPredictorFilters}
-          onNavigate={navigate}
+          hasSave={hasSave}
+          onChangeFilters={onChangePredictorFilters}
+          onBossTargets={onBossTargets}
+          onNavigate={(event) => navigate(event, 'predictor')}
         />
       )}
       {tab === 'boss' && (
         <BossPanel
-          key={bossId}
+          key={bossId ?? 'default'}
           initialBossId={bossId}
           hasSave={hasSave}
+          fromPredictor={fromPredictor}
+          onBackToPredictor={(event) => navigate(event)}
           onBossTargets={onBossTargets}
         />
       )}
-      {tab === 'stack' && <StackingPanel />}
+      {tab === 'stack' && <StackingPanel hasSave={hasSave} onSearchEffect={onSearchEffect} />}
     </div>
   )
 }
