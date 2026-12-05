@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState, type MouseEvent } from 'react'
 import { getEffectLabel } from '@/domain/effect/catalog'
 import {
   bossReferences,
@@ -11,19 +11,25 @@ import {
   type StatusAttribute,
 } from '@/domain/reference/boss-reference'
 import { damageAttributes, statusAttributes } from './attribute-labels'
+import { BossPortraitFrame } from './boss-portrait-frame'
+import { resolveBossPortraitTone } from './boss-portrait-tone'
 import { useBossPortraits } from './boss-portraits'
 
 interface BossPanelProps {
   initialBossId?: string
   hasSave: boolean
-  onBossTargets: (id: string, name: string, effectIds: readonly number[]) => void
+  fromPredictor?: boolean
+  onBackToPredictor?: (event: MouseEvent<HTMLAnchorElement>) => void
+  onBossTargets: (id: string, name: string, effectIds: readonly number[], portrait?: string) => void
 }
 
-const categoryChoices = [
+const categoryChoices: readonly (readonly [BossCategoryFilter, string])[] = [
   ['all', '全部'],
   ['nightlord', '夜王'],
-  ['night-and-field', '守夜与野外'],
-] as const
+  ['night1', '第一夜'],
+  ['night2', '第二夜'],
+  ['field', '野外强敌'],
+]
 
 const categories: Readonly<Record<BossCategory, string>> = {
   nightlord: '夜王',
@@ -31,16 +37,36 @@ const categories: Readonly<Record<BossCategory, string>> = {
   night2: '第二夜',
   field: '野外强敌',
 }
-const damageKeys = Object.keys(damageAttributes) as DamageAttribute[]
+const physicalKeys: readonly DamageAttribute[] = ['standard', 'slash', 'strike', 'pierce']
+const elementalKeys: readonly DamageAttribute[] = ['magic', 'fire', 'lightning', 'holy']
 const statusKeys = Object.keys(statusAttributes) as StatusAttribute[]
+const fieldPortraitLabels = {
+  blue: '蓝框：地图普通标记',
+  purple: '紫框：地图红边强敌标记',
+  mixed: '蓝紫双色框：随遭遇地点变化，可为普通或野外强敌',
+  unknown: '灰框：地图标记分级待确认',
+}
 
-export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelProps) {
+export function BossPanel({
+  initialBossId,
+  hasSave,
+  fromPredictor = false,
+  onBackToPredictor,
+  onBossTargets,
+}: BossPanelProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<BossCategoryFilter>('all')
   const [selectedId, setSelectedId] = useState(initialBossId)
   const detail = useRef<HTMLElement>(null)
-  const portrait = useBossPortraits()
+  const getBossPortrait = useBossPortraits()
 
+  const categoryCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        categoryChoices.map(([value]) => [value, filterBosses('', value).length]),
+      ) as Record<BossCategoryFilter, number>,
+    [],
+  )
   const bosses = filterBosses(query, category)
   const selected = bosses.find(({ id }) => id === selectedId) ?? bosses[0]
 
@@ -52,7 +78,7 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
           <input
             type="search"
             maxLength={128}
-            placeholder="搜名称、俗称或英文"
+            placeholder="搜名称、俗称或英文（如：三头犬、蒙格、舞狮）"
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
           />
@@ -61,66 +87,94 @@ export function BossPanel({ initialBossId, hasSave, onBossTargets }: BossPanelPr
           {categoryChoices.map(([value, text]) => (
             <button
               type="button"
-              className="reference-compact-button"
+              className="reference-compact-button btn-count-host"
               key={value}
               aria-pressed={category === value}
               onClick={() => setCategory(value)}
             >
               {text}
+              <span className="btn-count" aria-hidden="true">
+                {categoryCounts[value]}
+              </span>
             </button>
           ))}
         </div>
         {bosses.length ? (
           <ul className="reference-boss-list">
-            {bosses.map((boss) => (
-              <li key={boss.id}>
-                <button
-                  type="button"
-                  className="reference-boss-row"
-                  aria-pressed={selected?.id === boss.id}
-                  onClick={() => {
-                    setSelectedId(boss.id)
-                    if (window.matchMedia('(max-width: 720px)').matches) {
-                      detail.current?.scrollIntoView({ block: 'nearest' })
-                    }
-                  }}
-                >
-                  <img
-                    className="reference-portrait"
-                    src={portrait(boss.id)}
-                    alt=""
-                    loading="lazy"
-                  />
-                  <span className="reference-boss-row-name">
-                    <strong>{boss.name}</strong>
-                    {boss.subtitle && <span className="muted">{boss.subtitle}</span>}
-                  </span>
-                  {boss.weaknesses[0] && (
-                    <span className="reference-chip" data-tone="good">
-                      {formatWeakLabel(boss.weaknesses[0])}
+            {bosses.map((boss) => {
+              const portrait = getBossPortrait(boss.id)
+              return (
+                <li key={boss.id}>
+                  <button
+                    type="button"
+                    className="reference-boss-row"
+                    aria-pressed={selected?.id === boss.id}
+                    onClick={() => {
+                      setSelectedId(boss.id)
+                      if (window.matchMedia('(max-width: 720px)').matches) {
+                        detail.current?.scrollIntoView({ block: 'nearest' })
+                      }
+                    }}
+                  >
+                    <span className="reference-boss-row-lead">
+                      {portrait && (
+                        <BossPortraitFrame
+                          tone={resolveBossPortraitTone(boss)}
+                          className="reference-boss-row-portrait"
+                          imageClassName="reference-boss-row-avatar"
+                          src={portrait}
+                        />
+                      )}
+                      <span className="reference-boss-row-name">
+                        <strong>{boss.name}</strong>
+                        {boss.subtitle && <span className="muted">{boss.subtitle}</span>}
+                      </span>
                     </span>
-                  )}
-                </button>
-              </li>
-            ))}
+                    {boss.weaknesses[0] ? (
+                      <span className="reference-chip" data-tone="good">
+                        {formatWeakLabel(boss.weaknesses[0])}
+                      </span>
+                    ) : (
+                      <span className="reference-chip" data-tone="muted">
+                        无
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         ) : (
-          <p className="empty" role="status">
-            没有符合条件的 Boss。
-          </p>
+          <div className="empty empty-with-action" role="status">
+            <p>没有符合条件的 Boss。</p>
+            {(query || category !== 'all') && (
+              <button
+                type="button"
+                className="reference-compact-button"
+                onClick={() => {
+                  setQuery('')
+                  setCategory('all')
+                }}
+              >
+                清空筛选
+              </button>
+            )}
+          </div>
         )}
       </section>
 
       {selected && (
         <section
-          className="panel reference-panel"
+          className="panel panel-altar reference-panel reference-detail-sticky"
           ref={detail}
           aria-labelledby="reference-boss-name"
         >
           <BossDetail
             boss={selected}
-            portrait={portrait(selected.id)}
+            portrait={getBossPortrait(selected.id)}
             hasSave={hasSave}
+            fromPredictor={fromPredictor}
+            onBackToPredictor={onBackToPredictor}
             onBossTargets={onBossTargets}
           />
         </section>
@@ -160,86 +214,144 @@ function BossDetail({
   boss,
   portrait,
   hasSave,
+  fromPredictor,
+  onBackToPredictor,
   onBossTargets,
 }: {
   boss: BossReference
-  portrait: string | undefined
+  portrait?: string
   hasSave: boolean
+  fromPredictor: boolean
+  onBackToPredictor?: (event: MouseEvent<HTMLAnchorElement>) => void
   onBossTargets: BossPanelProps['onBossTargets']
 }) {
   const targetEffectIds = getBossTargetEffectIds(boss)
   const precision = boss.precision === 'npcparam-verified' ? '参数已核实' : '社区摘要'
   const sources = bossReferences.sources.filter(({ id }) => boss.sourceIds.includes(id))
   const zhAliases = boss.aliases.filter((alias) => /[\u4e00-\u9fff]/.test(alias))
+  const portraitTone = resolveBossPortraitTone(boss)
+  const fieldOnly = boss.categories.length === 1 && boss.categories[0] === 'field'
 
   return (
     <>
-      <div className="reference-heading reference-boss-title">
-        <div className="reference-boss-headline">
-          <div className="reference-boss-name-line">
-            <img className="reference-portrait reference-portrait-detail" src={portrait} alt="" />
-            <h2 id="reference-boss-name">{boss.name}</h2>
-            {boss.subtitle && <span className="reference-boss-subtitle">· {boss.subtitle}</span>}
+      {fromPredictor && onBackToPredictor && (
+        <a
+          className="reference-back-link"
+          href="/reference?tab=predict"
+          onClick={onBackToPredictor}
+        >
+          ← 返回夜王推理
+        </a>
+      )}
+      <div className="reference-boss-hero" data-has-portrait={portrait ? 'true' : undefined}>
+        {portrait && (
+          <BossPortraitFrame
+            tone={portraitTone}
+            className="reference-boss-portrait-badge"
+            src={portrait}
+          />
+        )}
+        <div className="reference-boss-hero-body">
+          <div className="reference-boss-headline">
+            <div className="reference-boss-name-line">
+              <h2 id="reference-boss-name">{boss.name}</h2>
+              {boss.subtitle && <span className="reference-boss-subtitle">· {boss.subtitle}</span>}
+            </div>
+            <p className="muted reference-boss-meta">
+              {[
+                ...boss.categories.map((category) => categories[category]),
+                ...(boss.dlc ? ['DLC'] : []),
+                boss.englishName,
+                precision,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            {fieldOnly && portraitTone !== 'gold' && (
+              <p className="muted reference-boss-meta">{fieldPortraitLabels[portraitTone]}</p>
+            )}
+            {zhAliases.length > 0 && (
+              <p className="muted reference-boss-aliases">
+                俗称：{zhAliases.slice(0, 6).join('、')}
+              </p>
+            )}
           </div>
-          <p className="muted reference-boss-meta">
-            {[
-              ...boss.categories.map((category) => categories[category]),
-              ...(boss.dlc ? ['DLC'] : []),
-              boss.englishName,
-              precision,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {zhAliases.length > 0 && (
-            <p className="muted reference-boss-aliases">俗称：{zhAliases.slice(0, 6).join('、')}</p>
+
+          <div className="reference-chips" aria-label="弱点与抗性摘要">
+            {boss.weaknesses.length > 0 ? (
+              boss.weaknesses.map((text) => (
+                <span className="reference-chip" key={text} data-tone="good">
+                  {formatWeakLabel(text)}
+                </span>
+              ))
+            ) : (
+              <span className="reference-chip" data-tone="muted">
+                弱点：无
+              </span>
+            )}
+            {boss.resistances.map((text) => (
+              <span className="reference-chip" key={text} data-tone="caution">
+                抗 {text}
+              </span>
+            ))}
+          </div>
+
+          {targetEffectIds.length > 0 && (
+            <div className="reference-boss-hero-actions">
+              <button
+                type="button"
+                className="primary reference-boss-cta"
+                onClick={() => onBossTargets(boss.id, boss.name, targetEffectIds, portrait)}
+              >
+                按弱点去智能配装
+              </button>
+            </div>
           )}
         </div>
-        {targetEffectIds.length > 0 && (
-          <button
-            type="button"
-            className="primary reference-boss-cta"
-            onClick={() => onBossTargets(boss.id, boss.name, targetEffectIds)}
-          >
-            按弱点去智能配装
-          </button>
-        )}
       </div>
-
-      {(boss.weaknesses.length > 0 || boss.resistances.length > 0) && (
-        <div className="reference-chips" aria-label="弱点与抗性摘要">
-          {boss.weaknesses.map((text) => (
-            <span className="reference-chip" key={text} data-tone="good">
-              {formatWeakLabel(text)}
-            </span>
-          ))}
-          {boss.resistances.map((text) => (
-            <span className="reference-chip" key={text} data-tone="caution">
-              抗 {text}
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="reference-boss-group">
         <h3>
           伤害修正 <small>正数弱点增伤 · 负数抗性减伤</small>
         </h3>
-        <dl className="reference-heat-grid">
-          {damageKeys.map((key) => {
-            const value = boss.affinities[key]
-            return (
-              <div
-                key={key}
-                data-tone={damageTone(value)}
-                title={value === undefined ? '暂无参数数据' : `承受伤害 ${value}%`}
-              >
-                <dt>{damageAttributes[key]}</dt>
-                <dd>{formatDamageDelta(value)}</dd>
-              </div>
-            )
-          })}
-        </dl>
+        <div className="reference-heat-sections">
+          <div>
+            <span className="reference-heat-label">物理</span>
+            <dl className="reference-heat-grid">
+              {physicalKeys.map((key) => {
+                const value = boss.affinities[key]
+                return (
+                  <div
+                    key={key}
+                    data-tone={damageTone(value)}
+                    title={value === undefined ? '暂无参数数据' : `承受伤害 ${value}%`}
+                  >
+                    <dt>{damageAttributes[key]}</dt>
+                    <dd>{formatDamageDelta(value)}</dd>
+                  </div>
+                )
+              })}
+            </dl>
+          </div>
+          <div>
+            <span className="reference-heat-label">属性</span>
+            <dl className="reference-heat-grid">
+              {elementalKeys.map((key) => {
+                const value = boss.affinities[key]
+                return (
+                  <div
+                    key={key}
+                    data-tone={damageTone(value)}
+                    title={value === undefined ? '暂无参数数据' : `承受伤害 ${value}%`}
+                  >
+                    <dt>{damageAttributes[key]}</dt>
+                    <dd>{formatDamageDelta(value)}</dd>
+                  </div>
+                )
+              })}
+            </dl>
+          </div>
+        </div>
       </div>
 
       <div className="reference-boss-group">
@@ -290,6 +402,25 @@ function BossDetail({
           </a>
         ))}
       </p>
+      {fieldOnly && (
+        <p className="reference-field-portrait-sources muted">
+          <span>野外头像分级依据为地图普通标记和红边标记。</span>
+          <a
+            href="https://thefifthmatt.github.io/nightreign/gladius/025.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            地图 #025
+          </a>
+          <a
+            href="https://thefifthmatt.github.io/nightreign/straghess/1178.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            地图 #1178
+          </a>
+        </p>
+      )}
     </>
   )
 }

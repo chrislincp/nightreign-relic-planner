@@ -1,7 +1,10 @@
 .reference-page {
-  max-width: 1160px;
-  margin-inline: auto;
+  max-width: 1380px;
   min-width: 0;
+}
+
+.reference-header {
+  margin-bottom: 1rem;
 }
 
 .reference-tabs {
@@ -10,7 +13,6 @@
   flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
-  margin-bottom: 1rem;
   background: var(--sidebar);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -20,10 +22,14 @@
   border: 1px solid transparent;
   border-radius: 7px;
   color: var(--muted);
-  padding: 0.42rem 0.7rem;
-  font-size: 0.86rem;
+  padding: 0.42rem 0.78rem;
+  font-size: 0.85rem;
   font-weight: 650;
   text-decoration: none;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
 }
 
 .reference-tabs a:hover,
@@ -35,9 +41,9 @@
 
 .reference-columns {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-columns: minmax(21rem, 5fr) minmax(0, 7fr);
   align-items: start;
-  gap: clamp(0.75rem, 2vw, 1.25rem);
+  gap: clamp(0.85rem, 2vw, 1.25rem);
 }
 
 .reference-panel {
@@ -83,7 +89,7 @@
 
 button.reference-compact-button {
   min-height: 1.95rem;
-  padding: 0.28rem 0.65rem;
+  padding: 0.26rem 0.62rem;
 }
 
 .reference-filters button[aria-pressed='true'],
@@ -234,12 +240,12 @@ button.reference-boss-row[aria-pressed='true'] {
   list-style: none;
   padding: 0;
   display: grid;
-  gap: 0.4rem;
+  gap: 0.42rem;
 }
 
 .reference-candidate {
   display: block;
-  padding: 0.62rem 0.72rem;
+  padding: 0.58rem 0.72rem;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--sidebar);
@@ -256,8 +262,90 @@ button.reference-boss-row[aria-pressed='true'] {
   background: var(--control);
 }
 
+.reference-candidate:hover .reference-nightlord-avatar img {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.reference-candidate:hover .reference-candidate-cta {
+  color: var(--highlight);
+  transform: translateX(2px);
+}
+
 .reference-candidate[data-locked='true'] {
   border-color: color-mix(in srgb, var(--success) 55%, var(--line));
+  background: linear-gradient(135deg, rgb(91 196 155 / 9%), var(--sidebar) 65%);
+}
+
+.reference-candidate-body {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.reference-boss-portrait {
+  --portrait-blue: #75adf2;
+  --portrait-purple: #bc99f2;
+  --portrait-frame-color: var(--portrait-blue);
+
+  flex: none;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 1px;
+  border-radius: 10px;
+  border: 2px solid var(--portrait-frame-color);
+  background: radial-gradient(
+    circle at 50% 62%,
+    color-mix(in srgb, var(--portrait-frame-color) 25%, #0c1220),
+    #0c1220
+  );
+  overflow: hidden;
+}
+
+.reference-boss-portrait[data-portrait-tone='gold'] {
+  --portrait-frame-color: #e4b86c;
+}
+
+.reference-boss-portrait[data-portrait-tone='purple'] {
+  --portrait-frame-color: var(--portrait-purple);
+}
+
+.reference-boss-portrait[data-portrait-tone='mixed'] {
+  border-color: transparent;
+  background:
+    radial-gradient(circle at 50% 62%, #262d49, #0c1220) padding-box,
+    linear-gradient(90deg, var(--portrait-blue) 50%, var(--portrait-purple) 50%) border-box;
+}
+
+.reference-boss-portrait[data-portrait-tone='unknown'] {
+  --portrait-frame-color: #a0a6b1;
+}
+
+@media (forced-colors: active) {
+  .reference-boss-portrait[data-portrait-tone='mixed'] {
+    border-color: CanvasText;
+  }
+}
+
+.reference-boss-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgb(4 8 18 / 65%));
+}
+
+.reference-nightlord-avatar {
+  width: 2.9rem;
+  height: 2.9rem;
+}
+
+.reference-nightlord-avatar img {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.reference-candidate-main {
+  flex: 1;
+  min-width: 0;
+  display: block;
 }
 
 .reference-candidate-line {
@@ -292,6 +380,14 @@ button.reference-boss-row[aria-pressed='true'] {
   font-size: 0.9rem;
 }
 
+.reference-candidate-cta {
+  font-size: 0.74rem;
+  color: var(--muted);
+  transition:
+    color 0.14s ease,
+    transform 0.14s ease;
+}
+
 .reference-candidate[data-locked='true'] .reference-candidate-numbers strong {
   color: #89e0be;
 }
@@ -304,7 +400,7 @@ button.reference-boss-row[aria-pressed='true'] {
 }
 
 .reference-probability-track {
-  margin-top: 0.45rem;
+  margin-top: 0.42rem;
   overflow: hidden;
   background: var(--control);
 }
@@ -317,23 +413,109 @@ button.reference-boss-row[aria-pressed='true'] {
   background: var(--success);
 }
 
-.reference-source-note {
+/* Locked Nightlord Inline Prep Brief */
+.reference-locked-brief {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.85rem;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--success) 42%, var(--line));
+  background: linear-gradient(145deg, rgb(91 196 155 / 8%), #0f1626 60%);
+}
+
+.reference-locked-brief-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.reference-locked-portrait {
+  width: 4.85rem;
+  height: 4.85rem;
+  padding: 0.15rem;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgb(4 8 18 / 48%);
+}
+
+.reference-locked-portrait img {
+  filter: drop-shadow(0 4px 7px rgb(4 8 18 / 72%));
+}
+
+.reference-locked-brief-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.reference-locked-brief-info h3 {
+  font-size: 0.94rem;
+  color: #edf4ff;
+}
+
+.reference-locked-brief-info h3 small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.reference-locked-mechanic {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.reference-locked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.85rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.reference-inline-link,
+.reference-back-link {
+  color: var(--accent-hover);
+  font-size: 0.81rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.reference-inline-link:hover,
+.reference-back-link:hover {
+  color: var(--highlight);
+  text-decoration: underline;
+}
+
+.reference-back-link {
+  justify-self: start;
+}
+
+.reference-source-note,
+.reference-field-portrait-sources {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.55rem;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--line);
   font-size: 0.75rem;
 }
 
-.reference-source-note a {
+.reference-source-note {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+
+.reference-source-note a,
+.reference-field-portrait-sources a {
   color: var(--accent-hover);
 }
 
+/* Boss List & Detail */
 .reference-boss-list {
-  max-height: 28rem;
+  max-height: clamp(22rem, calc(100dvh - 19rem), 46rem);
   overflow: auto;
   padding: 0.16rem;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
 }
 
 button.reference-boss-row {
@@ -342,35 +524,38 @@ button.reference-boss-row {
   justify-content: space-between;
   border-color: transparent;
   background: var(--sidebar);
-  padding: 0.48rem 0.68rem;
+  padding: 0.44rem 0.65rem;
   min-width: 0;
   gap: 0.5rem;
 }
 
-button.reference-boss-row:hover {
+button.reference-boss-row:hover:not([aria-pressed='true']) {
   border-color: var(--line-strong);
 }
 
+.reference-boss-row-lead {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  min-width: 0;
+}
+
+.reference-boss-row-portrait {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 8px;
+}
+
+.reference-boss-row-portrait img {
+  filter: drop-shadow(0 2px 4px rgb(4 8 18 / 65%));
+}
+
 .reference-boss-row-name {
-  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 0.42rem;
   min-width: 0;
-}
-
-.reference-portrait {
-  width: 2.5rem;
-  height: 2.5rem;
-  flex: none;
-  object-fit: contain;
-}
-
-.reference-portrait-detail {
-  width: 5rem;
-  height: 5rem;
-  align-self: center;
 }
 
 .reference-boss-row-name .muted {
@@ -383,15 +568,47 @@ button.reference-boss-row:hover {
   max-width: 46%;
 }
 
-.reference-boss-title {
-  align-items: flex-start;
-  padding-bottom: 0.75rem;
+.reference-boss-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  padding-bottom: 0.9rem;
   border-bottom: 1px solid var(--line);
+}
+
+.reference-boss-hero[data-has-portrait='true'] {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.15rem;
+}
+
+.reference-boss-portrait-badge {
+  width: 10.25rem;
+  height: 10.25rem;
+  padding: 0.35rem;
+  border-radius: 18px;
+  box-shadow: 0 12px 28px rgb(4 8 18 / 58%);
+}
+
+.reference-boss-portrait-badge img {
+  filter: drop-shadow(0 8px 12px rgb(4 8 18 / 76%));
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.reference-boss-portrait-badge:hover img {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.reference-boss-hero-body {
+  display: grid;
+  align-content: center;
+  gap: 0.55rem;
+  min-width: 0;
 }
 
 .reference-boss-headline {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.22rem;
   min-width: 0;
 }
 
@@ -402,19 +619,28 @@ button.reference-boss-row:hover {
   gap: 0.2rem 0.45rem;
 }
 
-.reference-boss-title h2 {
-  font-size: 1.18rem;
+.reference-boss-hero h2 {
+  font-size: 1.32rem;
+  line-height: 1.25;
 }
 
 .reference-boss-subtitle {
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 500;
 }
 
 .reference-boss-meta,
 .reference-boss-aliases {
-  font-size: 0.76rem;
+  font-size: 0.77rem;
+}
+
+.reference-boss-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.1rem;
 }
 
 .reference-boss-cta {
@@ -423,7 +649,21 @@ button.reference-boss-row:hover {
 
 .reference-boss-group {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.5rem;
+}
+
+.reference-heat-sections {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.reference-heat-label {
+  display: inline-block;
+  margin-bottom: 0.28rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--subtle);
+  letter-spacing: 0.06em;
 }
 
 .reference-heat-grid {
@@ -477,9 +717,9 @@ button.reference-boss-row:hover {
   font-size: 0.78rem;
 }
 
+/* Stacking Rules */
 .reference-stacking {
-  max-width: 760px;
-  margin-inline: auto;
+  max-width: 1080px;
 }
 
 .reference-stack-entry {
@@ -540,29 +780,90 @@ button.reference-boss-row:hover {
 }
 
 .reference-stack-detail {
-  margin: 0 0 0.6rem 0.8rem;
-  padding: 0.5rem 0.62rem;
+  margin: 0 0 0.65rem 0.8rem;
+  padding: 0.58rem 0.72rem;
   border-radius: 8px;
   background: var(--sidebar);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   color: var(--muted);
   font-size: 0.81rem;
 }
 
+.reference-stack-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+}
+
+.reference-stack-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 .reference-stack-detail h3 {
-  margin-top: 0.35rem;
+  margin-top: 0.45rem;
   font-size: 0.79rem;
 }
 
 .reference-stack-detail ul {
   padding-inline-start: 1.1rem;
+  margin-top: 0.25rem;
 }
 
-@media (max-width: 720px) {
+@media (min-width: 1101px) {
+  .reference-detail-sticky {
+    position: sticky;
+    top: 4.4rem;
+  }
+}
+
+@media (max-width: 960px) {
   .reference-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+@media (max-width: 720px) {
   .reference-boss-list {
-    max-height: 14rem;
+    max-height: 15rem;
+  }
+  .reference-locked-brief-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .reference-boss-hero[data-has-portrait='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    gap: 0.85rem;
+  }
+  .reference-boss-portrait-badge {
+    width: 9rem;
+    height: 9rem;
+  }
+  .reference-boss-hero[data-has-portrait='true'] .reference-boss-name-line,
+  .reference-boss-hero[data-has-portrait='true'] .reference-chips,
+  .reference-boss-hero[data-has-portrait='true'] .reference-boss-hero-actions {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-nightlord-avatar img,
+  .reference-boss-portrait-badge img,
+  .reference-candidate-cta,
+  .reference-tabs a {
+    transition: none;
+  }
+  .reference-candidate:hover .reference-nightlord-avatar img,
+  .reference-boss-portrait-badge:hover img,
+  .reference-candidate:hover .reference-candidate-cta {
+    transform: none;
   }
 }

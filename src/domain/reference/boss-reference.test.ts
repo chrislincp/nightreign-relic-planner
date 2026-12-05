@@ -25,6 +25,11 @@ describe('boss reference', () => {
     expect(new Set(bossReferences.bosses.map(({ id }) => id)).size).toBe(
       bossReferences.bosses.length,
     )
+    expect(
+      bossReferences.bosses.every(
+        ({ weaknesses }) => !weaknesses.some((text) => text.includes('按动作找输出窗口')),
+      ),
+    ).toBe(true)
   })
 
   it('forwards unique solver-supported positive effects, including the known holy attack seed', () => {

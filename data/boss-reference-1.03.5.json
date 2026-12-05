@@ -1653,9 +1653,7 @@
         "sleep": 63,
         "madness": "immune"
       },
-      "weaknesses": [
-        "按动作找输出窗口"
-      ],
+      "weaknesses": [],
       "resistances": [
         "发狂"
       ],
@@ -1966,9 +1964,7 @@
         "frost": 252,
         "madness": "immune"
       },
-      "weaknesses": [
-        "按动作找输出窗口"
-      ],
+      "weaknesses": [],
       "resistances": [
         "发狂"
       ],
@@ -5206,7 +5202,8 @@
       "subtitle": "野外 · 大空洞",
       "aliases": [
         "灵火飞龙",
-        "鬼火龙"
+        "鬼火龙",
+        "死火灵龙"
       ],
       "categories": [
         "field"
@@ -5359,9 +5356,7 @@
       "precision": "community-summary",
       "affinities": {},
       "statuses": {},
-      "weaknesses": [
-        "按动作找输出窗口"
-      ],
+      "weaknesses": [],
       "resistances": [],
       "mechanic": "多名角人同时在场时先拉开敌人，避免被交叉施法命中。",
       "recommendedEffectIds": [],
@@ -5454,9 +5449,7 @@
       "statuses": {
         "madness": "immune"
       },
-      "weaknesses": [
-        "按动作找输出窗口"
-      ],
+      "weaknesses": [],
       "resistances": [
         "发狂"
       ],
@@ -5492,9 +5485,7 @@
       "precision": "community-summary",
       "affinities": {},
       "statuses": {},
-      "weaknesses": [
-        "按动作找输出窗口"
-      ],
+      "weaknesses": [],
       "resistances": [],
       "mechanic": "起跳砸地前拉开距离，避开地面扩散的腐败区域。",
       "recommendedEffectIds": [],

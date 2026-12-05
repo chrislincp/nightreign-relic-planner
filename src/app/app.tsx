@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Build } from '@/domain/build/types'
 import { gameRules } from '@/domain/effect/catalog'
 import type { InventoryFilter } from '@/domain/inventory/filter'
+import type { NightlordFilters } from '@/domain/reference/predictor'
 import type { Relic } from '@/domain/relic/types'
 import type { ActiveLoadout, NativePreset } from '@/domain/save'
 import { presetExportError } from '@/domain/save/transaction'
@@ -51,7 +52,11 @@ const navigation = [
   { path: '/presets', label: '预设管理', iconPath: 'M5 5h14v14H5V5zm4 4h6m-6 4h6' },
   { path: '/export', label: '备份与导出', iconPath: 'M12 3v12m0 0l-4-4m4 4l4-4M4 19h16' },
 ] as const
-const referenceRoute = { path: '/reference', label: '实战速查' } as const
+const referenceRoute = {
+  path: '/reference',
+  label: '资料图鉴',
+  iconPath: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5zM8 7h8M8 11h6',
+} as const
 const routes = [...navigation, referenceRoute]
 type Path = (typeof routes)[number]['path']
 const currentPage = () => routes.find((item) => item.path === location.pathname)?.path ?? '/'
@@ -92,10 +97,15 @@ export function App() {
   }, [])
   const [revealPreset, setRevealPreset] = useState<Pick<Draft, 'id' | 'heroId'>>()
   const [illegalFilterRequest, setIllegalFilterRequest] = useState<number>()
+  const [inventoryQueryRequest, setInventoryQueryRequest] = useState<{
+    query: string
+    nonce: number
+  }>()
+  const [predictorFilters, setPredictorFilters] = useState<NightlordFilters>({})
   const [manualSeed, setManualSeed] = useState<{ targetIndex?: number; query?: string }>()
   const [solverSeed, setSolverSeed] = useState<{
     nonce: number
-    boss?: { id: string; name: string; effectIds: readonly number[] }
+    boss?: { id: string; name: string; effectIds: readonly number[]; portrait?: string }
     requiredIds: string[]
     tab: 'targets' | 'required' | 'advanced'
   }>({ nonce: 0, requiredIds: [], tab: 'targets' })
@@ -213,6 +223,7 @@ export function App() {
     setNotice(undefined)
     setRevealPreset(undefined)
     setIllegalFilterRequest(undefined)
+    setInventoryQueryRequest(undefined)
     setManualSeed(undefined)
     setSolverSeed({ nonce: 0, requiredIds: [], tab: 'targets' })
   }
@@ -543,6 +554,31 @@ export function App() {
               )}
             </button>
           ))}
+          <span className="nav-divider" aria-hidden="true" />
+          <button
+            className="nav-item-reference"
+            aria-current={path === referenceRoute.path ? 'page' : undefined}
+            onClick={() => go(referenceRoute.path)}
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d={referenceRoute.iconPath} />
+              </svg>
+            </span>
+            {referenceRoute.label}
+            <span className="nav-badge nav-badge-free" aria-hidden="true">
+              免存档
+            </span>
+          </button>
         </nav>
         <footer className="rail-footer">
           <div className="rail-privacy-card">
@@ -562,18 +598,6 @@ export function App() {
             遗物工作台 <span aria-hidden="true">/</span> {current?.label}
           </span>
           <div className="session-controls">
-            <a
-              className="reference-link"
-              href="/reference"
-              aria-current={path === '/reference' ? 'page' : undefined}
-              onClick={(event) => {
-                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-                event.preventDefault()
-                go('/reference')
-              }}
-            >
-              <span aria-hidden="true">✦ </span>实战速查
-            </a>
             <span
               className="tag"
               data-tone={
@@ -672,6 +696,7 @@ export function App() {
               }
               onInventory={() => go('/inventory')}
               onIllegalRelics={() => {
+                setInventoryQueryRequest(undefined)
                 setIllegalFilterRequest((request) => (request ?? 0) + 1)
                 go('/inventory')
               }}
@@ -685,7 +710,9 @@ export function App() {
           {path === '/reference' && (
             <ReferencePage
               hasSave={Boolean(slot && planner)}
-              onBossTargets={(id, name, effectIds) => {
+              predictorFilters={predictorFilters}
+              onChangePredictorFilters={setPredictorFilters}
+              onBossTargets={(id, name, effectIds, portrait) => {
                 if (!slot || !planner) {
                   setNotice({ text: '先导入 .sl2 存档副本，即可使用推荐词条生成配装。' })
                   return
@@ -694,9 +721,21 @@ export function App() {
                   nonce: seed.nonce + 1,
                   requiredIds: [],
                   tab: 'targets',
-                  boss: { id, name, effectIds },
+                  boss: { id, name, effectIds, portrait },
                 }))
                 go('/optimizer')
+              }}
+              onSearchEffect={(effectId) => {
+                if (!slot) {
+                  setNotice({ text: '先导入 .sl2 存档副本，即可在遗物仓库筛选此词条。' })
+                  return
+                }
+                setIllegalFilterRequest(undefined)
+                setInventoryQueryRequest((prev) => ({
+                  query: `#${effectId}`,
+                  nonce: (prev?.nonce ?? 0) + 1,
+                }))
+                go('/inventory')
               }}
             />
           )}
@@ -719,6 +758,7 @@ export function App() {
                   pendingNativeReferenceIds={pendingNativeReferenceIds}
                   active={path === '/inventory'}
                   illegalFilterRequest={illegalFilterRequest}
+                  queryRequest={inventoryQueryRequest}
                   templates={preferences.filters}
                   onSaveFilter={saveFilter}
                   onDeleteFilter={deleteFilter}

@@ -540,6 +540,47 @@ dialog::backdrop {
   font-weight: 700;
 }
 
+.nav-badge-free {
+  background: var(--accent-dim);
+  border: 1px solid color-mix(in srgb, var(--accent-border) 60%, transparent);
+  color: var(--accent-hover);
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.nav-divider {
+  display: block;
+  height: 1px;
+  margin: 0.35rem 0.35rem;
+  background: var(--line);
+}
+
+.rail nav button.nav-item-reference {
+  color: var(--text);
+}
+
+.rail nav button.nav-item-reference .nav-icon {
+  color: var(--gold);
+}
+
+.rail nav button.nav-item-reference[aria-current] .nav-icon {
+  color: var(--gold-bright);
+}
+
+.solver-boss-seed {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.solver-boss-seed-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgb(4 8 18 / 65%));
+}
+
 .rail-footer {
   color: var(--muted);
   margin-top: auto;
@@ -626,13 +667,6 @@ dialog::backdrop {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.reference-link {
-  border-inline-start: 1px solid var(--line);
-  font-weight: 600;
-  color: var(--accent);
-  padding: 0.45rem 0.65rem;
 }
 
 .slot-select {
@@ -1865,6 +1899,17 @@ button.hero-tab:active:enabled {
   outline-offset: -2px;
 }
 
+.dropdown-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  margin-bottom: 0.15rem;
+  font-size: 0.8rem;
+  background: #0e1422;
+}
+
 /* =========================================================
    VESSEL ALTAR & SLOTS (NORMAL BLUE FLAME / DEEP VIOLET)
    ========================================================= */
@@ -3022,6 +3067,17 @@ button.hero-tab:active:enabled {
   }
   .nav-badge-count {
     display: none;
+  }
+  .nav-divider {
+    display: none;
+  }
+  .rail nav button.nav-item-reference {
+    grid-column: 1 / -1;
+    border-color: var(--line);
+    background: color-mix(in srgb, var(--panel) 80%, var(--sidebar));
+  }
+  .rail nav button.nav-item-reference .nav-badge-free {
+    margin-inline-start: 0.2rem;
   }
   .rail-footer {
     display: none;

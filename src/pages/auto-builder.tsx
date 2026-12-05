@@ -45,7 +45,7 @@ interface AutoBuilderProps {
   slot: SaveSlot
   planner: Planner
   conditions: Readonly<Record<string, boolean>>
-  initialBoss?: { name: string; effectIds: readonly number[] }
+  initialBoss?: { name: string; effectIds: readonly number[]; portrait?: string }
   initialRequiredIds?: readonly string[]
   initialConditionTab?: 'targets' | 'required' | 'advanced'
   /** Preview against the original document and pending edits. Update the callback when they change. */
@@ -666,6 +666,7 @@ export function AutoBuilder({
     )
   })
   const activePortrait = heroPortrait(heroId)
+  const initialBossPortrait = initialBoss?.portrait
   const configuredTargetCount = targets.filter((target) => target.effects.length > 0).length
   const advancedCustomCount =
     (banCurses ? 1 : 0) +
@@ -746,10 +747,21 @@ export function AutoBuilder({
             <div>
               <p className="eyebrow">精确分支定界求解 · {heroLabel(heroId)}</p>
               <h1>智能配装</h1>
-              <p>
-                {initialBoss
-                  ? `已从「${initialBoss.name}」图鉴带入推荐目标，可在下方调整。`
-                  : '选择角色、目标词条与必带遗物，生成并比较配装方案。'}
+              <p className="solver-boss-seed">
+                {initialBossPortrait && (
+                  <img
+                    className="solver-boss-seed-avatar"
+                    src={initialBossPortrait}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                  />
+                )}
+                <span>
+                  {initialBoss
+                    ? `已从「${initialBoss.name}」图鉴带入推荐目标，可在下方调整。`
+                    : '选择角色、目标词条与必带遗物，生成并比较配装方案。'}
+                </span>
               </p>
             </div>
           </div>
