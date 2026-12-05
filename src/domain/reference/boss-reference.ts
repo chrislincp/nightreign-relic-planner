@@ -8,7 +8,7 @@ export type DamageAttribute =
 export type StatusAttribute = 'poison' | 'rot' | 'bleed' | 'frost' | 'sleep' | 'madness'
 export type BossAttribute = DamageAttribute | StatusAttribute
 export type BossCategory = 'nightlord' | 'night1' | 'night2' | 'field'
-export type BossCategoryFilter = 'all' | 'nightlord' | 'night-and-field'
+export type BossCategoryFilter = 'all' | BossCategory | 'night-and-field'
 
 export interface ReferenceSource {
   readonly name: string
@@ -63,9 +63,9 @@ export function filterBosses(query: string, category: BossCategoryFilter = 'all'
     .filter(({ boss, terms }) => {
       const inCategory =
         category === 'all' ||
-        (category === 'nightlord'
-          ? boss.categories.includes('nightlord')
-          : boss.categories.some((group) => group !== 'nightlord'))
+        (category === 'night-and-field'
+          ? boss.categories.some((group) => group !== 'nightlord')
+          : boss.categories.includes(category))
       return inCategory && matchesSearchWords(terms, words)
     })
     .map(({ boss }) => boss)

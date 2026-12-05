@@ -38,6 +38,7 @@ interface InventoryProps {
   originalNativePresets: SaveSlot['presets']
   pendingNativeReferenceIds: readonly string[]
   illegalFilterRequest?: number
+  queryRequest?: { query: string; nonce: number }
   templates: FilterTemplate[]
   onSaveFilter: (name: string, filter: InventoryFilter) => boolean
   onDeleteFilter?: (id: string) => void
@@ -52,6 +53,7 @@ export function Inventory({
   originalNativePresets,
   pendingNativeReferenceIds,
   illegalFilterRequest,
+  queryRequest,
   templates,
   onSaveFilter,
   onDeleteFilter,
@@ -84,6 +86,14 @@ export function Inventory({
     setFilterVersion((version) => version + 1)
     setView('illegal')
   }, [illegalFilterRequest])
+
+  useEffect(() => {
+    if (!queryRequest) return
+    setFilter({ ...emptyFilter(), query: queryRequest.query })
+    setSelectedId(undefined)
+    setFilterVersion((version) => version + 1)
+    setView('all')
+  }, [queryRequest])
 
   const illegalIds = useMemo(
     () =>
