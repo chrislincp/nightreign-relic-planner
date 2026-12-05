@@ -8,6 +8,8 @@ import {
 } from '@/domain/reference/predictor'
 import { Select } from '@/features/controls/select'
 import { attributeLabels } from './attribute-labels'
+import { BossPortraitFrame } from './boss-portrait-frame'
+import { resolveBossPortraitTone } from './boss-portrait-tone'
 import { useNightlordPortraits } from './boss-portraits'
 
 interface PredictorPanelProps {
@@ -258,9 +260,11 @@ export function PredictorPanel({
                   >
                     <span className="reference-candidate-body">
                       {portrait && (
-                        <span className="reference-nightlord-avatar" aria-hidden="true">
-                          <img src={portrait} alt="" draggable={false} />
-                        </span>
+                        <BossPortraitFrame
+                          tone={resolveBossPortraitTone(boss)}
+                          className="reference-nightlord-avatar"
+                          src={portrait}
+                        />
                       )}
                       <span className="reference-candidate-main">
                         <span className="reference-candidate-line">
@@ -299,9 +303,11 @@ export function PredictorPanel({
           <div className="reference-locked-brief">
             <div className="reference-locked-brief-top">
               {lockedPortrait && (
-                <span className="reference-locked-portrait" aria-hidden="true">
-                  <img src={lockedPortrait} alt="" draggable={false} />
-                </span>
+                <BossPortraitFrame
+                  tone={resolveBossPortraitTone(lockedBoss)}
+                  className="reference-locked-portrait"
+                  src={lockedPortrait}
+                />
               )}
               <div className="reference-locked-brief-info">
                 <h3>

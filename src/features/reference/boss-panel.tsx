@@ -11,6 +11,8 @@ import {
   type StatusAttribute,
 } from '@/domain/reference/boss-reference'
 import { damageAttributes, statusAttributes } from './attribute-labels'
+import { BossPortraitFrame } from './boss-portrait-frame'
+import { resolveBossPortraitTone } from './boss-portrait-tone'
 import { useBossPortraits } from './boss-portraits'
 
 interface BossPanelProps {
@@ -38,6 +40,12 @@ const categories: Readonly<Record<BossCategory, string>> = {
 const physicalKeys: readonly DamageAttribute[] = ['standard', 'slash', 'strike', 'pierce']
 const elementalKeys: readonly DamageAttribute[] = ['magic', 'fire', 'lightning', 'holy']
 const statusKeys = Object.keys(statusAttributes) as StatusAttribute[]
+const fieldPortraitLabels = {
+  blue: '蓝框：地图普通标记',
+  purple: '紫框：地图红边强敌标记',
+  mixed: '蓝紫双色框：随遭遇地点变化，可为普通或野外强敌',
+  unknown: '灰框：地图标记分级待确认',
+}
 
 export function BossPanel({
   initialBossId,
@@ -110,12 +118,11 @@ export function BossPanel({
                   >
                     <span className="reference-boss-row-lead">
                       {portrait && (
-                        <img
-                          className="reference-boss-row-avatar"
+                        <BossPortraitFrame
+                          tone={resolveBossPortraitTone(boss)}
+                          className="reference-boss-row-portrait"
+                          imageClassName="reference-boss-row-avatar"
                           src={portrait}
-                          alt=""
-                          aria-hidden="true"
-                          draggable={false}
                         />
                       )}
                       <span className="reference-boss-row-name">
@@ -222,6 +229,8 @@ function BossDetail({
   const precision = boss.precision === 'npcparam-verified' ? '参数已核实' : '社区摘要'
   const sources = bossReferences.sources.filter(({ id }) => boss.sourceIds.includes(id))
   const zhAliases = boss.aliases.filter((alias) => /[\u4e00-\u9fff]/.test(alias))
+  const portraitTone = resolveBossPortraitTone(boss)
+  const fieldOnly = boss.categories.length === 1 && boss.categories[0] === 'field'
 
   return (
     <>
@@ -236,9 +245,11 @@ function BossDetail({
       )}
       <div className="reference-boss-hero" data-has-portrait={portrait ? 'true' : undefined}>
         {portrait && (
-          <div className="reference-boss-portrait-badge" aria-hidden="true">
-            <img src={portrait} alt="" draggable={false} />
-          </div>
+          <BossPortraitFrame
+            tone={portraitTone}
+            className="reference-boss-portrait-badge"
+            src={portrait}
+          />
         )}
         <div className="reference-boss-hero-body">
           <div className="reference-boss-headline">
@@ -256,6 +267,9 @@ function BossDetail({
                 .filter(Boolean)
                 .join(' · ')}
             </p>
+            {fieldOnly && portraitTone !== 'gold' && (
+              <p className="muted reference-boss-meta">{fieldPortraitLabels[portraitTone]}</p>
+            )}
             {zhAliases.length > 0 && (
               <p className="muted reference-boss-aliases">
                 俗称：{zhAliases.slice(0, 6).join('、')}
@@ -388,6 +402,25 @@ function BossDetail({
           </a>
         ))}
       </p>
+      {fieldOnly && (
+        <p className="reference-field-portrait-sources muted">
+          <span>野外头像分级依据为地图普通标记和红边标记。</span>
+          <a
+            href="https://thefifthmatt.github.io/nightreign/gladius/025.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            地图 #025
+          </a>
+          <a
+            href="https://thefifthmatt.github.io/nightreign/straghess/1178.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            地图 #1178
+          </a>
+        </p>
+      )}
     </>
   )
 }
