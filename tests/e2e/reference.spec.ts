@@ -29,6 +29,9 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   await expect(candidates.getByRole('status')).toHaveText('命中 520 / 520 套模式')
   const candidateImages = candidates.locator('.reference-nightlord-avatar img')
   await expect(candidateImages).toHaveCount(10)
+  const harmonia = candidates.getByRole('link', { name: /哈尔莫妮亚/ })
+  const harmoniaFrame = harmonia.locator('.reference-boss-portrait')
+  await expect(harmoniaFrame).toHaveCSS('border-top-color', 'rgb(228, 184, 108)')
   for (let i = 0; i < 10; i++) {
     const ok = await candidateImages.nth(i).evaluate(async (img: HTMLImageElement) => {
       await img.decode()
@@ -50,10 +53,15 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   await filter.getByText('补充局内事件', { exact: true }).click()
   await selectClue(localEvent, /无预设事件.*1 套/)
   await expect(candidates.getByRole('status')).toHaveText('命中 1 / 520 套模式')
-  const knownCandidate = candidates.getByRole('link', { name: /哈尔莫妮亚/ })
-  await expect(knownCandidate).toContainText('100%')
+  await expect(harmonia).toContainText('100%')
+  await expect(harmonia).toHaveAttribute('data-locked', 'true')
+  await expect(harmoniaFrame).toHaveCSS('border-top-color', 'rgb(228, 184, 108)')
   await expect(candidates.getByRole('heading', { name: /备战速览 · 哈尔莫妮亚/ })).toBeVisible()
-  await knownCandidate.click()
+  await expect(candidates.locator('.reference-locked-portrait')).toHaveCSS(
+    'border-top-color',
+    'rgb(228, 184, 108)',
+  )
+  await harmonia.click()
   await expect(page).toHaveURL(/\/reference\?tab=boss&boss=/)
   await expect(tabs.getByRole('link', { name: 'Boss 弱点' })).toHaveAttribute(
     'aria-current',
@@ -61,10 +69,94 @@ test('opens all three public reference tabs and resolves a known DLC clue chain'
   )
   await expect(page.getByRole('heading', { name: /哈尔莫妮亚/ })).toBeVisible()
   await expect(page.locator('.reference-boss-portrait-badge img')).toBeVisible()
+  await expect(page.locator('.reference-boss-portrait-badge')).toHaveCSS(
+    'border-top-color',
+    'rgb(228, 184, 108)',
+  )
   await expect(page.getByRole('link', { name: '← 返回夜王推理', exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: /哈尔莫妮亚/ })).toBeVisible()
   await frontend.assertPrivacy(page)
+})
+
+test('keeps the boss portrait tier readable at mobile width when keyboard selection changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/reference?tab=boss')
+  const list = page.getByRole('region', { name: 'Boss 列表' })
+  const detailFrame = page.locator('.reference-boss-portrait-badge')
+  const gladius = list.getByRole('button', { name: /格拉狄乌斯/ })
+  const hunter = list.getByRole('button', { name: /^铃珠猎人/ })
+  const hunterFrame = hunter.locator('.reference-boss-row-portrait')
+  await expect(gladius).toHaveAttribute('aria-pressed', 'true')
+  await expect(gladius.locator('.reference-boss-row-portrait')).toHaveCSS(
+    'border-top-color',
+    'rgb(228, 184, 108)',
+  )
+  await expect(hunter).toHaveAttribute('aria-pressed', 'false')
+  await expect(hunterFrame).toHaveCSS('border-top-color', 'rgb(188, 153, 242)')
+  await expect(hunterFrame).toHaveCSS('border-top-width', '2px')
+  await expect(hunterFrame.locator('img')).toHaveCSS('width', '38px')
+
+  await list.getByRole('button', { name: /^战场老将/ }).focus()
+  await page.keyboard.press('Tab')
+  await expect(hunter).toBeFocused()
+  await expect(hunter).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Enter')
+  await expect(hunter).toHaveAttribute('aria-pressed', 'true')
+  await expect(gladius).toHaveAttribute('aria-pressed', 'false')
+  await expect(hunter).toHaveCSS('background-color', 'rgb(35, 51, 84)')
+  await expect(hunterFrame).toHaveCSS('border-top-color', 'rgb(188, 153, 242)')
+  await expect(detailFrame).toHaveCSS('border-top-color', 'rgb(188, 153, 242)')
+
+  await list.getByRole('searchbox', { name: '搜索 Boss' }).fill('黑刀刺客')
+  const assassin = list.getByRole('button', { name: /^黑刀刺客/ })
+  await expect(assassin.locator('.reference-boss-row-portrait')).toHaveCSS(
+    'border-top-color',
+    'rgb(117, 173, 242)',
+  )
+  await expect(detailFrame).toHaveCSS('border-top-color', 'rgb(117, 173, 242)')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+
+test('explains mixed and unknown field portraits with map references', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/reference?tab=boss')
+  const list = page.getByRole('region', { name: 'Boss 列表' })
+  const search = list.getByRole('searchbox', { name: '搜索 Boss' })
+
+  await search.fill('飞龙')
+  const dragon = list.getByRole('button', { name: /^飞龙/ }).locator('.reference-boss-portrait')
+  const dragonDetail = page.getByRole('region', { name: '飞龙', exact: true })
+  const mixedFrame = dragonDetail.locator('.reference-boss-portrait')
+  await expect(dragon).toHaveCSS(
+    'background-image',
+    /linear-gradient.*117, 173, 242.*188, 153, 242/,
+  )
+  await expect(mixedFrame).toHaveAttribute('data-portrait-tone', 'mixed')
+  await expect(dragonDetail.getByText(/随遭遇地点变化，可为普通或野外强敌/)).toBeVisible()
+  await expect(dragonDetail.getByRole('link', { name: '地图 #025' })).toHaveAttribute(
+    'href',
+    'https://thefifthmatt.github.io/nightreign/gladius/025.html',
+  )
+  await expect(dragonDetail.getByRole('link', { name: '地图 #1178' })).toHaveAttribute(
+    'href',
+    'https://thefifthmatt.github.io/nightreign/straghess/1178.html',
+  )
+
+  await search.fill('火焰骑士')
+  const knights = list
+    .getByRole('button', { name: /^火焰骑士/ })
+    .locator('.reference-boss-portrait')
+  const knightsDetail = page.getByRole('region', { name: '火焰骑士', exact: true })
+  await expect(knights).toHaveCSS('border-top-color', 'rgb(160, 166, 177)')
+  await expect(knightsDetail.locator('.reference-boss-portrait')).toHaveAttribute(
+    'data-portrait-tone',
+    'unknown',
+  )
+  await expect(knightsDetail.getByText('灰框：地图标记分级待确认')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('updates linked night bosses and resets extra encounters on mobile', async ({
