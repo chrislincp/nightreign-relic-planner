@@ -366,3 +366,9 @@ PR #34 的 Quality 与 Windows 检查均通过并合入 develop。第二批从 `
 | Task / role | Requested model | Tool / agent | Runtime evidence | Result | Scope |
 | --- | --- | --- | --- | --- | --- |
 | Visual comparison / ui_designer | GPT-6.2 Astra / high | spawn_agent / 01a241a3-2dbe-78a1-ac26-295e2daa336c | Named route confirmed, server model and effort unverified | Completed and closed | Read-only review of 50 before/after pairs, 32 redraws selected |
+
+## 2026-12-05 资料图鉴集成
+
+| 任务 / 角色 | 请求模型 / 档位 | 工具、Agent ID | 运行时证据 | 状态 / 回收 | 交付与验证 |
+| --- | --- | --- | --- | --- | --- |
+| 图鉴头像加载回归 / qa | GPT-6.2 Sol / high | spawn_agent / 01a243b3-3c49-7921-b6be-080a3319daa6 | 具名路由，服务端型号与档位未验证 | 完成并回收 | 新增两个静态站浏览器用例。集成后 Chromium 验证工作台、智能配装、夜王推理与 Boss 弱点之间的分包请求及图片解码。 |
